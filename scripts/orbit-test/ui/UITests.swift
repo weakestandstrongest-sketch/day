@@ -24,9 +24,9 @@ final class OrbitUITests: XCTestCase {
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func test1Scroll() {
-        for mode in ["plain", "plainedge", "tab", "cont", "full", "strip", "noedge", "nobar", "nodrag", "nomask", "norefresh"] {
+        for mode in ["plain", "plain cfg", "plain ua", "plain inline", "plain fraud", "plain media", "plain sec", "plain yt", "plain ext", "plain rules", "plain find", "plain inspect", "plain refresh", "plain wiki", "plain ua wiki", "tab", "tab norefresh"] {
             for way in ["drag", "slow"] {
-                app.launchArguments = [mode, way]; app.launch(); sleep(13)
+                app.launchArguments = mode.split(separator: " ").map(String.init) + [way]; app.launch(); sleep(13)
                 switch way {
                 case "swipe": app.swipeUp()
                 case "drag": drag((0.5, 0.7), (0.5, 0.3))
@@ -35,7 +35,7 @@ final class OrbitUITests: XCTestCase {
                 }
                 sleep(2)
                 say("\(mode) \(way) alive=\(app.state == .runningForeground)")
-                if mode == "full" { shot("\(mode)-\(way)") }
+                if way == "slow" && ["plain", "plain ua", "plain wiki"].contains(mode) { shot("\(mode)-\(way)") }
                 app.terminate()
             }
         }

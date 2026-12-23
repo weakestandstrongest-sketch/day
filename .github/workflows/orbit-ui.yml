@@ -32,7 +32,7 @@ jobs:
           xcodebuild test-without-building -project OrbitUI.xcodeproj -scheme OrbitUI -destination "id=$D" -derivedDataPath dd -only-testing:OrbitUITests/OrbitUITests/test1Scroll > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/orbit-shots/log.txt || true
-          sed 's/^/TEST G /' /tmp/orbit-shots/gesture.txt | cut -c1-6000 | grep -E 'EXCEPTION|types|selector|removed' || true
+          sed 's/^/TEST G /' /tmp/orbit-shots/gesture.txt | cut -c1-300 | grep -E 'EXCEPTION|types|selector|removed' || true
           sleep 8; python3 scripts/orbit-test/ui/crash.py || python3 ../scripts/orbit-test/ui/crash.py || true
           for f in /tmp/orbit-shots/*.png; do
             sips -s format jpeg -s formatOptions 45 --resampleWidth 420 "$f" --out s.jpg >/dev/null

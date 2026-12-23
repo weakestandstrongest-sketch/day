@@ -21,7 +21,7 @@ struct UITestHost: App {
             Group {
                 if flagged("plain") { PlainPage().ignoresSafeArea() }
                 else if flagged("plainedge") { PlainPage().ignoresSafeArea().overlay(alignment: .leading) { Color.clear.frame(width: 20).contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global).onChanged { _ in }) } }
-                else if flagged("tab") { TabPage(view: model.tabs.current!.webView).ignoresSafeArea() }
+                else if flagged("tab") { TabPage(view: (flagged("wiki") ? model.tabs.tabs.first! : model.tabs.current!).webView).ignoresSafeArea() }
                 else if flagged("cont") { WebViewContainer(webView: model.tabs.current!.webView).ignoresSafeArea() }
                 else { BrowserView() }
             }.environment(model).tint(Theme.accent).preferredColorScheme(CommandLine.arguments.contains("light") ? .light : .dark)
@@ -39,7 +39,26 @@ struct TabPage: UIViewRepresentable {
 
 /// 何も足していない WKWebView
 struct PlainPage: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView { let v = WKWebView(); v.load(URLRequest(url: URL(string: "https://www.apple.com/jp/")!)); return v }
+    @Environment(AppModel.self) private var app
+    static var keep: AnyObject?
+    func makeUIView(context: Context) -> WKWebView {
+        var c = WKWebViewConfiguration()
+        if flagged("cfg") { c = app.tabs.configuration.standard }
+        if flagged("ua") { c.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1" }
+        if flagged("inline") { c.allowsInlineMediaPlayback = true }
+        if flagged("fraud") { c.preferences.isFraudulentWebsiteWarningEnabled = true; c.preferences.javaScriptCanOpenWindowsAutomatically = false }
+        if flagged("media") { MediaKeeper.install(on: c.userContentController) }
+        if flagged("sec") { c.userContentController.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
+        if flagged("yt") { YouTubeAds.install(on: c.userContentController) }
+        if #available(iOS 18.4, *), flagged("ext") { let e = WKWebExtensionController(configuration: .nonPersistent()); Self.keep = e; c.webExtensionController = e }
+        let v = WKWebView(frame: .zero, configuration: c)
+        if flagged("find") { v.isFindInteractionEnabled = true }
+        if flagged("inspect") { v.isInspectable = true }
+        if flagged("refresh") { v.scrollView.refreshControl = UIRefreshControl() }
+        let go = { _ = v.load(URLRequest(url: URL(string: flagged("wiki") ? "https://ja.wikipedia.org/wiki/%E9%B4%A8%E5%B7%9D_(%E6%B7%80%E5%B7%9D%E6%B0%B4%E7%B3%BB)" : "https://www.apple.com/jp/")!)) }
+        if flagged("rules") { Task { await app.tabs.configuration.prepare(.standard); app.tabs.configuration.applyBlocking(.standard, to: v); go() } } else { go() }
+        return v
+    }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
 
