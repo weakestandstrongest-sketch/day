@@ -146,17 +146,22 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController?.view.addSubview(v)
         v.load(URLRequest(url: c.baseURL.appendingPathComponent("dashboard.html")))
         try? await Task.sleep(nanoseconds: 6_000_000_000)
-        let probes = [
-            "return location.href",
-            "const s = await browser.scripting.getRegisteredContentScripts(); return s.length + ' ' + JSON.stringify(s.map(x=>[x.id,x.world,x.runAt,x.allFrames,(x.matches||[]).slice(0,3),(x.js||[]).slice(0,2)]))",
-            "return JSON.stringify(await browser.permissions.getAll())",
-            "return JSON.stringify(await browser.declarativeNetRequest.getEnabledRulesets())",
-            "const o = await browser.storage.local.get(null); return JSON.stringify(o).slice(0,900)",
-            "const o = await browser.storage.session.get(null); return JSON.stringify(o).slice(0,600)",
-            "try { await browser.scripting.registerContentScripts([{id:'t1',js:['/js/scripting/css-api.js'],matches:['*://*.youtube.com/*'],runAt:'document_start',world:'MAIN',persistAcrossSessions:false}]); return 'main ok' } catch(e) { return 'main fail '+e.message }",
-            "const s = await browser.scripting.getRegisteredContentScripts(); return JSON.stringify(s.map(x=>[x.id,x.world]))",
-        ]
-        for (i, p) in probes.enumerated() { say("probe \(i): " + (await inside(c, v, p))) }
+        let look = """
+        const r = {};
+        try { r.scripts = (await browser.scripting.getRegisteredContentScripts()).map(x => x.id); } catch (e) { r.err = String(e); }
+        r.local = Object.keys(await browser.storage.local.get(null)).filter(k => !k.startsWith('admin'));
+        r.session = Object.keys(await browser.storage.session.get(null)).filter(k => !k.startsWith('admin'));
+        r.enabled = await browser.declarativeNetRequest.getEnabledRulesets();
+        return JSON.stringify(r);
+        """
+        let began = Date()
+        for i in 0..<14 {
+            say("t=\(Int(Date().timeIntervalSince(began))) " + (await inside(c, v, look)))
+            if i == 3 || i == 9 {
+                say("console: " + (await inside(c, v, "const p = browser.runtime.sendMessage({what:'getConsoleOutput'}); const t = new Promise(r => setTimeout(() => r('no answer in 20s'), 20000)); return JSON.stringify(await Promise.race([p, t]))")))
+            }
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+        }
         for e in c.errors { say("context error: \(e.localizedDescription) \((e as NSError).userInfo)") }
         await page(video, wait: 6)
         say("yt: " + (await js(yt)))

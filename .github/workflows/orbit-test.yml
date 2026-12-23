@@ -55,7 +55,7 @@ jobs:
                 grep -q "TEST BG" new.txt && xcrun simctl launch $D com.apple.Preferences
               fi
               grep -q "TEST DONE" one.log && break
-              [ $M != extension ] && [ $i -gt 110 ] && { echo "TEST $M: app went silent"; break; }
+              [ $M != extension ] && [ $i -gt 330 ] && { echo "TEST $M: app went silent"; break; }
             done
             cat one.log >> run.log; xcrun simctl terminate $D test.orbit 2>/dev/null || true
           done
