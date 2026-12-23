@@ -52,7 +52,7 @@ jobs:
               sleep 1; total=$(wc -l < one.log)
               if [ $total -gt $seen ]; then
                 sed -n "$((seen+1)),${total}p" one.log > new.txt; seen=$total; grep TEST new.txt || true
-                grep -qE "youtube2?:|SHOT" new.txt && { n=$((n+1)); xcrun simctl io $D screenshot shots/$n.png >/dev/null 2>&1; }
+                grep -qE " 1: " new.txt && { n=$((n+1)); xcrun simctl io $D screenshot shots/$n.png >/dev/null 2>&1; }
                 grep -q "TEST BG" new.txt && xcrun simctl launch $D com.apple.Preferences
               fi
               grep -q "TEST DONE" one.log && break
@@ -60,6 +60,7 @@ jobs:
             done
             cat one.log >> run.log; xcrun simctl terminate $D test.orbit 2>/dev/null || true
           done
+          for i in 1 2 3 5 6 7; do [ -f shots/$i.png ] || continue; sips -Z 700 -s format jpeg -s formatOptions 50 shots/$i.png --out s.jpg >/dev/null; echo "IMG play$i BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done
           grep -v TEST run.log | grep -iE "fatal|crash|error" | head -20 || true
       - uses: actions/upload-artifact@v4
         if: always()

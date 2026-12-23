@@ -134,15 +134,26 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    /// 広告を消しても、動画と曲がちゃんと進むか
+    /// 広告を消しても、動画がちゃんと進むか（オフと同じ条件で見くらべる）
     func play() async {
-        await store.setAdBlock(.strong)
-        for u in ["https://m.youtube.com/watch?v=kJQP7kiw5Fk", "https://m.youtube.com/watch?v=JGwWNGJdvx8", "https://music.youtube.com/watch?v=dQw4w9WgXcQ"] {
-            await page(u, wait: 7)
-            _ = await js("const v = document.querySelector('video'); if (v) { v.muted = true; const p = document.querySelector('#movie_player'); if (p && p.playVideo) p.playVideo(); v.play().catch(() => {}); } return ''")
-            for i in 0..<3 {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                say("play \(i) \(u.suffix(11)): " + (await js("const v = document.querySelector('video'); return JSON.stringify({ t: v && v.currentTime, d: v && v.duration, paused: v && v.paused, ready: v && v.readyState, ad: !!document.querySelector('.ad-showing'), src: !!(v && v.currentSrc) })")))
+        let look = """
+        const v = document.querySelector('video'), p = document.querySelector('#movie_player'), r = window.ytInitialPlayerResponse || {};
+        const c = r.playerConfig || {}, sd = r.streamingData || {};
+        return JSON.stringify({ t: v && v.currentTime, d: v && v.duration, paused: v && v.paused, ready: v && v.readyState, err: v && v.error && v.error.code, ad: !!document.querySelector('.ad-showing'), src: !!(v && v.currentSrc),
+          state: p && p.getPlayerState ? p.getPlayerState() : 'none', cls: p ? p.className.slice(0, 160) : '', msg: (document.querySelector('.ytp-error, .player-error-message, .error-message, ytm-player-error-message-renderer') || {}).innerText || '',
+          status: r.playabilityStatus && r.playabilityStatus.status, reason: r.playabilityStatus && r.playabilityStatus.reason, ads: (r.adPlacements || []).length, formats: (sd.formats || []).length + '/' + (sd.adaptiveFormats || []).length, hls: !!sd.hlsManifestUrl, sabr: !!sd.serverAbrStreamingUrl })
+        """
+        for level in [AdBlockLevel.off, .standard, .strong] {
+            await store.setAdBlock(level)
+            for id in ["kJQP7kiw5Fk", "JGwWNGJdvx8", "OPf0YbXqDm0", "jNQXAC9IVRw"] {
+                await page("https://m.youtube.com/watch?v=" + id, wait: 7)
+                say("play \(level.rawValue) \(id) before: " + (await js(look)))
+                // 画面を指で押したのと同じように、再生のボタンを押す
+                _ = await js("const v = document.querySelector('video'); if (v) v.muted = true; const b = document.querySelector('.ytp-large-play-button, .ytmCuedOverlayPlayButton, button.ytp-cued-thumbnail-overlay-image, .player-controls-overlay button'); if (b) b.click(); const p = document.querySelector('#movie_player'); if (p && p.playVideo) p.playVideo(); if (v) v.play().catch(() => {}); return ''")
+                for i in 0..<2 {
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    say("play \(level.rawValue) \(id) \(i): " + (await js(look)))
+                }
             }
         }
     }
@@ -154,6 +165,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         say("ubol installed \(await ext.installUBOL(data: d)) in \(Int(Date().timeIntervalSince(t)))s")
         func settled(_ n: String) async {
             let t = Date()
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             while !ext.preparing.isEmpty, Date().timeIntervalSince(t) < 160 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             say("ubol \(n) ready after \(Int(Date().timeIntervalSince(t)))s problems=\(ext.problems.values)")
         }
