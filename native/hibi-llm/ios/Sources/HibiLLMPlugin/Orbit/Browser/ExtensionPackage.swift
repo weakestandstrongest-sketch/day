@@ -19,6 +19,21 @@ enum ExtensionPackage {
 
     /// 作者（uBlockOrigin/uBOL-home）が配っている、いちばん新しい Safari 用のファイル
     static func latestUBOL() async throws -> Release {
+        if let release = try? await latestFromAPI() { return release }
+        // API は回数の制限で断られることがある。そのときは、最新版のページの行き先（…/releases/tag/<版>）から組み立てる
+        var request = URLRequest(url: URL(string: "https://github.com/uBlockOrigin/uBOL-home/releases/latest")!)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 25
+        let (_, response) = try await fetch(request)
+        guard let page = response.url, page.path.contains("/releases/tag/"),
+              page.lastPathComponent.range(of: #"^[0-9.]+$"#, options: .regularExpression) != nil,
+              let url = URL(string: "https://github.com/uBlockOrigin/uBOL-home/releases/download/\(page.lastPathComponent)/uBOLite_\(page.lastPathComponent).safari.zip") else {
+            throw Failure("配布ページにつながりませんでした。時間をおいて試してください。")
+        }
+        return Release(version: page.lastPathComponent, url: url)
+    }
+
+    private static func latestFromAPI() async throws -> Release {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 25

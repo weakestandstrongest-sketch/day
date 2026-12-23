@@ -26,7 +26,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         store.restoreSession()
         let args = CommandLine.arguments
         Task {
-            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if args.contains("debug") { await debug() } else { await run() }
+            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
             say("DONE"); exit(0)
         }
     }
@@ -134,38 +134,36 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    /// 拡張機能の内側から、ページに入れるスクリプトの登録を調べる
+    /// 入れてすぐ、YouTube の広告を消すところまで動くか
     func debug() async {
+        let t = Date()
+        var ok = await ext.installUBOL()
+        say("from GitHub ok=\(ok) error=\(ext.errorText ?? "-") in \(Int(Date().timeIntervalSince(t)))s")
         let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("u.zip")
-        guard let d = try? Data(contentsOf: local) else { say("no zip"); return }
-        say("installed \(await ext.installUBOL(data: d))")
-        guard #available(iOS 18.4, *), let c = ext.engine.controller.extensionContexts.first, let conf = c.webViewConfiguration else { return }
-        try? await Task.sleep(nanoseconds: 12_000_000_000)
-        window?.rootViewController?.dismiss(animated: false)
-        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: conf)
-        window?.rootViewController?.view.addSubview(v)
-        v.load(URLRequest(url: c.baseURL.appendingPathComponent("dashboard.html")))
-        try? await Task.sleep(nanoseconds: 6_000_000_000)
-        let look = """
-        const r = {};
-        try { r.scripts = (await browser.scripting.getRegisteredContentScripts()).map(x => x.id); } catch (e) { r.err = String(e); }
-        r.local = Object.keys(await browser.storage.local.get(null)).filter(k => !k.startsWith('admin'));
-        r.session = Object.keys(await browser.storage.session.get(null)).filter(k => !k.startsWith('admin'));
-        r.enabled = await browser.declarativeNetRequest.getEnabledRulesets();
-        return JSON.stringify(r);
-        """
-        let began = Date()
-        for i in 0..<14 {
-            say("t=\(Int(Date().timeIntervalSince(began))) " + (await inside(c, v, look)))
-            if i == 3 || i == 9 {
-                say("console: " + (await inside(c, v, "const p = browser.runtime.sendMessage({what:'getConsoleOutput'}); const t = new Promise(r => setTimeout(() => r('no answer in 20s'), 20000)); return JSON.stringify(await Promise.race([p, t]))")))
-            }
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
+        if !ok, let d = try? Data(contentsOf: local) { let t = Date(); ok = await ext.installUBOL(data: d); say("local ok=\(ok) in \(Int(Date().timeIntervalSince(t)))s") }
+        say("problems=\(ext.problems)")
+        await watch("installed")
+        await store.setAdBlock(.strong)
+        try? await Task.sleep(nanoseconds: 20_000_000_000)
+        say("problems after switching Orbit's blocker=\(ext.problems)")
+        await watch("with strong")
+    }
+
+    /// アプリを開き直したとき
+    func again() async {
+        store.holdLoads()
+        let t = Date()
+        await ext.start(); store.releaseLoads()
+        say("started in \(Int(Date().timeIntervalSince(t)))s running=\(ext.running.count)")
+        await watch("relaunched")
+    }
+
+    func watch(_ name: String) async {
+        for u in [video, "https://m.youtube.com/watch?v=jNQXAC9IVRw", "https://music.youtube.com/"] {
+            await page(u, wait: 6)
+            say("\(name) yt: " + (await js(yt)))
+            say("\(name) scriptlet: " + (await js("const d = Object.getOwnPropertyDescriptor(window,'ytInitialPlayerResponse'); return JSON.stringify({get: !!(d&&d.get), fetch: String(window.fetch).slice(0,30)})")))
         }
-        for e in c.errors { say("context error: \(e.localizedDescription) \((e as NSError).userInfo)") }
-        await page(video, wait: 6)
-        say("yt: " + (await js(yt)))
-        say("yt scriptlet: " + (await js("const d = Object.getOwnPropertyDescriptor(window,'ytInitialPlayerResponse'); return JSON.stringify({get: !!(d&&d.get), proxyFetch: String(window.fetch).slice(0,60), parse: String(JSON.parse).slice(0,60)})")))
     }
 
     /// 画面を閉じても鳴り続け、終わったら次の曲へ進むか（9秒の動画を、2秒あけて順に流す）

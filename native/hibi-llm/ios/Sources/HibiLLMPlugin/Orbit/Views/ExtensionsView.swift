@@ -25,7 +25,7 @@ struct ExtensionsView: View {
             }
         }
         .disabled(store.busy)
-        .overlay { if store.busy { ProgressView().controlSize(.large) } }
+        .overlay { if store.busy { ProgressView("準備しています（30秒ほど）").controlSize(.large).padding(22).glass(RoundedRectangle(cornerRadius: 24, style: .continuous)) } }
         .navigationTitle("拡張機能")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { result in

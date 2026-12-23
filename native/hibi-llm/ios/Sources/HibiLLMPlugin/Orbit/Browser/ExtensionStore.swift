@@ -83,15 +83,26 @@ final class ExtensionStore {
         await start()
     }
 
-    private func load(_ item: InstalledExtension) async {
+    /// waiting：使えるようになるまで待つ（入れたとき）。起動したときは待たずに、裏で見守る
+    private func load(_ item: InstalledExtension, waiting: Bool = false) async {
         guard #available(iOS 18.4, *) else { return }
         do {
             try await engine.load(item, from: location(item))
             running.insert(item.id)
             problems[item.id] = nil
+            if item.isUBOL {
+                if waiting { await settle(item) } else { Task { await settle(item) } }
+            }
         } catch {
             problems[item.id] = error.localizedDescription
         }
+    }
+
+    @available(iOS 18.4, *)
+    private func settle(_ item: InstalledExtension) async {
+        let ready = await engine.settle(item, from: location(item))
+        guard running.contains(item.id) else { return }
+        problems[item.id] = ready ? nil : "広告を消す準備が終わりませんでした。いちどオフにして、オンにし直してください。"
     }
 
     private func unload(_ id: UUID) {
@@ -181,7 +192,7 @@ final class ExtensionStore {
         try fm.moveItem(at: work, to: home)
         if let i = items.firstIndex(where: { $0.id == id }) { items[i] = item } else { items.append(item) }
         save()
-        if item.enabled { await load(item) }
+        if item.enabled { await load(item, waiting: true) }
     }
 
     func setEnabled(_ item: InstalledExtension, _ on: Bool) async {
