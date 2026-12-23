@@ -26,7 +26,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         store.restoreSession()
         let args = CommandLine.arguments
         Task {
-            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else { await run() }
+            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if args.contains("debug") { await debug() } else { await run() }
             say("DONE"); exit(0)
         }
     }
@@ -123,6 +123,44 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
             let second = ExtensionStore(); say("reloaded list: \(second.items.map(\.name))")
             await ext.remove(ext.ubol!); say("removed: \(ext.items.count)")
         }
+    }
+
+    @available(iOS 18.4, *)
+    func inside(_ c: WKWebExtensionContext, _ v: WKWebView, _ body: String) async -> String {
+        await withCheckedContinuation { k in
+            v.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { r in
+                switch r { case .success(let x): k.resume(returning: "\(x)"); case .failure(let e): k.resume(returning: "ERR \((e as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? e)") }
+            }
+        }
+    }
+
+    /// 拡張機能の内側から、ページに入れるスクリプトの登録を調べる
+    func debug() async {
+        let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("u.zip")
+        guard let d = try? Data(contentsOf: local) else { say("no zip"); return }
+        say("installed \(await ext.installUBOL(data: d))")
+        guard #available(iOS 18.4, *), let c = ext.engine.controller.extensionContexts.first, let conf = c.webViewConfiguration else { return }
+        try? await Task.sleep(nanoseconds: 12_000_000_000)
+        window?.rootViewController?.dismiss(animated: false)
+        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: conf)
+        window?.rootViewController?.view.addSubview(v)
+        v.load(URLRequest(url: c.baseURL.appendingPathComponent("dashboard.html")))
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        let probes = [
+            "return location.href",
+            "const s = await browser.scripting.getRegisteredContentScripts(); return s.length + ' ' + JSON.stringify(s.map(x=>[x.id,x.world,x.runAt,x.allFrames,(x.matches||[]).slice(0,3),(x.js||[]).slice(0,2)]))",
+            "return JSON.stringify(await browser.permissions.getAll())",
+            "return JSON.stringify(await browser.declarativeNetRequest.getEnabledRulesets())",
+            "const o = await browser.storage.local.get(null); return JSON.stringify(o).slice(0,900)",
+            "const o = await browser.storage.session.get(null); return JSON.stringify(o).slice(0,600)",
+            "try { await browser.scripting.registerContentScripts([{id:'t1',js:['/js/scripting/css-api.js'],matches:['*://*.youtube.com/*'],runAt:'document_start',world:'MAIN',persistAcrossSessions:false}]); return 'main ok' } catch(e) { return 'main fail '+e.message }",
+            "const s = await browser.scripting.getRegisteredContentScripts(); return JSON.stringify(s.map(x=>[x.id,x.world]))",
+        ]
+        for (i, p) in probes.enumerated() { say("probe \(i): " + (await inside(c, v, p))) }
+        for e in c.errors { say("context error: \(e.localizedDescription) \((e as NSError).userInfo)") }
+        await page(video, wait: 6)
+        say("yt: " + (await js(yt)))
+        say("yt scriptlet: " + (await js("const d = Object.getOwnPropertyDescriptor(window,'ytInitialPlayerResponse'); return JSON.stringify({get: !!(d&&d.get), proxyFetch: String(window.fetch).slice(0,60), parse: String(JSON.parse).slice(0,60)})")))
     }
 
     /// 画面を閉じても鳴り続け、終わったら次の曲へ進むか（9秒の動画を、2秒あけて順に流す）
