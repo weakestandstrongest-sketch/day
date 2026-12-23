@@ -6,6 +6,7 @@ mid = '''
     func requestStop() {}
     func load(url: URL, contextLength: Int) async throws -> Loaded { throw NSError(domain: "stub", code: 1) }
     func unload() async {}
+    func unload(_ done: @escaping () -> Void) { done() }
     func unloadIf(name: String) async {}
     func generate(prompt: String, options: Options, onText: @escaping (String) -> Void) async throws -> Result { throw NSError(domain: "stub", code: 1) }
 }
