@@ -17,6 +17,7 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
     private lazy var normalWindow = ExtensionWindow(engine: self, isPrivate: false)
     private lazy var privateWindow = ExtensionWindow(engine: self, isPrivate: true)
     private var focusedPrivate: Bool?
+    static var probe: Set<String> = [] // TEMP
 
     override init() {
         WKWebExtension.MatchPattern.registerCustomURLScheme(Self.scheme)
@@ -68,6 +69,7 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
     /// すると、ページの中で広告を消すスクリプトが入らず、YouTube の広告が消えない。
     /// 入るまで見守り、入らなければ読み込み直す。使えるようになったら true
     func settle(_ item: InstalledExtension, from folder: URL) async -> Bool {
+        if Self.probe.contains("nosettle") { return true }
         for seconds in [15, 20, 30] {
             guard let context = contexts[item.id] else { return false }
             if await hasScripts(context, within: seconds) { return true }
@@ -195,6 +197,7 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
 
     /// ふつうのタブ／プライベートタブのどちらを見ているか（uBlock Origin Lite は、これをきっかけにブロックの一覧を入れ直す）
     private func noteFocus() {
+        if Self.probe.contains("nofocus") { return }
         let isPrivate = tabs?.isPrivate ?? false
         guard focusedPrivate != isPrivate else { return }
         focusedPrivate = isPrivate

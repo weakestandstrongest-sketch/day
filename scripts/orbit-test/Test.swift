@@ -26,7 +26,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         store.restoreSession()
         let args = CommandLine.arguments
         Task {
-            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
+            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if let m = args.first(where: { $0.hasPrefix("trace") }) { await trace(m) } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
             say("DONE"); exit(0)
         }
     }
@@ -132,6 +132,36 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
                 switch r { case .success(let x): k.resume(returning: "\(x)"); case .failure(let e): k.resume(returning: "ERR \((e as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? e)") }
             }
         }
+    }
+
+    /// どこで止まるかの記録
+    func trace(_ mode: String) async {
+        guard #available(iOS 18.4, *) else { return }
+        ExtensionEngine.probe = mode == "traceq" ? ["nosettle", "nofocus"] : ["nosettle"]
+        let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("t.zip")
+        guard let d = try? Data(contentsOf: local) else { say("no zip"); return }
+        say("\(mode) installed \(await ext.installUBOL(data: d))")
+        await follow("\(mode) first")
+        await ext.setEnabled(ext.ubol!, false)
+        await ext.setEnabled(ext.ubol!, true)
+        await follow("\(mode) reload")
+    }
+
+    @available(iOS 18.4, *)
+    func follow(_ name: String) async {
+        guard let c = ext.engine.controller.extensionContexts.first, let conf = c.webViewConfiguration, let page = c.optionsPageURL else { say("no context"); return }
+        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: conf)
+        v.load(URLRequest(url: page))
+        let look = "const a = await browser.storage.local.get(null); return JSON.stringify({ n: (await browser.scripting.getRegisteredContentScripts()).length, session: Object.keys(await browser.storage.session.get(null)), runs: Object.keys(a).filter(k => k.startsWith('admin.trace.')).length })"
+        let began = Date()
+        func at(_ s: Double) async { let w = s - Date().timeIntervalSince(began); if w > 0 { try? await Task.sleep(nanoseconds: UInt64(w * 1e9)) } }
+        for t in [10.0, 25, 42, 52, 80, 90] {
+            await at(t)
+            if t == 42 || t == 80 { c.loadBackgroundContent { [weak self] e in self?.say("\(name) wake answered \(e.map { "\($0)" } ?? "ok")") } }
+            say("\(name) t=\(Int(t)) " + (await inside(c, v, look)))
+        }
+        let log = await inside(c, v, "const a = await browser.storage.local.get(null); const o = Object.keys(a).filter(k => k.startsWith('admin.trace.')).sort().map(k => '== ' + k + '\\n' + a[k]).join('\\n'); await browser.storage.local.remove(Object.keys(a).filter(k => k.startsWith('admin.trace.'))); return o")
+        for l in log.split(separator: "\n") { say("  \(l)") }
     }
 
     /// 入れてすぐ、YouTube の広告を消すところまで動くか

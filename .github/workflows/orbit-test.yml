@@ -42,9 +42,10 @@ jobs:
           mkdir -p shots; n=0; : > run.log
           C=$(xcrun simctl get_app_container $D test.orbit data); mkdir -p "$C/Documents"
           U=$(curl -sS -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest | python3 -c "import json,sys; print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.safari.zip')][0])")
-          echo "TEST asset $U"; curl -sSL -o "$C/Documents/u.zip" "$U"; ls -l "$C/Documents"
-          MODES="${{ matrix.mode }}"; [ "$MODES" = media ] && MODES="media control"; [ "$MODES" = debug ] && MODES="debug again"
+          echo "TEST asset $U"; curl -sSL -o "$C/Documents/u.zip" "$U"; ls -l "$C/Documents"; cp "$C/Documents/u.zip" u.zip; python3 scripts/orbit-test/trace.py u.zip t.zip
+          MODES="${{ matrix.mode }}"; [ "$MODES" = media ] && MODES="media control"; [ "$MODES" = debug ] && MODES="trace traceq"
           for M in $MODES; do
+            case $M in trace*) xcrun simctl uninstall $D test.orbit; xcrun simctl install $D T.app; C=$(xcrun simctl get_app_container $D test.orbit data); mkdir -p "$C/Documents"; cp t.zip "$C/Documents/t.zip";; esac
             xcrun simctl launch --console-pty $D test.orbit $M > one.log 2>&1 &
             seen=0
             for i in $(seq 1 420); do
