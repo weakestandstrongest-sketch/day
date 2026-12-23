@@ -32,6 +32,9 @@ final class BrowserTab: Identifiable {
     @ObservationIgnored var onNavigationCommitted: (() -> Void)?
     /// Called when a page has finished loading (for history).
     @ObservationIgnored var onPageFinished: ((URL, String) -> Void)?
+    /// 題名・URL・読み込み中かどうかが変わったとき（拡張機能に知らせる）
+    @ObservationIgnored var onPageChanged: (() -> Void)?
+    @ObservationIgnored private var lastState = ""
     /// Called when the user scrolls the page down (true) or up (false).
     @ObservationIgnored var onScroll: ((Bool) -> Void)?
     /// セキュリティの知らせ（画面の下に出す）
@@ -194,6 +197,8 @@ final class BrowserTab: Identifiable {
         progress = webView.estimatedProgress
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
+        let state = "\(isLoading)|\(url?.absoluteString ?? "")|\(title)"
+        if state != lastState { lastState = state; onPageChanged?() }
     }
 
     fileprivate func didCommitNavigation() {
@@ -279,6 +284,9 @@ final class TabCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
             }
             return .cancel
         }
+
+        // 拡張機能の中のページ（uBlock Origin Lite の「要素を消す」画面などは、ページの中の枠として開く）
+        if scheme == "safari-web-extension" { return .allow }
 
         let webSchemes: Set<String> = ["http", "https", "about", "data", "blob", "javascript"]
         guard webSchemes.contains(scheme) else {

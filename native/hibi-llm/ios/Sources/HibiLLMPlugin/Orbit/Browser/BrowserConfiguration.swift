@@ -37,6 +37,10 @@ final class BrowserConfiguration {
     private var onlineLists: [WKContentRuleList] = []
     /// それぞれの userContentController に、いま入れている「あとから出る広告を消す」スクリプトの強さ
     private var scriptLevel: [ObjectIdentifier: AdBlockLevel] = [:]
+    /// それぞれの userContentController に、Orbit が入れたリストの名前（拡張機能が入れたリストは消さないように、自分のものだけ外す）
+    private var appliedLists: [ObjectIdentifier: [WKContentRuleList]] = [:]
+    /// ページのスクリプトを全部外して入れ直したとき（拡張機能のスクリプトも消えるので、読み込み直してもらう）
+    var onScriptsReset: (() -> Void)?
     /// オンラインのリストから読み込んだドメインの数（設定に表示）
     private(set) var onlineDomainCount = 0
     private(set) var onlineUpdatedAt: Date?
@@ -132,14 +136,15 @@ final class BrowserConfiguration {
 
     func applyBlocking(_ level: AdBlockLevel, to webView: WKWebView) {
         let controller = webView.configuration.userContentController
-        controller.removeAllContentRuleLists()
+        let key = ObjectIdentifier(controller)
+        for list in appliedLists[key] ?? [] { controller.remove(list) }
+        appliedLists[key] = []
         applyCleanScript(level, to: controller)
         guard level != .off else { return }
-        if let baseList { controller.add(baseList) }
-        if level == .strong {
-            if let strongList { controller.add(strongList) }
-            for l in onlineLists { controller.add(l) }
-        }
+        var lists = [baseList].compactMap { $0 }
+        if level == .strong { lists += [strongList].compactMap { $0 } + onlineLists }
+        for list in lists { controller.add(list) }
+        appliedLists[key] = lists
     }
 }
 
@@ -155,6 +160,7 @@ extension BrowserConfiguration {
         } else if had {
             controller.removeAllUserScripts()
             controller.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            onScriptsReset?()
         }
     }
 }

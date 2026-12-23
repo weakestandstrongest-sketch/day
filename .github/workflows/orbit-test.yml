@@ -1,0 +1,52 @@
+name: Orbit extension test
+on:
+  push:
+    branches: [claude/orbit-extensions-test]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          set -euo pipefail
+          O=native/hibi-llm/ios/Sources/HibiLLMPlugin/Orbit
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          mkdir -p T.app
+          xcrun --sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -target arm64-apple-ios17.0-simulator -sdk "$SDK" \
+            $O/Browser/*.swift $O/Support/OrbitEmbed.swift $O/Support/URLParser.swift scripts/orbit-test/Test.swift -o T.app/T 2>&1 | tee build.log
+          cat > T.app/Info.plist <<'P'
+          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.orbit</string><key>CFBundleExecutable</key><string>T</string><key>CFBundleName</key><string>T</string>
+          <key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>MinimumOSVersion</key><string>17.0</string>
+          <key>UILaunchScreen</key><dict/><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
+          P
+          codesign -f -s - T.app
+      - name: Run
+        run: |
+          set -uo pipefail
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
+          x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid']); print(k,x[0]['name'],file=sys.stderr)")
+          xcrun simctl boot $D; xcrun simctl bootstatus $D -b >/dev/null
+          xcrun simctl install $D T.app
+          mkdir -p shots; n=0
+          ( xcrun simctl launch --console-pty $D test.orbit 2>&1 & echo $! > pid; wait ) | tee run.log | while IFS= read -r l; do
+            case "$l" in *TEST*) echo "$l";; esac
+            case "$l" in *youtube:*|*youtube2:*|*SHOT*) n=$((n+1)); xcrun simctl io $D screenshot shots/$n.png >/dev/null 2>&1;; esac
+            case "$l" in *"TEST DONE"*) break;; esac
+          done
+          grep -v TEST run.log | grep -iE "fatal|crash|error" | head -20 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          retention-days: 3
+          path: |
+            shots
+            run.log
+            build.log

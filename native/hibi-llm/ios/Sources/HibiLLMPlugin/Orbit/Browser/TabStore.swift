@@ -9,7 +9,13 @@ final class TabStore {
     private static let sessionKey = "session.v2"
     private static let archiveKey = "archive.v1"
 
-    var tabs: [BrowserTab] = []
+    var tabs: [BrowserTab] = [] {
+        didSet {
+            let before = Set(oldValue.map(\.id)), after = Set(tabs.map(\.id))
+            guard before != after else { return }
+            extensions?.tabsChanged(opened: tabs.filter { !before.contains($0.id) }, closed: oldValue.filter { !after.contains($0.id) })
+        }
+    }
     var spaces: [BrowserSpace] = BrowserSpace.defaults
     var currentSpaceID: UUID
     var selectedID: UUID?
@@ -22,6 +28,9 @@ final class TabStore {
     let hidden = HiddenItemsStore()
 
     @ObservationIgnored let configuration: BrowserConfiguration
+    @ObservationIgnored weak var extensions: ExtensionStore?
+    /// 起動したとき、拡張機能の用意ができるまでページを読み込まない（先に読み込むと、最初のページにだけ効かない）
+    @ObservationIgnored private(set) var holdingLoads = false
     @ObservationIgnored private var lastSelected: [UUID: UUID] = [:]
     /// ページを見終わったとき（履歴用）
     @ObservationIgnored var onPageVisited: ((URL, String) -> Void)?
@@ -138,6 +147,7 @@ final class TabStore {
             }
             self.saveSession()
         }
+        tab.onPageChanged = { [weak self, weak tab] in if let tab { self?.extensions?.pageChanged(tab) } }
         tab.onPageFinished = { [weak self] url, title in self?.onPageVisited?(url, title) }
         tab.onSecurityNotice = { [weak self, weak tab] text in
             guard let self, let tab, tab.id == self.selectedID else { return }
@@ -149,12 +159,22 @@ final class TabStore {
         }
     }
 
+    func holdLoads() { holdingLoads = true }
+
+    func releaseLoads() {
+        guard holdingLoads else { return }
+        holdingLoads = false
+        current?.activate()
+    }
+
     func select(_ tab: BrowserTab) {
+        let previous = selectedID == tab.id ? nil : tabs.first { $0.id == selectedID }
         selectedID = tab.id
         currentSpaceID = tab.spaceID
         lastSelected[tab.spaceID] = tab.id
         chromeCollapsed = false
-        tab.activate()
+        if !holdingLoads { tab.activate() }
+        extensions?.tabSelected(tab, previous: previous)
         saveSession()
     }
 

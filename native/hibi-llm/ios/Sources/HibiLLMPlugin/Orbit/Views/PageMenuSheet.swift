@@ -54,6 +54,17 @@ struct PageMenuSheet: View {
                         .buttonStyle(.plain)
                     }
                 }
+                let extensions = app.extensions.items.filter { app.extensions.running.contains($0.id) }
+                if !extensions.isEmpty {
+                    card {
+                        ForEach(extensions) { item in
+                            row("puzzlepiece.extension", item.name, enabled: hasPage) {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { app.extensions.pressButton(item.id) }
+                            }
+                        }
+                    }
+                }
                 card {
                     row("eyeglasses", "プライベートタブ") {
                         dismiss()

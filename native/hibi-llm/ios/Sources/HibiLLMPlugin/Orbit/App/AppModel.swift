@@ -11,6 +11,7 @@ final class AppModel {
     let history: HistoryStore
     let localAI: LocalAI
     let assistant: AssistantEngine
+    let extensions: ExtensionStore
 
     var showAssistant = false
     var showCommandBar = false
@@ -55,10 +56,20 @@ final class AppModel {
         self.localAI = localAI
         self.history = history
         self.skills = SkillStore()
+        let extensions = ExtensionStore()
+        self.extensions = extensions
+        tabs.extensions = extensions
+        extensions.attach(to: tabs.configuration, tabs: tabs)
+        if extensions.hasEnabled { tabs.holdLoads() }
         self.assistant = AssistantEngine(settings: settings, tabs: tabs, localAI: localAI)
         tabs.onPageVisited = { [weak history] url, title in history?.record(url: url, title: title) }
         tabs.restoreSession()
         Task { await tabs.setAdBlock(settings.adBlockLevel) }
+        Task {
+            await extensions.start()
+            tabs.releaseLoads()
+            await extensions.updateIfStale()
+        }
         Task { await DangerousSites.load() }
         tabs.onSecurityNotice = { [weak self] text in self?.showToast(text, icon: "exclamationmark.shield.fill", seconds: 4) }
     }
@@ -67,6 +78,7 @@ final class AppModel {
     func becameActive() {
         tabs.archiveStale(after: settings.autoArchive.interval)
         localAI.refresh()
+        Task { await extensions.updateIfStale() }
         Task { await DangerousSites.load() } // 1日に1回、危険なサイトの一覧を新しくする
     }
 

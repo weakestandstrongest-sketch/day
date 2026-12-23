@@ -123,7 +123,17 @@ struct SettingsView: View {
                 } header: {
                     Text("広告ブロック")
                 } footer: {
-                    Text("標準：主な広告・計測のドメインと広告の枠。強力：それに加えて、広告サーバーの一覧（週1回自動更新）、ポップアップ、下に貼りつく広告、通知の許可やアプリへの誘導なども消します。動画の中に流れる広告（YouTube など）は消せません。表示が崩れるサイトでは「標準」にしてください。")
+                    Text("標準：主な広告・計測のドメインと広告の枠。強力：それに加えて、広告サーバーの一覧（週1回自動更新）、ポップアップ、下に貼りつく広告、通知の許可やアプリへの誘導なども消します。動画の中に流れる広告（YouTube など）は、下の「拡張機能」で uBlock Origin Lite を入れると止められます。表示が崩れるサイトでは「標準」にしてください。")
+                }
+
+                Section {
+                    NavigationLink {
+                        ExtensionsView()
+                    } label: {
+                        LabeledContent("拡張機能", value: app.extensions.items.isEmpty ? "なし" : "\(app.extensions.items.count)個")
+                    }
+                } footer: {
+                    Text("uBlock Origin Lite など、パソコンのブラウザのように機能を足せます。")
                 }
 
                 Section {
