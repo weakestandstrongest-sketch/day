@@ -126,7 +126,8 @@ struct BrowserView: View {
                 }
                 neighbors(width)
                 page(geo)
-                    .clipShape(RoundedRectangle(cornerRadius: corner(progress, k), style: .continuous))
+                    // 画面の端（時計やホームバーの下）まで含めて切り抜く
+                    .mask { RoundedRectangle(cornerRadius: corner(progress, k), style: .continuous).ignoresSafeArea() }
                     .shadow(color: .black.opacity(app.showShelf || slide != 0 || progress > 0 ? 0.35 : 0), radius: 18)
                     .scaleEffect(1 - (1 - TabDeckView.scale) * k)
                     .offset(x: slide + shelf)

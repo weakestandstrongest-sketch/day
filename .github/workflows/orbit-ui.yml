@@ -31,6 +31,7 @@ jobs:
           xcodebuild test-without-building -project OrbitUI.xcodeproj -scheme OrbitUI -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/orbit-shots/log.txt || true
+          sleep 8; python3 scripts/orbit-test/ui/crash.py || python3 ../scripts/orbit-test/ui/crash.py || true
           for f in /tmp/orbit-shots/*.png; do
             sips -s format jpeg -s formatOptions 45 --resampleWidth 420 "$f" --out s.jpg >/dev/null
             echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
