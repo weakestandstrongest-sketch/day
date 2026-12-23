@@ -172,7 +172,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         func at(_ s: Double) async { let w = s - Date().timeIntervalSince(began); if w > 0 { try? await Task.sleep(nanoseconds: UInt64(w * 1e9)) } }
         for t in [10.0, 25, 42, 52, 80, 90] {
             await at(t)
-            if t == 42 || t == 80 { c.loadBackgroundContent { [weak self] e in self?.say("\(name) wake answered \(e.map { "\($0)" } ?? "ok")") } }
+            if t == 42 || t == 80 { c.loadBackgroundContent { e in let r = e == nil ? "ok" : String(describing: e!); say("\(name) wake answered \(r)") } }
             say("\(name) t=\(Int(t)) " + (await inside(c, v, look)))
         }
         let log = await inside(c, v, "const a = await browser.storage.local.get(null); const o = Object.keys(a).filter(k => k.startsWith('admin.trace.')).sort().map(k => '== ' + k + '\\n' + a[k]).join('\\n'); await browser.storage.local.remove(Object.keys(a).filter(k => k.startsWith('admin.trace.'))); return o")

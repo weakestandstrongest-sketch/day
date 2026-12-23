@@ -12,7 +12,7 @@ jobs:
       matrix:
         mode: [debug]
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Build
@@ -43,7 +43,7 @@ jobs:
           C=$(xcrun simctl get_app_container $D test.orbit data); mkdir -p "$C/Documents"
           U=$(curl -sS -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest | python3 -c "import json,sys; print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.safari.zip')][0])")
           echo "TEST asset $U"; curl -sSL -o "$C/Documents/u.zip" "$U"; ls -l "$C/Documents"; cp "$C/Documents/u.zip" u.zip; python3 scripts/orbit-test/trace.py u.zip t.zip
-          MODES="${{ matrix.mode }}"; [ "$MODES" = media ] && MODES="media control"; [ "$MODES" = debug ] && MODES="own"
+          MODES="${{ matrix.mode }}"; [ "$MODES" = media ] && MODES="media control"; [ "$MODES" = debug ] && MODES="own trace traceq"
           for M in $MODES; do
             case $M in trace*) xcrun simctl uninstall $D test.orbit; xcrun simctl install $D T.app; C=$(xcrun simctl get_app_container $D test.orbit data); mkdir -p "$C/Documents"; cp t.zip "$C/Documents/t.zip";; esac
             xcrun simctl launch --console-pty $D test.orbit $M > one.log 2>&1 &
