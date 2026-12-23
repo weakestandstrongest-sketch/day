@@ -9,7 +9,13 @@ final class TabStore {
     private static let sessionKey = "session.v2"
     private static let archiveKey = "archive.v1"
 
-    var tabs: [BrowserTab] = []
+    var tabs: [BrowserTab] = [] {
+        didSet {
+            let before = Set(oldValue.map(\.id)), after = Set(tabs.map(\.id))
+            guard before != after else { return }
+            extensions?.tabsChanged(opened: tabs.filter { !before.contains($0.id) }, closed: oldValue.filter { !after.contains($0.id) })
+        }
+    }
     var spaces: [BrowserSpace] = BrowserSpace.defaults
     var currentSpaceID: UUID
     var selectedID: UUID?
@@ -20,8 +26,12 @@ final class TabStore {
     /// 「気を逸らす項目を非表示」で項目を選んでいるタブ
     var pickingTabID: UUID?
     let hidden = HiddenItemsStore()
+    let downloads = DownloadStore()
 
     @ObservationIgnored let configuration: BrowserConfiguration
+    @ObservationIgnored weak var extensions: ExtensionStore?
+    /// 起動したとき、拡張機能の用意ができるまでページを読み込まない（先に読み込むと、最初のページにだけ効かない）
+    @ObservationIgnored private(set) var holdingLoads = false
     @ObservationIgnored private var lastSelected: [UUID: UUID] = [:]
     /// ページを見終わったとき（履歴用）
     @ObservationIgnored var onPageVisited: ((URL, String) -> Void)?
@@ -138,7 +148,13 @@ final class TabStore {
             }
             self.saveSession()
         }
-        tab.onPageFinished = { [weak self] url, title in self?.onPageVisited?(url, title) }
+        tab.onPageChanged = { [weak self, weak tab] in if let tab { self?.extensions?.pageChanged(tab) } }
+        tab.onDownload = { [weak self] in self?.downloads.start($0) }
+        tab.onPageFinished = { [weak self, weak tab] url, title in
+            self?.onPageVisited?(url, title)
+            // タブの一覧と、隣のタブへ送るときに見せる写真
+            Task { try? await Task.sleep(nanoseconds: 700_000_000); await tab?.captureThumbnail() }
+        }
         tab.onSecurityNotice = { [weak self, weak tab] text in
             guard let self, let tab, tab.id == self.selectedID else { return }
             self.onSecurityNotice?(text)
@@ -149,12 +165,23 @@ final class TabStore {
         }
     }
 
+    func holdLoads() { holdingLoads = true }
+
+    func releaseLoads() {
+        guard holdingLoads else { return }
+        holdingLoads = false
+        current?.activate()
+    }
+
     func select(_ tab: BrowserTab) {
+        let previous = selectedID == tab.id ? nil : tabs.first { $0.id == selectedID }
+        if let previous { Task { await previous.captureThumbnail() } }
         selectedID = tab.id
         currentSpaceID = tab.spaceID
         lastSelected[tab.spaceID] = tab.id
         chromeCollapsed = false
-        tab.activate()
+        if !holdingLoads { tab.activate() }
+        extensions?.tabSelected(tab, previous: previous)
         saveSession()
     }
 
@@ -301,6 +328,8 @@ final class TabStore {
 
     func setAdBlock(_ level: AdBlockLevel, refreshOnline: Bool = false) async {
         adBlockLevel = level
+        // スクリプトはすぐ入れられるので、時間のかかる一覧の用意を待たない（開いてすぐの YouTube でも効くように）
+        for tab in tabs { configuration.applyCleanScript(level, to: tab.webView.configuration.userContentController) }
         await configuration.prepare(level, refreshOnline: refreshOnline)
         for tab in tabs { configuration.applyBlocking(level, to: tab.webView) }
     }
@@ -356,6 +385,11 @@ final class TabStore {
             return
         }
         spaces = session.spaces
+        // yoi になる前のはじめの色（オーシャン）は、一度だけ「あけぼの」へ
+        if !OrbitEmbed.defaults.bool(forKey: "yoi.colors") {
+            for i in spaces.indices where spaces[i].theme == .ocean { spaces[i].theme = .dawn }
+        }
+        OrbitEmbed.defaults.set(true, forKey: "yoi.colors")
         currentSpaceID = session.spaces.contains { $0.id == session.currentSpaceID } ? session.currentSpaceID : session.spaces[0].id
         for saved in session.tabs {
             let spaceID = spaces.contains { $0.id == saved.spaceID } ? saved.spaceID : spaces[0].id

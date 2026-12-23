@@ -89,7 +89,7 @@ struct CommandBarView: View {
                 .scrollIndicators(.hidden)
 
                 HStack(spacing: 10) {
-                    OrbView(size: 22)
+                    YoiMark(size: 22)
                     TextField("検索、URL、AIへの質問、/スキル", text: $text)
                         .focused($focused)
                         .textInputAutocapitalization(.never)

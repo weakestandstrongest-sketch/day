@@ -337,7 +337,7 @@ struct SidebarView: View {
             if let url = tab.url {
                 Button {
                     app.history.addToSpeedDial(title: tab.displayTitle, url: url)
-                } label: { Label("お気に入りに追加", systemImage: "star") }
+                } label: { Label("本棚へ", systemImage: "bookmark") }
             }
         }
         Button(role: .destructive) {

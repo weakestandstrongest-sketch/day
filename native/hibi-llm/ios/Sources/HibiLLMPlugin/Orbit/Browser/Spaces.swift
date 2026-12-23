@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Arc の「スペース」：タブを用途ごとに分け、それぞれに色を持たせる。
 enum SpaceTheme: String, Codable, CaseIterable, Identifiable {
-    case violet, ocean, mint, sunset, rose, graphite
+    case dawn, violet, ocean, mint, sunset, rose, graphite
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .dawn: return "あけぼの"
         case .violet: return "バイオレット"
         case .ocean: return "オーシャン"
         case .mint: return "ミント"
@@ -19,6 +20,7 @@ enum SpaceTheme: String, Codable, CaseIterable, Identifiable {
 
     var colors: [Color] {
         switch self {
+        case .dawn: return Theme.dawn
         case .violet: return [Color(red: 0.40, green: 0.43, blue: 0.92), Color(red: 0.66, green: 0.55, blue: 0.98)]
         case .ocean: return [Color(red: 0.07, green: 0.58, blue: 0.66), Color(red: 0.39, green: 0.82, blue: 0.78)]
         case .mint: return [Color(red: 0.24, green: 0.60, blue: 0.42), Color(red: 0.62, green: 0.80, blue: 0.52)]
@@ -45,7 +47,7 @@ struct BrowserSpace: Identifiable, Codable, Hashable {
     var isPrivate: Bool { id == Self.privateID }
 
     static let defaults: [BrowserSpace] = [
-        BrowserSpace(name: "パーソナル", icon: "house", theme: .ocean),
+        BrowserSpace(name: "パーソナル", icon: "house", theme: .dawn),
         BrowserSpace(name: "仕事", icon: "briefcase", theme: .violet),
     ]
 

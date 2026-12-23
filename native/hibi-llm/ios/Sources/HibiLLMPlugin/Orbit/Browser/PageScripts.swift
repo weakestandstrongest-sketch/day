@@ -163,7 +163,7 @@ extension PageScripts {
     static let pickerStart = #"""
     if (window.__orbitPick) return 'on';
     const hl = document.createElement('div');
-    hl.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #54b8c7;background:rgba(84,184,199,.22);border-radius:8px;transition:all .12s;display:none';
+    hl.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #b79cf5;background:rgba(183,156,245,.25);border-radius:8px;transition:all .12s;display:none';
     document.documentElement.appendChild(hl);
     const esc = (s) => (window.CSS && CSS.escape) ? CSS.escape(s) : s;
     const selectorOf = (el) => {

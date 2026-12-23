@@ -68,6 +68,19 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// スクロールしているあいだの下のバー
+enum ScrollBar: String, CaseIterable, Identifiable {
+    case shrink, hide, stay
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .shrink: return "小さくなる"
+        case .hide: return "消える"
+        case .stay: return "そのまま"
+        }
+    }
+}
+
 enum OmniboxDefault: String, CaseIterable, Identifiable {
     case search, ai
     var id: String { rawValue }
@@ -102,6 +115,14 @@ final class AppSettings {
     var warnInsecureLogin: Bool { didSet { defaults.set(warnInsecureLogin, forKey: SecurityPrefs.loginKey) } }
     var confirmAppSwitch: Bool { didSet { defaults.set(confirmAppSwitch, forKey: SecurityPrefs.appSwitchKey) } }
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
+    /// 操作とバー
+    var scrollBar: ScrollBar { didSet { defaults.set(scrollBar.rawValue, forKey: "ui.scrollBar") } }
+    var tabGestures: Bool { didSet { defaults.set(tabGestures, forKey: "ui.tabGestures") } }
+    var swipeAnywhere: Bool { didSet { defaults.set(swipeAnywhere, forKey: "ui.swipeAnywhere") } }
+    var miniPlayer: Bool { didSet { defaults.set(miniPlayer, forKey: "ui.miniPlayer") } }
+    var haptics: Bool { didSet { defaults.set(haptics, forKey: Haptic.key) } }
+    /// リンクを、入っているアプリで開く
+    var openInApps: Bool { didSet { defaults.set(openInApps, forKey: SecurityPrefs.openInAppsKey) } }
     /// Free-form "about me" memory that is added to the system prompt (Dia-style personalization).
     var aboutMe: String { didSet { defaults.set(aboutMe, forKey: "aboutMe") } }
     /// Optional proxy / gateway base URL. Empty = https://api.anthropic.com
@@ -123,6 +144,13 @@ final class AppSettings {
         warnInsecureLogin = SecurityPrefs.warnInsecureLogin
         confirmAppSwitch = SecurityPrefs.confirmAppSwitch
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .dark
+        scrollBar = ScrollBar(rawValue: defaults.string(forKey: "ui.scrollBar") ?? "") ?? .shrink
+        func flag(_ key: String, _ standard: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? standard }
+        tabGestures = flag("ui.tabGestures", true)
+        swipeAnywhere = flag("ui.swipeAnywhere", true)
+        miniPlayer = flag("ui.miniPlayer", true)
+        haptics = flag(Haptic.key, true)
+        openInApps = SecurityPrefs.openInApps
         aboutMe = defaults.string(forKey: "aboutMe") ?? ""
         baseURL = defaults.string(forKey: "baseURL") ?? ""
     }

@@ -32,11 +32,16 @@ final class BrowserConfiguration {
     let privateMode: WKWebViewConfiguration
     let pickerBridge = PickerBridge()
     let securityBridge = SecurityBridge()
+    let mediaKeeper = MediaKeeper()
     private var baseList: WKContentRuleList?
     private var strongList: WKContentRuleList?
     private var onlineLists: [WKContentRuleList] = []
     /// それぞれの userContentController に、いま入れている「あとから出る広告を消す」スクリプトの強さ
     private var scriptLevel: [ObjectIdentifier: AdBlockLevel] = [:]
+    /// それぞれの userContentController に、Orbit が入れたリストの名前（拡張機能が入れたリストは消さないように、自分のものだけ外す）
+    private var appliedLists: [ObjectIdentifier: [WKContentRuleList]] = [:]
+    /// ページのスクリプトを全部外して入れ直したとき（拡張機能のスクリプトも消えるので、読み込み直してもらう）
+    var onScriptsReset: (() -> Void)?
     /// オンラインのリストから読み込んだドメインの数（設定に表示）
     private(set) var onlineDomainCount = 0
     private(set) var onlineUpdatedAt: Date?
@@ -48,14 +53,21 @@ final class BrowserConfiguration {
             config.userContentController.add(pickerBridge, contentWorld: .defaultClient, name: "orbitHide")
             // 暗号化されていないページのパスワード欄を見つける（ページのスクリプトから見えない別の世界で動かす）
             config.userContentController.add(securityBridge, contentWorld: .defaultClient, name: "orbitSecurity")
-            config.userContentController.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd,
-                                                                    forMainFrameOnly: true, in: .defaultClient))
+            config.userContentController.add(mediaKeeper, contentWorld: .defaultClient, name: "orbitMedia")
+            Self.addBaseScripts(to: config.userContentController)
         }
+    }
+
+    /// いつも入れておくページのスクリプト
+    fileprivate static func addBaseScripts(to controller: WKUserContentController) {
+        controller.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        MediaKeeper.install(on: controller)
     }
 
     private static func make(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.allowsPictureInPictureMediaPlayback = true
         config.websiteDataStore = store
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         // 詐欺・フィッシングとして知られているサイトの警告（Safari と同じしくみ）
@@ -132,30 +144,35 @@ final class BrowserConfiguration {
 
     func applyBlocking(_ level: AdBlockLevel, to webView: WKWebView) {
         let controller = webView.configuration.userContentController
-        controller.removeAllContentRuleLists()
+        let key = ObjectIdentifier(controller)
+        for list in appliedLists[key] ?? [] { controller.remove(list) }
+        appliedLists[key] = []
         applyCleanScript(level, to: controller)
         guard level != .off else { return }
-        if let baseList { controller.add(baseList) }
-        if level == .strong {
-            if let strongList { controller.add(strongList) }
-            for l in onlineLists { controller.add(l) }
-        }
+        var lists = [baseList].compactMap { $0 }
+        if level == .strong { lists += [strongList].compactMap { $0 } + onlineLists }
+        for list in lists { controller.add(list) }
+        appliedLists[key] = lists
     }
 }
 
 extension BrowserConfiguration {
-    /// 「強力」：あとから差しこまれる広告の枠も消すスクリプトを入れる（入れ直すときは、ほかのスクリプトも入れ直す）
+    /// 広告を消すスクリプトを入れる。標準：YouTube の動画の広告。強力：それに加えて、あとから差しこまれる広告の枠。
+    /// 弱めるときは、いちど全部外して入れ直す（1つだけ外すことはできない）
     func applyCleanScript(_ level: AdBlockLevel, to controller: WKUserContentController) {
-        let key = ObjectIdentifier(controller), want: AdBlockLevel = level == .strong ? .strong : .off
-        guard scriptLevel[key] != want else { return }
-        let had = scriptLevel[key] == .strong
-        scriptLevel[key] = want
-        if want == .strong {
-            controller.addUserScript(WKUserScript(source: AdCleanScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
-        } else if had {
+        let key = ObjectIdentifier(controller), had = scriptLevel[key] ?? .off
+        guard had != level else { return }
+        scriptLevel[key] = level
+        let weaker = level == .off || had == .strong
+        if weaker {
             controller.removeAllUserScripts()
-            controller.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            Self.addBaseScripts(to: controller)
         }
+        if level != .off, weaker || had == .off { YouTubeAds.install(on: controller) }
+        if level == .strong {
+            controller.addUserScript(WKUserScript(source: AdCleanScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
+        }
+        if weaker { onScriptsReset?() }
     }
 }
 

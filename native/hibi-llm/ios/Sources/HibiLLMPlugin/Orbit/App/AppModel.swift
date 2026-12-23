@@ -1,6 +1,14 @@
 import Foundation
 import UIKit
 import Observation
+import WebKit
+
+struct NowPlaying {
+    weak var tab: BrowserTab?
+    var title: String
+    var by: String
+    var playing: Bool
+}
 
 @MainActor
 @Observable
@@ -11,6 +19,7 @@ final class AppModel {
     let history: HistoryStore
     let localAI: LocalAI
     let assistant: AssistantEngine
+    let extensions: ExtensionStore
 
     var showAssistant = false
     var showCommandBar = false
@@ -23,6 +32,16 @@ final class AppModel {
     var showModels = false
     /// Comet 風の「…」メニュー
     var showPageMenu = false
+    /// タブのカードの一覧
+    var showDeck = false
+    /// 本棚（最後のタブの先）
+    var showShelf = false
+    var showArchive = false
+    var showDownloads = false
+    /// リーダーで開いている本文
+    var reader: ReaderArticle?
+    /// 鳴っている動画・音楽（ミニプレーヤー）
+    var media: NowPlaying?
     /// 画面の下に一瞬出す知らせ
     var toast: String?
     /// 知らせの絵（SF Symbols）。nil なら星（お気に入り）
@@ -30,18 +49,18 @@ final class AppModel {
 
     /// 開いたときのアニメーション（LaunchIntroView）の黒い幕を出している
     var introCover = true
-    /// アニメーションを始める（ひび手帳の中では Orbit が出きってから。単独のアプリでは画面が出たらすぐ）
+    /// アニメーションを始める（ひび手帳の中では yoi が出きってから。単独のアプリでは画面が出たらすぐ）
     var introGo = false
     /// 始まりのページのロゴの位置（画面全体の座標）。始まりのページが出ていないときは .zero
     var wordmarkFrame: CGRect = .zero
 
-    /// 下のバー（CommandCapsule）を下にしまっている（ひび手帳の中で、出入りするとき。ひび手帳のバーと入れかわる）
+    /// 下のバー（FloatingBar）を下にしまっている（ひび手帳の中で、出入りするとき。ひび手帳のバーと入れかわる）
     var barTucked = false
     /// 下のバーのガラスの形の位置（画面全体の座標）と角の丸み。しまうときに、この形だけを写真にして下へ動かす
     var barFrame: CGRect = .zero
     var barCorner: CGFloat = 34
 
-        /// 開いたときのアニメーションを始める（1回だけ。2回目からは何もしない）
+    /// 開いたときのアニメーションを始める（1回だけ。2回目からは何もしない）
     func startIntro() { if introCover { introGo = true } }
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
@@ -55,11 +74,24 @@ final class AppModel {
         self.localAI = localAI
         self.history = history
         self.skills = SkillStore()
+        let extensions = ExtensionStore()
+        self.extensions = extensions
+        tabs.extensions = extensions
+        extensions.attach(to: tabs.configuration, tabs: tabs)
+        if extensions.hasEnabled { tabs.holdLoads() }
         self.assistant = AssistantEngine(settings: settings, tabs: tabs, localAI: localAI)
         tabs.onPageVisited = { [weak history] url, title in history?.record(url: url, title: title) }
+        tabs.adBlockLevel = settings.adBlockLevel // 前回のページを開き直す前に、広告を消すスクリプトを入れておく
         tabs.restoreSession()
         Task { await tabs.setAdBlock(settings.adBlockLevel) }
+        Task {
+            await extensions.start()
+            tabs.releaseLoads()
+            await extensions.updateIfStale()
+        }
         Task { await DangerousSites.load() }
+        tabs.downloads.onNotice = { [weak self] text, icon in self?.showToast(text, icon: icon, seconds: 2.4) }
+        tabs.configuration.mediaKeeper.onChange = { [weak self] webView, on, title, by in self?.mediaChanged(webView, on, title, by) }
         tabs.onSecurityNotice = { [weak self] text in self?.showToast(text, icon: "exclamationmark.shield.fill", seconds: 4) }
     }
 
@@ -67,6 +99,7 @@ final class AppModel {
     func becameActive() {
         tabs.archiveStale(after: settings.autoArchive.interval)
         localAI.refresh()
+        Task { await extensions.updateIfStale() }
         Task { await DangerousSites.load() } // 1日に1回、危険なサイトの一覧を新しくする
     }
 
@@ -125,8 +158,61 @@ final class AppModel {
     func toggleFavoriteForCurrentPage() {
         guard let tab = tabs.current, let url = tab.url else { return }
         let added = history.toggleFavorite(title: tab.displayTitle, url: url)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        showToast(added ? "お気に入りに追加しました" : "お気に入りから外しました")
+        Haptic.tap()
+        showToast(added ? "本棚に入れました" : "本棚から外しました", icon: added ? "bookmark.fill" : "bookmark.slash")
+    }
+
+    // MARK: タブ・本棚・リーダー
+
+    func openBlankTab() {
+        showDeck = false
+        showShelf = false
+        // 空のタブがあれば、増やさずにそこへ
+        if let blank = tabs.currentSpaceTabs.first(where: \.isBlank) { tabs.select(blank) } else { tabs.newTab() }
+    }
+
+    /// 本棚から開く：空のタブならそこで、そうでなければ新しいタブで
+    func openFromShelf(_ url: URL) {
+        if tabs.current?.isBlank ?? true { tabs.open(url) } else { tabs.newTab(url: url) }
+        showShelf = false
+    }
+
+    func openReader() {
+        guard let tab = tabs.current else { return }
+        Task {
+            if let article = await ReaderArticle.load(from: tab) {
+                reader = article
+            } else {
+                showToast("このページには、読める本文が見つかりませんでした", icon: "doc.plaintext", seconds: 2.4)
+            }
+        }
+    }
+
+    // MARK: ミニプレーヤー
+
+    var showsPlayer: Bool { settings.miniPlayer && media?.tab != nil }
+
+    private func mediaChanged(_ webView: WKWebView, _ on: Bool, _ title: String, _ by: String) {
+        guard let tab = tabs.tabs.first(where: { $0.webView === webView }) else { return }
+        if on {
+            media = NowPlaying(tab: tab, title: title.isEmpty ? tab.displayTitle : title, by: by, playing: true)
+        } else if media?.tab === tab {
+            media?.playing = false
+        }
+    }
+
+    func toggleMedia() {
+        guard let tab = media?.tab else { return }
+        Task {
+            guard let result = try? await tab.runJS(MediaKeeper.toggle) else { return }
+            if result == "none" { media = nil } else { media?.playing = result == "on" }
+        }
+    }
+
+    /// 閉じる（鳴っていれば止める）
+    func dismissMedia() {
+        if let media, media.playing, let tab = media.tab { Task { _ = try? await tab.runJS(MediaKeeper.toggle) } }
+        media = nil
     }
 
     func currentPageAttachment() -> [BrowserTab] {
