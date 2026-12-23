@@ -203,7 +203,15 @@ struct BrowserView: View {
     private func openDeck() {
         Haptic.firm()
         Task {
-            await app.tabs.current?.captureThumbnail()
+            // いまのページの写真を撮る。重いページでは待ちすぎず、先に一覧を出す
+            if let tab = app.tabs.current {
+                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                    var finished = false
+                    let finish = { if !finished { finished = true; done.resume() } }
+                    Task { @MainActor in await tab.captureThumbnail(); finish() }
+                    Task { @MainActor in try? await Task.sleep(nanoseconds: 350_000_000); finish() }
+                }
+            }
             app.showDeck = true
             lift = 0
         }

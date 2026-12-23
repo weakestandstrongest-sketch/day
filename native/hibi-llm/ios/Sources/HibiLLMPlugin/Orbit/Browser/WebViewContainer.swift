@@ -66,7 +66,13 @@ struct WebViewContainer: UIViewRepresentable {
             pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
             pan.maximumNumberOfTouches = 1
             pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
-            for g in [pan, pinch] as [UIGestureRecognizer] { g.delegate = self; view.addGestureRecognizer(g) }
+            for g in [pan, pinch] as [UIGestureRecognizer] {
+                g.delegate = self
+                // 指の知らせをためさせない（ページの中の部品とかち合って、UIKit の中で落ちることがある）
+                g.delaysTouchesBegan = false
+                g.delaysTouchesEnded = false
+                view.addGestureRecognizer(g)
+            }
             bubble.frame = CGRect(x: 0, y: 0, width: Self.size, height: Self.size)
             bubble.layer.cornerRadius = Self.size / 2
             bubble.clipsToBounds = true
@@ -102,16 +108,13 @@ struct WebViewContainer: UIViewRepresentable {
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { g === pinch }
 
-        /// 横に送り始めたら、ページの縦スクロールやリンクの長押しは始めない
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            g === pan && other === webView?.scrollView.panGestureRecognizer
-        }
-
         @objc private func panned() {
             guard let view = container else { return }
             let x = pan.translation(in: view).x
             switch pan.state {
             case .began:
+                // 横に送り始めたら、ページの縦スクロールは止める
+                if let scroll = webView?.scrollView.panGestureRecognizer { scroll.isEnabled = false; scroll.isEnabled = true }
                 back = pan.velocity(in: view).x > 0
                 ready = false
                 arrow.image = UIImage(systemName: back ? "chevron.backward" : "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))

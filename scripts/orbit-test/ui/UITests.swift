@@ -20,7 +20,7 @@ final class OrbitUITests: XCTestCase {
     /// 名前の一部で探す（下の説明まで読み上げに入る行）
     func row(_ part: String) { let b = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch; if b.waitForExistence(timeout: 4) { b.tap() } else { say("MISSING row \(part)") } }
 
-    func start(_ wait: UInt32 = 12) { continueAfterFailure = true; app.launchArguments = []; app.launch(); sleep(wait) }
+    func start(_ wait: UInt32 = 12) { continueAfterFailure = true; app.launchArguments = []; app.launch(); if app.state != .runningForeground { app.activate() }; sleep(wait) }
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func test1Scroll() {
@@ -34,8 +34,8 @@ final class OrbitUITests: XCTestCase {
 
     func test2Bar() {
         start()
-        drag((0.5, 0.945), (0.95, 0.945)); sleep(2); shot("prev-tab")
-        drag((0.5, 0.945), (0.05, 0.945)); sleep(1); drag((0.5, 0.945), (0.05, 0.945)); sleep(2); shot("shelf")
+        drag((0.5, 0.935), (0.95, 0.935)); sleep(2); shot("prev-tab")
+        drag((0.5, 0.935), (0.05, 0.935)); sleep(1); drag((0.5, 0.935), (0.05, 0.935)); sleep(2); shot("shelf")
         say("shelf gear=\(has("設定"))")
         p(0.07, 0.5).tap(); sleep(1)
         say("shelf closed=\(has("メニュー"))")
@@ -43,7 +43,12 @@ final class OrbitUITests: XCTestCase {
 
     func test3Deck() {
         start()
-        drag((0.5, 0.945), (0.5, 0.6)); sleep(2); shot("deck")
+        drag((0.5, 0.935), (0.5, 0.6)); sleep(2); shot("deck")
+        if !app.buttons["新しいタブ"].exists {
+            say("deck did not open on the first swipe"); sleep(4); say("deck after 6s=\(app.buttons["新しいタブ"].exists)")
+            drag((0.3, 0.935), (0.3, 0.5)); sleep(2); shot("deck-again"); say("deck second=\(app.buttons["新しいタブ"].exists)")
+            if !app.buttons["新しいタブ"].exists { tap("タブの一覧"); sleep(2); shot("deck-by-button") }
+        }
         drag((0.3, 0.5), (0.8, 0.5)); sleep(1); shot("deck-moved")
         p(0.5, 0.5).tap(); sleep(2); shot("deck-picked")
         tap("タブの一覧"); sleep(2)
@@ -53,7 +58,7 @@ final class OrbitUITests: XCTestCase {
 
     func test4Menu() {
         start()
-        drag((0.5, 0.945), (0.95, 0.945)); sleep(3)
+        drag((0.5, 0.935), (0.95, 0.935)); sleep(3)
         tap("メニュー"); sleep(2); shot("menu")
         app.swipeUp(); sleep(1); shot("menu-large")
         app.swipeDown(); sleep(1)
