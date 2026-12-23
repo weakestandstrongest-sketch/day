@@ -2,11 +2,11 @@ import XCTest
 
 final class OrbitUITests: XCTestCase {
     let app = XCUIApplication()
-    var n = 0
+    static var n = 0
 
     func shot(_ name: String) {
-        n += 1
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/orbit-shots/\(String(format: "%02d", n))-\(name).png"))
+        Self.n += 1
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/orbit-shots/\(String(format: "%02d", Self.n))-\(name).png"))
     }
     func say(_ s: String) {
         let u = URL(fileURLWithPath: "/tmp/orbit-shots/log.txt")
@@ -63,5 +63,16 @@ final class OrbitUITests: XCTestCase {
         app.swipeUp(); sleep(1); shot("settings2")
         tap("完了"); sleep(1)
         say("alive=\(app.state == .runningForeground)")
+    }
+
+    func testIntro() {
+        for look in ["dark", "light"] {
+            app.launchArguments = ["intro", look]
+            app.launch()
+            usleep(900_000)
+            for i in 0..<7 { shot("intro-\(look)-\(i)"); usleep(150_000) }
+            sleep(3); shot("start-\(look)")
+            app.terminate()
+        }
     }
 }

@@ -49,7 +49,7 @@ final class AppModel {
 
     /// 開いたときのアニメーション（LaunchIntroView）の黒い幕を出している
     var introCover = true
-    /// アニメーションを始める（ひび手帳の中では Orbit が出きってから。単独のアプリでは画面が出たらすぐ）
+    /// アニメーションを始める（ひび手帳の中では yoi が出きってから。単独のアプリでは画面が出たらすぐ）
     var introGo = false
     /// 始まりのページのロゴの位置（画面全体の座標）。始まりのページが出ていないときは .zero
     var wordmarkFrame: CGRect = .zero

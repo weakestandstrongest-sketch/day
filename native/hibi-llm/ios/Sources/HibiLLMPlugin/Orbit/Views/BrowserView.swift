@@ -65,7 +65,7 @@ struct BrowserView: View {
         .animation(Self.spring, value: app.reader?.id)
         .overlay(alignment: .bottom) { toast }
         .animation(.snappy, value: app.toast)
-        // 単独のアプリでは、画面が出たらすぐ開いたときのアニメーション（ひび手帳の中では、Orbit が出きってから）
+        // 単独のアプリでは、画面が出たらすぐ開いたときのアニメーション（ひび手帳の中では、yoi が出きってから）
         .onAppear { if !OrbitEmbed.embedded { app.startIntro() } }
         .animation(.easeOut(duration: 0.2), value: app.showCommandBar)
         .animation(.snappy(duration: 0.28), value: app.tabs.chromeCollapsed)
@@ -455,14 +455,14 @@ struct FloatingBar: View {
                     Image(systemName: app.tabs.isPrivate ? "eyeglasses" : "magnifyingglass").font(.system(size: 19, weight: .medium))
                 }
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(small ? Color.primary : Color.white)
             .frame(minWidth: small ? 90 : 128, maxWidth: small ? 210 : 128)
             .fixedSize(horizontal: small, vertical: false)
             .frame(height: small ? 30 : 50)
             .overlay(alignment: .bottomLeading) {
                 if let tab, tab.isLoading {
                     GeometryReader { g in
-                        Capsule().fill(Theme.accent)
+                        Capsule().fill(small ? Theme.accent : .white)
                             .frame(width: max(8, g.size.width * tab.progress), height: 2.5)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
@@ -474,7 +474,7 @@ struct FloatingBar: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glass(Capsule(), interactive: true)
+        .modifier(PillSurface(colored: !small))
         .overlay { if app.assistant.isRunning { GlowBorder(shape: Capsule(), lineWidth: 2) } }
         .contextMenu {
             if let url = tab?.url {
@@ -486,6 +486,22 @@ struct FloatingBar: View {
             } label: { Label("ペーストして開く", systemImage: "doc.on.clipboard") }
         }
         .accessibilityLabel(small ? URLParser.displayHost(tab?.url) : "検索")
+    }
+}
+
+/// 検索のボタンの面：ふだんは「あけぼの」の色ガラス、小さくなったら透明なガラス
+private struct PillSurface: ViewModifier {
+    let colored: Bool
+
+    func body(content: Content) -> some View {
+        if colored {
+            content
+                .background(Theme.gradient, in: Capsule())
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: Theme.dawn[1].opacity(0.45), radius: 10, y: 5)
+        } else {
+            content.glass(Capsule(), interactive: true)
+        }
     }
 }
 

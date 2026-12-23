@@ -22,7 +22,7 @@ jobs:
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
           mkdir -p T.app
           xcrun --sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -target arm64-apple-ios17.0-simulator -sdk "$SDK" \
-            $O/Browser/*.swift $O/Support/OrbitEmbed.swift $O/Support/Haptic.swift $O/Support/URLParser.swift scripts/orbit-test/Test.swift -o T.app/T 2>&1 | tee build.log
+            $O/Browser/*.swift $O/Support/OrbitEmbed.swift $O/Support/Haptic.swift $O/Views/Theme.swift $O/Support/URLParser.swift scripts/orbit-test/Test.swift -o T.app/T 2>&1 | tee build.log
           cat > T.app/Info.plist <<'P'
           <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.orbit</string><key>CFBundleExecutable</key><string>T</string><key>CFBundleName</key><string>T</string>

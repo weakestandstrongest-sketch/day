@@ -9,8 +9,8 @@ struct TabPicture: View {
             ZStack {
                 Color(.systemBackground)
                 if tab.isBlank {
-                    AuroraBackground(theme: .ocean, muted: tab.isPrivate)
-                    OrbView(size: 84)
+                    AuroraBackground(theme: .dawn, muted: tab.isPrivate)
+                    YoiIcon(size: 110)
                 } else if let image = tab.thumbnail {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)

@@ -131,7 +131,7 @@ struct PageMenuSheet: View {
                     app.settings.adBlockLevel = level
                     Task { await app.tabs.setAdBlock(level); app.tabs.current?.reload() }
                 })) { ForEach(AdBlockLevel.allCases) { Text($0.label).tag($0) } }
-            } label: { rowLabel("shield.lefthalf.filled", "Orbit の広告ブロック", nil, app.settings.adBlockLevel.label, true) }
+            } label: { rowLabel("shield.lefthalf.filled", "yoi の広告ブロック", nil, app.settings.adBlockLevel.label, true) }
                 .tint(.primary)
         }
     }

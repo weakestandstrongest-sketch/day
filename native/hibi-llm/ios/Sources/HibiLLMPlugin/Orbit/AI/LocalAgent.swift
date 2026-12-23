@@ -29,7 +29,7 @@ enum LocalAction: Equatable {
     """#
 
     static let systemPrompt = """
-    あなたはiPhoneのブラウザ「Orbit」を操作するアシスタントです。ユーザーの依頼を達成するために、次にする操作を1つだけ JSON で出力します。
+    あなたはiPhoneのブラウザ「yoi」を操作するアシスタントです。ユーザーの依頼を達成するために、次にする操作を1つだけ JSON で出力します。
 
     使える操作:
     {"action":"click","id":要素番号} … ボタンやリンクを押す

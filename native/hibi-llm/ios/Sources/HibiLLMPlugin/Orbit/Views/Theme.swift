@@ -1,73 +1,79 @@
 import SwiftUI
 
-/// 色と書体。Comet のダークとティールを基調にする。
+/// 色と書体。夜明けの空の「あけぼの」（青 → 紫 → ピンク）を基調にする。
 enum Theme {
-    /// ティール
-    static let accent = Color(red: 0.33, green: 0.72, blue: 0.78)
-    static let tealDeep = Color(red: 0.13, green: 0.50, blue: 0.56)
+    static let dawn: [Color] = [hex(0x8FA8FF), hex(0xB79CF5), hex(0xF29AD0)]
+    /// 文字や記号に使う紫（明るい画面では、読めるように濃くする）
+    static let accent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(0xBFA6FA) : ui(0x7C54D6) })
     /// AI が動いているときに縁を回る光
-    static let rainbow: [Color] = [
-        Color(red: 0.33, green: 0.72, blue: 0.78), Color(red: 0.50, green: 0.88, blue: 0.84),
-        Color(red: 0.13, green: 0.50, blue: 0.56), Color(red: 0.30, green: 0.62, blue: 0.86),
-    ]
-    static let gradient = LinearGradient(colors: [tealDeep, accent], startPoint: .leading, endPoint: .trailing)
-    static let paper = Color(red: 0.965, green: 0.965, blue: 0.96)
-    static let ink = Color(red: 0.082, green: 0.082, blue: 0.086)
+    static let rainbow: [Color] = [dawn[0], dawn[1], dawn[2], dawn[1]]
+    static let gradient = LinearGradient(colors: dawn, startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let paper = hex(0xF6F4FD)
+    static let ink = hex(0x14111F)
+    /// 夜の地（アイコンと、開いたときの幕）
+    static let night = LinearGradient(colors: [hex(0x15122A), hex(0x33254F)], startPoint: .top, endPoint: .bottom)
 
-    /// 見出し用の細い書体（Comet のワードマークのような）
+    static func ui(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+    static func hex(_ v: UInt32) -> Color { Color(uiColor: ui(v)) }
+
+    /// 見出し用の細い書体
     static func display(_ size: CGFloat) -> Font {
         .system(size: size, weight: .light)
     }
 }
 
-/// ロゴ：シンボルマーク（切れた O）と、丸みのある太めの文字を字間を詰めて並べる。
-/// 細い標準の書体と色の点だけだと安っぽく見えたので、アイコンと同じ印を使って一体にする。
-struct Wordmark: View {
-    var text = "orbit"
-    var size: CGFloat = 32
-    var muted = false
+/// yoi の月：右上がひらいた輪の太さを変えて、三日月にしたもの。
+/// 120×120 の図を、まわりの余白を切って枠いっぱいに置く。
+struct YoiMoon: Shape {
+    static let box: CGFloat = 94
+    static let origin = CGPoint(x: 12, y: 13)
 
-    var body: some View {
-        HStack(spacing: size * 0.18) {
-            OrbView(size: size * 1.05, color: muted ? .secondary : Theme.accent)
-                .padding(.horizontal, -size * 0.2) // 印の余白を詰めて、文字と一続きに見せる
-            Text(text)
-                .font(.system(size: size, weight: .semibold, design: .rounded))
-                .tracking(-size * 0.035)
-                .foregroundStyle(
-                    LinearGradient(colors: [Color.primary, Color.primary.opacity(0.72)], startPoint: .top, endPoint: .bottom)
-                )
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
-        .accessibilityAddTraits(.isHeader)
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / Self.box
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + (x - Self.origin.x) * k, y: rect.minY + (y - Self.origin.y) * k) }
+        var p = Path()
+        p.addArc(center: at(59.66, 59.69), radius: 38 * k, startAngle: .degrees(-67.83), endAngle: .degrees(14.18), clockwise: true)
+        p.addArc(center: at(68.81, 55.06), radius: 31 * k, startAngle: .degrees(26.72), endAngle: .degrees(-80.36), clockwise: false)
+        p.closeSubpath()
+        // 先を丸くする
+        return p.union(p.strokedPath(StrokeStyle(lineWidth: 5 * k, lineJoin: .round)))
     }
 }
 
-/// Orbit のシンボルマーク「切れた O」：右上が切れた太い輪と、その切れ目の衛星。
-/// AI が動いている間は、輪ごと回る。
-struct OrbView: View {
+/// yoi の印：月と一番星。AI が動いている間は、星が月のまわりを回る。
+struct YoiMark: View {
     var size: CGFloat = 36
     var animating = false
-    var color: Color = Theme.accent
-    @State private var rotation = 0.0
+    /// 一色にするとき（白い印など）
+    var color: Color?
+    /// 月の描けたぶん・星の大きさ（開いたときのアニメーション用）
+    var drawn = 1.0
+    var star = 1.0
+    @State private var turn = 0.0
 
     var body: some View {
+        let k = size / YoiMoon.box
         ZStack {
-            // 100×100 の枠の中で、半径30・太さ12の輪（円周の約78%）。切れ目は右上
+            YoiMoon()
+                .fill(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Theme.gradient))
+                // 上の先から、左を回って下の先へ描かれていく
+                .mask {
+                    Circle()
+                        .trim(from: 0, to: drawn)
+                        .stroke(style: StrokeStyle(lineWidth: size))
+                        .scaleEffect(y: -1)
+                        .rotationEffect(.degrees(-60))
+                }
             Circle()
-                .trim(from: 0, to: 148 / (2 * .pi * 30))
-                .stroke(color, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
-                .frame(width: size * 0.6, height: size * 0.6)
-                .rotationEffect(.degrees(-6))
-            Circle()
-                .fill(color)
-                .frame(width: size * 0.132, height: size * 0.132)
-                .offset(x: size * 0.247, y: -size * 0.186)
+                .fill(color ?? Theme.dawn[2])
+                .frame(width: 17 * k, height: 17 * k)
+                .scaleEffect(star)
+                .offset(x: (89 - YoiMoon.origin.x) * k - size / 2, y: (43 - YoiMoon.origin.y) * k - size / 2)
+                .rotationEffect(.degrees(turn))
         }
         .frame(width: size, height: size)
-        .rotationEffect(.degrees(rotation))
-        .shadow(color: color.opacity(animating ? 0.7 : 0), radius: size * 0.2)
         .onAppear { updateAnimation() }
         .onChange(of: animating) { updateAnimation() }
         .accessibilityHidden(true)
@@ -75,10 +81,57 @@ struct OrbView: View {
 
     private func updateAnimation() {
         if animating {
-            withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { rotation = 360 }
-        } else {
-            withAnimation(.easeOut(duration: 0.4)) { rotation = 0 }
+            withAnimation(.linear(duration: 1.8).repeatForever(autoreverses: false)) { turn = 360 }
+        } else if turn != 0 {
+            withAnimation(.easeOut(duration: 0.4)) { turn = 0 }
         }
+    }
+}
+
+/// yoi のアイコン：明るい画面では色の地に白い月、暗い画面では夜の地に色の月。
+struct YoiIcon: View {
+    var size: CGFloat = 92
+    var animating = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.235, style: .continuous)
+        shape
+            .fill(scheme == .dark ? AnyShapeStyle(Theme.night) : AnyShapeStyle(Theme.gradient))
+            .overlay(shape.strokeBorder(.white.opacity(scheme == .dark ? 0.12 : 0.35), lineWidth: 1))
+            .overlay { YoiMark(size: size * YoiIcon.markScale, animating: animating, color: scheme == .dark ? nil : .white) }
+            .frame(width: size, height: size)
+            .shadow(color: Theme.dawn[1].opacity(scheme == .dark ? 0.25 : 0.4), radius: size * 0.16, y: size * 0.06)
+            .accessibilityHidden(true)
+    }
+
+    static let markScale: CGFloat = 94.0 / 120
+}
+
+/// 始まりのページの真ん中：アイコンと名前
+struct YoiLogo: View {
+    var text = "yoi"
+    var animating = false
+    static let icon: CGFloat = 92
+    static let word: CGFloat = 38
+
+    var body: some View {
+        VStack(spacing: 12) {
+            YoiIcon(size: Self.icon, animating: animating)
+            YoiWord(text: text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct YoiWord: View {
+    var text = "yoi"
+    var body: some View {
+        Text(text)
+            .font(.system(size: YoiLogo.word, weight: .semibold, design: .rounded))
+            .tracking(-1)
     }
 }
 
@@ -115,30 +168,16 @@ struct AuroraBackground: View {
     @State private var drift = false
 
     var body: some View {
-        let k: Double = muted ? 0.1 : (scheme == .dark ? 0.3 : 0.45)
+        let k: Double = muted ? 0.14 : (scheme == .dark ? 0.44 : 0.72)
+        let colors = theme.colors
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
             ZStack {
                 scheme == .dark ? Theme.ink : Theme.paper
-                Circle()
-                    .fill(theme.colors[0])
-                    .frame(width: w * 1.1, height: w * 1.1)
-                    .blur(radius: 110)
-                    .offset(x: -w * 0.5 + (drift ? 50 : 0), y: h * 0.46)
-                    .opacity(0.55 * k)
-                Circle()
-                    .fill(theme.colors[1])
-                    .frame(width: w, height: w)
-                    .blur(radius: 120)
-                    .offset(x: w * 0.45 - (drift ? 60 : 0), y: h * 0.40)
-                    .opacity(0.5 * k)
-                Circle()
-                    .fill(Theme.rainbow[0])
-                    .frame(width: w * 0.6, height: w * 0.6)
-                    .blur(radius: 100)
-                    .offset(x: w * 0.35, y: -h * 0.46 + (drift ? 70 : 0))
-                    .opacity(0.3 * k)
+                blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
+                blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
+                blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
             }
         }
         .ignoresSafeArea()
@@ -149,6 +188,17 @@ struct AuroraBackground: View {
                 withAnimation(.easeInOut(duration: 1.2)) { drift = false }
             }
         }
+    }
+}
+
+private extension AuroraBackground {
+    func blob(_ color: Color, _ size: CGFloat, x: CGFloat, y: CGFloat, _ opacity: Double) -> some View {
+        // ぼかしより軽い、中心から消えていく円
+        Circle()
+            .fill(RadialGradient(colors: [color.opacity(opacity), color.opacity(opacity * 0.55), color.opacity(0)], center: .center, startRadius: 0, endRadius: size * 0.72))
+            .frame(width: size * 1.44, height: size * 1.44)
+            .offset(x: x, y: y)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

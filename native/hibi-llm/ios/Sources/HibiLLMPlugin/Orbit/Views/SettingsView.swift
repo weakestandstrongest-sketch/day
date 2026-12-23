@@ -94,7 +94,7 @@ struct SettingsView: View {
                 } header: {
                     Text("バーと操作")
                 } footer: {
-                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先は本棚です。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は Orbit のまま）。")
+                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先は本棚です。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は yoi のまま）。")
                 }
 
                 Section {

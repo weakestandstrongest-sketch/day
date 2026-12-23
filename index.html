@@ -6529,7 +6529,7 @@ function iosHTML() {
     <p class="note" style="margin:0">ホーム画面・ロック画面のウィジェットは、ホーム画面を長押し →「編集」→「ウィジェットを追加」→ ひび手帳 から。Siri やショートカットでは「ひび手帳で今日の予定」「ひび手帳で日記を書く」などが使えます。</p>
   </div></div>
   <div class="set-sec"><h4>画面の端から開くアプリ</h4><div class="set-list">
-    <p class="note" style="margin:0">左端から右へスワイプすると、画面いっぱいに開きます。右端から左へスワイプでひび手帳に戻ります。カレンダーの右端から左へは計算機、タイムラインの右端から左へは無音カメラが出ます（撮った写真はそのまま「写真」アプリに入ります）。<br>・カレンダー：one（今日やることを1つだけ）<br>・日記：Orbit（ブラウザ）<br>・日記の右端から左へ：Gyoukai（業界研究。左端から右へで戻ります）<br>・ふりかえり：Jam（サークル・部活の連絡）</p>
+    <p class="note" style="margin:0">左端から右へスワイプすると、画面いっぱいに開きます。右端から左へスワイプでひび手帳に戻ります。カレンダーの右端から左へは計算機、タイムラインの右端から左へは無音カメラが出ます（撮った写真はそのまま「写真」アプリに入ります）。<br>・カレンダー：one（今日やることを1つだけ）<br>・日記：yoi（ブラウザ）<br>・日記の右端から左へ：Gyoukai（業界研究。左端から右へで戻ります）<br>・ふりかえり：Jam（サークル・部活の連絡）</p>
     <div class="fld"><label class="lbl" for="ios-jamurl">Jam の URL</label><input class="inp" id="ios-jamurl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://〇〇.vercel.app" value="${esc(s.jamUrl || '')}"></div>
   </div></div>
   <div class="set-sec"><h4>アラーム</h4><div class="set-list">
@@ -9841,7 +9841,7 @@ function importData(txt, apps0, onDone) {
     const raw = isObj(o && o.apps) ? o.apps : isObj(o && o.asterism) ? { asterism: o.asterism } : isObj(apps0) ? apps0 : {}; // 2.15.0 files had "asterism" alone
     const apps = {}; for (const a of Object.keys(LOCAL_APPS)) if (isObj(raw[a])) apps[a] = raw[a];
     const ext = Object.keys(EXT_APPS).filter(a => isObj(d.ext) && isObj(d.ext[a]));
-    const more = [apps.asterism && `Asterismのメモ ${asCount(apps.asterism)}件`, apps.nagi && `凪の保存記事 ${ngCount(apps.nagi)}件`, apps.one && 'oneの記録', apps.orbit && 'Orbitのタブ・お気に入り', ext.length && `${ext.map(a => ({ baseball: '野球速報', norikae: '乗換案内' })[a]).join('・')}の設定`].filter(Boolean);
+    const more = [apps.asterism && `Asterismのメモ ${asCount(apps.asterism)}件`, apps.nagi && `凪の保存記事 ${ngCount(apps.nagi)}件`, apps.one && 'oneの記録', apps.orbit && 'yoiのタブ・本棚', ext.length && `${ext.map(a => ({ baseball: '野球速報', norikae: '乗換案内' })[a]).join('・')}の設定`].filter(Boolean);
     confirmIn(`予定 ${d.events.length}件・日記 ${d.entries.length}件${more.length ? '・' + more.join('・') : ''}で、いまのデータを置き換えます。`, '復元する', async () => {
       const prev = S; let next;
       try { next = normalizeState(JSON.parse(JSON.stringify(d)), true); next.settings.lastSnap = prev.settings.lastSnap; next.settings.lock = prev.settings.lock; } catch (e) { toast('バックアップの中身が壊れているようで、読み込めませんでした'); return; }

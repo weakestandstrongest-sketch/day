@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 新しいタブ（Comet / Perplexity のホームのように）：ワードマーク、うっすらした印、本棚のサイト。
+/// 新しいタブ：真ん中にアイコンと名前、その下に本棚のサイト。
 /// 入力は下のバーから。
 struct StartPageView: View {
     @Environment(AppModel.self) private var app
@@ -13,25 +13,23 @@ struct StartPageView: View {
         let space = app.tabs.currentSpace
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Wordmark(text: space.isPrivate ? "private" : "orbit", muted: space.isPrivate)
-                    // 開いたときのアニメーションが、このロゴの位置へ収まる
-                    .background(GeometryReader { g in
-                        Color.clear
-                            .onAppear { app.wordmarkFrame = g.frame(in: .global) }
-                            .onChange(of: g.frame(in: .global)) { app.wordmarkFrame = g.frame(in: .global) }
-                    })
-                    .onDisappear { app.wordmarkFrame = .zero }
-                    // 開いたときのアニメーションのあいだは出さない（アニメーションのロゴがここへ収まり、終わったら入れかわる）
-                    .opacity(app.introCover ? 0 : 1)
+                circleButton("sidebar.left", "サイドバー") { app.showSidebar = true }
                 Spacer()
                 circleButton("eyeglasses", "プライベートタブ") { app.tabs.newTab(in: BrowserSpace.privateID) }
-                circleButton("sidebar.left", "サイドバー") { app.showSidebar = true }
             }
             .padding(.top, 14)
 
             Spacer(minLength: 12)
-            OrbView(size: 64, animating: app.assistant.isRunning)
-                .opacity(0.28)
+            YoiLogo(text: space.isPrivate ? "private" : "yoi", animating: app.assistant.isRunning)
+                // 開いたときのアニメーションが、このロゴの位置へ収まる
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { app.wordmarkFrame = g.frame(in: .global) }
+                        .onChange(of: g.frame(in: .global)) { app.wordmarkFrame = g.frame(in: .global) }
+                })
+                .onDisappear { app.wordmarkFrame = .zero }
+                // 開いたときのアニメーションのあいだは出さない（アニメーションのロゴがここへ収まり、終わったら入れかわる）
+                .opacity(app.introCover ? 0 : 1)
                 .frame(maxWidth: .infinity)
             Spacer(minLength: 12)
 

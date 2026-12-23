@@ -154,8 +154,8 @@ enum WarningPage {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
         <title>\(esc(title))</title><style>
         :root{color-scheme:light dark}
-        body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px -apple-system,"Hiragino Sans",sans-serif;background:#141416;color:#f2f2f2}
-        @media (prefers-color-scheme:light){body{background:#f6f6f5;color:#151516}.d{color:#666!important}.b2{color:#151516!important;border-color:#ccc!important}}
+        body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px -apple-system,"Hiragino Sans",sans-serif;background:#14111f;color:#f2f2f2}
+        @media (prefers-color-scheme:light){body{background:#f6f4fd;color:#151516}.d{color:#666!important}.b2{color:#151516!important;border-color:#ccc!important}}
         main{max-width:420px;padding:32px 26px}
         .i{width:64px;height:64px;border-radius:50%;background:#d6453d;display:grid;place-items:center;margin-bottom:22px}
         .i svg{width:34px;height:34px;fill:#fff}
@@ -163,7 +163,7 @@ enum WarningPage {
         p{line-height:1.7;margin:0 0 10px}
         .d{color:#999;font-size:13px;word-break:break-all}
         a{display:block;text-align:center;text-decoration:none;border-radius:16px;padding:15px;margin-top:12px;font-weight:600}
-        .b1{background:#55b8c7;color:#062226;margin-top:28px}
+        .b1{background:linear-gradient(105deg,#8fa8ff,#b79cf5 50%,#f29ad0);color:#1b1230;margin-top:28px}
         .b2{border:1px solid #444;color:#f2f2f2;font-weight:500;font-size:14px}
         </style></head><body><main>
         <div class="i"><svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm0 6 .01 0 0 7h-.02L12 8zm-1 9h2v2h-2v-2z"/></svg></div>

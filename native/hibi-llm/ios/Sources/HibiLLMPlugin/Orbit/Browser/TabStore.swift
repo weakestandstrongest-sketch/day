@@ -383,6 +383,11 @@ final class TabStore {
             return
         }
         spaces = session.spaces
+        // yoi になる前のはじめの色（オーシャン）は、一度だけ「あけぼの」へ
+        if !OrbitEmbed.defaults.bool(forKey: "yoi.colors") {
+            for i in spaces.indices where spaces[i].theme == .ocean { spaces[i].theme = .dawn }
+        }
+        OrbitEmbed.defaults.set(true, forKey: "yoi.colors")
         currentSpaceID = session.spaces.contains { $0.id == session.currentSpaceID } ? session.currentSpaceID : session.spaces[0].id
         for saved in session.tabs {
             let spaceID = spaces.contains { $0.id == saved.spaceID } ? saved.spaceID : spaces[0].id

@@ -80,7 +80,7 @@ struct AssistantPanel: View {
                 .accessibilityLabel("新しいチャット")
                 Spacer(minLength: 0)
                 VStack(spacing: 0) {
-                    Text("Orbit").font(Theme.display(16))
+                    Text("yoi").font(.system(size: 17, weight: .semibold, design: .rounded))
                     Text(engine.usesCloud ? "\(engine.modelLabel)（クラウド）" : "\(engine.modelLabel) ・ この iPhone の中")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -128,7 +128,7 @@ struct AssistantPanel: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                OrbView(size: 40)
+                YoiMark(size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("何をお手伝いしましょう？").font(.headline)
                     Text(currentTab?.isBlank == false
