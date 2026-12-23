@@ -31,6 +31,10 @@ struct PageMenuSheet: View {
                         dismiss()
                         tab?.findInPage()
                     }
+                    row("pip.enter", "動画を小窓で見る", enabled: hasPage) {
+                        dismiss()
+                        Task { if let problem = await tab?.togglePictureInPicture() { app.showToast(problem, icon: "pip") } }
+                    }
                     row("eye.slash", "気を逸らす項目を非表示", enabled: hasPage) {
                         dismiss()
                         app.tabs.startPicking()

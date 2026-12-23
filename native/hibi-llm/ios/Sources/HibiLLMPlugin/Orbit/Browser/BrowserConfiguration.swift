@@ -32,6 +32,7 @@ final class BrowserConfiguration {
     let privateMode: WKWebViewConfiguration
     let pickerBridge = PickerBridge()
     let securityBridge = SecurityBridge()
+    let mediaKeeper = MediaKeeper()
     private var baseList: WKContentRuleList?
     private var strongList: WKContentRuleList?
     private var onlineLists: [WKContentRuleList] = []
@@ -52,14 +53,21 @@ final class BrowserConfiguration {
             config.userContentController.add(pickerBridge, contentWorld: .defaultClient, name: "orbitHide")
             // 暗号化されていないページのパスワード欄を見つける（ページのスクリプトから見えない別の世界で動かす）
             config.userContentController.add(securityBridge, contentWorld: .defaultClient, name: "orbitSecurity")
-            config.userContentController.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd,
-                                                                    forMainFrameOnly: true, in: .defaultClient))
+            config.userContentController.add(mediaKeeper, contentWorld: .defaultClient, name: "orbitMedia")
+            Self.addBaseScripts(to: config.userContentController)
         }
+    }
+
+    /// いつも入れておくページのスクリプト
+    fileprivate static func addBaseScripts(to controller: WKUserContentController) {
+        controller.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        MediaKeeper.install(on: controller)
     }
 
     private static func make(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.allowsPictureInPictureMediaPlayback = true
         config.websiteDataStore = store
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         // 詐欺・フィッシングとして知られているサイトの警告（Safari と同じしくみ）
@@ -159,7 +167,7 @@ extension BrowserConfiguration {
             controller.addUserScript(WKUserScript(source: AdCleanScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
         } else if had {
             controller.removeAllUserScripts()
-            controller.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            Self.addBaseScripts(to: controller)
             onScriptsReset?()
         }
     }

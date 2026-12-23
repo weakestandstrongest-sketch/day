@@ -101,6 +101,15 @@ final class BrowserTab: Identifiable {
         webView.findInteraction?.presentFindNavigator(showingReplace: false)
     }
 
+    /// 動画を小窓（ピクチャ イン ピクチャ）にする／戻す。できなかったときは、その理由を返す
+    func togglePictureInPicture() async -> String? {
+        switch try? await runJS(MediaKeeper.pictureInPicture) {
+        case "on", "off": return nil
+        case "unsupported": return "この動画は小窓にできません"
+        default: return "再生中の動画が見つかりません"
+        }
+    }
+
     func toggleDesktopMode() {
         desktopMode.toggle()
         webView.customUserAgent = desktopMode

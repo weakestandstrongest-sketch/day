@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [extension, media]
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -22,7 +26,7 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.orbit</string><key>CFBundleExecutable</key><string>T</string><key>CFBundleName</key><string>T</string>
           <key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>MinimumOSVersion</key><string>17.0</string>
-          <key>UILaunchScreen</key><dict/><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
+          <key>UIBackgroundModes</key><array><string>audio</string></array><key>UILaunchScreen</key><dict/><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
           P
           codesign -f -s - T.app
       - name: Run
@@ -34,17 +38,28 @@ jobs:
           x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid']); print(k,x[0]['name'],file=sys.stderr)")
           xcrun simctl boot $D; xcrun simctl bootstatus $D -b >/dev/null
           xcrun simctl install $D T.app
-          mkdir -p shots; n=0
-          ( xcrun simctl launch --console-pty $D test.orbit 2>&1 & echo $! > pid; wait ) | tee run.log | while IFS= read -r l; do
-            case "$l" in *TEST*) echo "$l";; esac
-            case "$l" in *youtube:*|*youtube2:*|*SHOT*) n=$((n+1)); xcrun simctl io $D screenshot shots/$n.png >/dev/null 2>&1;; esac
-            case "$l" in *"TEST DONE"*) break;; esac
+          mkdir -p shots; n=0; : > run.log
+          MODES="${{ matrix.mode }}"; [ "$MODES" = media ] && MODES="media control"
+          for M in $MODES; do
+            xcrun simctl launch --console-pty $D test.orbit $M > one.log 2>&1 &
+            seen=0
+            for i in $(seq 1 420); do
+              sleep 1; total=$(wc -l < one.log)
+              if [ $total -gt $seen ]; then
+                sed -n "$((seen+1)),${total}p" one.log > new.txt; seen=$total; grep TEST new.txt || true
+                grep -qE "youtube2?:|SHOT" new.txt && { n=$((n+1)); xcrun simctl io $D screenshot shots/$n.png >/dev/null 2>&1; }
+                grep -q "TEST BG" new.txt && xcrun simctl launch $D com.apple.Preferences
+              fi
+              grep -q "TEST DONE" one.log && break
+              [ $M != extension ] && [ $i -gt 90 ] && { echo "TEST $M: app went silent"; break; }
+            done
+            cat one.log >> run.log; xcrun simctl terminate $D test.orbit 2>/dev/null || true
           done
           grep -v TEST run.log | grep -iE "fatal|crash|error" | head -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.mode }}
           retention-days: 3
           path: |
             shots

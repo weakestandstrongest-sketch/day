@@ -35,7 +35,7 @@ const keys = {
   NSPhotoLibraryAddUsageDescription: '<string>撮った写真を「写真」アプリに保存するために使います。</string>',
   // iPhone の機能（2.43）：場所の記録・歩数・カレンダー・リマインダー・アラーム
   NSLocationAlwaysAndWhenInUseUsageDescription: '<string>アプリを閉じているあいだも、行った場所を「この1週間の動き」に記録するために使います（iPhoneの中だけに保存します）。</string>',
-  UIBackgroundModes: '<array><string>location</string><string>fetch</string></array>',
+  UIBackgroundModes: '<array><string>location</string><string>fetch</string><string>audio</string></array>',
   // 2.45：ライブアクティビティ（ダイナミックアイランド）と、バックグラウンドの更新
   NSSupportsLiveActivities: '<true/>',
   BGTaskSchedulerPermittedIdentifiers: '<array><string>jp.weakestandstrongest.hibi.refresh</string></array>',
