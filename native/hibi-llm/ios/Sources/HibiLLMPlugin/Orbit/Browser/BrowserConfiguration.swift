@@ -157,19 +157,22 @@ final class BrowserConfiguration {
 }
 
 extension BrowserConfiguration {
-    /// 「強力」：あとから差しこまれる広告の枠も消すスクリプトを入れる（入れ直すときは、ほかのスクリプトも入れ直す）
+    /// 広告を消すスクリプトを入れる。標準：YouTube の動画の広告。強力：それに加えて、あとから差しこまれる広告の枠。
+    /// 弱めるときは、いちど全部外して入れ直す（1つだけ外すことはできない）
     func applyCleanScript(_ level: AdBlockLevel, to controller: WKUserContentController) {
-        let key = ObjectIdentifier(controller), want: AdBlockLevel = level == .strong ? .strong : .off
-        guard scriptLevel[key] != want else { return }
-        let had = scriptLevel[key] == .strong
-        scriptLevel[key] = want
-        if want == .strong {
-            controller.addUserScript(WKUserScript(source: AdCleanScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
-        } else if had {
+        let key = ObjectIdentifier(controller), had = scriptLevel[key] ?? .off
+        guard had != level else { return }
+        scriptLevel[key] = level
+        let weaker = level == .off || had == .strong
+        if weaker {
             controller.removeAllUserScripts()
             Self.addBaseScripts(to: controller)
-            onScriptsReset?()
         }
+        if level != .off, weaker || had == .off { YouTubeAds.install(on: controller) }
+        if level == .strong {
+            controller.addUserScript(WKUserScript(source: AdCleanScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
+        }
+        if weaker { onScriptsReset?() }
     }
 }
 

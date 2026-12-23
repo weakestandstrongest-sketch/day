@@ -26,7 +26,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         store.restoreSession()
         let args = CommandLine.arguments
         Task {
-            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if let m = args.first(where: { $0.hasPrefix("trace") }) { await trace(m) } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
+            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if let m = args.first(where: { $0.hasPrefix("trace") }) { await trace(m) } else if args.contains("own") { await own() } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
             say("DONE"); exit(0)
         }
     }
@@ -131,6 +131,21 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
             v.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { r in
                 switch r { case .success(let x): k.resume(returning: "\(x)"); case .failure(let e): k.resume(returning: "ERR \((e as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? e)") }
             }
+        }
+    }
+
+    /// 拡張機能なしで、アプリのスクリプトだけで YouTube の広告が消えるか（off と見くらべる）
+    func own() async {
+        let ids = ["dQw4w9WgXcQ", "9bZkp7q19f0", "kJQP7kiw5Fk", "JGwWNGJdvx8", "OPf0YbXqDm0"]
+        for level in [AdBlockLevel.off, .standard, .strong] {
+            await store.setAdBlock(level)
+            for (i, id) in ids.enumerated() {
+                await page((i == 1 ? "https://www.youtube.com/watch?app=desktop&v=" : "https://m.youtube.com/watch?v=") + id, wait: 7)
+                say("own \(level.rawValue) \(id): " + (await js(yt)))
+            }
+            say("own \(level.rawValue) later data: " + (await js("const t = '{\"videoDetails\":{},\"adPlacements\":[1],\"playerAds\":[1]}'; const a = JSON.parse(t), b = await new Response(t).json(); return JSON.stringify([Object.keys(a), Object.keys(b)])")))
+            await page("https://music.youtube.com/watch?v=dQw4w9WgXcQ", wait: 9)
+            say("own \(level.rawValue) music: " + (await js(yt)))
         }
     }
 

@@ -81,6 +81,7 @@ final class AppModel {
         if extensions.hasEnabled { tabs.holdLoads() }
         self.assistant = AssistantEngine(settings: settings, tabs: tabs, localAI: localAI)
         tabs.onPageVisited = { [weak history] url, title in history?.record(url: url, title: title) }
+        tabs.adBlockLevel = settings.adBlockLevel // 前回のページを開き直す前に、広告を消すスクリプトを入れておく
         tabs.restoreSession()
         Task { await tabs.setAdBlock(settings.adBlockLevel) }
         Task {

@@ -328,6 +328,8 @@ final class TabStore {
 
     func setAdBlock(_ level: AdBlockLevel, refreshOnline: Bool = false) async {
         adBlockLevel = level
+        // スクリプトはすぐ入れられるので、時間のかかる一覧の用意を待たない（開いてすぐの YouTube でも効くように）
+        for tab in tabs { configuration.applyCleanScript(level, to: tab.webView.configuration.userContentController) }
         await configuration.prepare(level, refreshOnline: refreshOnline)
         for tab in tabs { configuration.applyBlocking(level, to: tab.webView) }
     }
