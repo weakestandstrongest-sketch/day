@@ -1,0 +1,19 @@
+name: OrbitUI
+options: { deploymentTarget: { iOS: "17.0" } }
+settings: { base: { SWIFT_VERSION: "5.0", CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", TARGETED_DEVICE_FAMILY: "1" } }
+targets:
+  OrbitUI:
+    type: application
+    platform: iOS
+    sources: [src]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.orbit.ui, INFOPLIST_KEY_UILaunchScreen_Generation: "YES", INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES" } }
+  OrbitUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [tests]
+    dependencies: [{ target: OrbitUI }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.orbit.uitests } }
+schemes:
+  OrbitUI:
+    build: { targets: { OrbitUI: all, OrbitUITests: [test] } }
+    test: { targets: [OrbitUITests] }

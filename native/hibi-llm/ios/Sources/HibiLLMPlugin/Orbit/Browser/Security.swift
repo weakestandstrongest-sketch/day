@@ -8,10 +8,13 @@ enum SecurityPrefs {
     static let dangerousKey = "sec.blockDangerous"
     static let loginKey = "sec.warnInsecureLogin"
     static let appSwitchKey = "sec.confirmAppSwitch"
+    static let openInAppsKey = "ui.openInApps"
 
     private static func flag(_ key: String) -> Bool {
         OrbitEmbed.defaults.object(forKey: key) as? Bool ?? true
     }
+    /// 既定はオフ（YouTube などを、広告ブロックの効く Orbit の中で開けるように）
+    static var openInApps: Bool { OrbitEmbed.defaults.object(forKey: openInAppsKey) as? Bool ?? false }
     static var httpsUpgrade: Bool { flag(httpsKey) }
     static var blockDangerous: Bool { flag(dangerousKey) }
     static var warnInsecureLogin: Bool { flag(loginKey) }

@@ -9,6 +9,8 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
     private static let idleLimit: TimeInterval = 5 * 60
 
     private weak var playing: WKWebView?
+    /// 鳴り始めた・止まった（ミニプレーヤー用）
+    var onChange: ((WKWebView, Bool, String, String) -> Void)?
     private var stoppedAt: Date?
     private var silence: AVAudioPlayer?
     private var timer: Timer?
@@ -21,7 +23,8 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let on = message.body as? Bool else { return }
+        guard let info = message.body as? [String: Any], let on = info["on"] as? Bool, let webView = message.webView else { return }
+        onChange?(webView, on, info["title"] as? String ?? "", info["by"] as? String ?? "")
         if on {
             playing = message.webView
             stoppedAt = nil
@@ -118,13 +121,26 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
     /// 鳴っているかどうかを Orbit に知らせる（ページからは見えない別の世界で動く）
     static let watchScript = #"""
     (function () {
-      if (!/(^|\.)(youtube|youtube-nocookie)\.com$/.test(location.hostname)) return;
-      function tell(on) { try { window.webkit.messageHandlers.orbitMedia.postMessage(on); } catch (e) {} }
-      function heard(e) { var v = e.target; return v instanceof HTMLMediaElement && !v.muted; }
+      function tell(on) {
+        var m = null; try { m = navigator.mediaSession && navigator.mediaSession.metadata; } catch (e) {}
+        try { window.webkit.messageHandlers.orbitMedia.postMessage({ on: on, title: (m && m.title) || document.title || '', by: (m && m.artist) || location.hostname.replace(/^(www|m)\./, '') }); } catch (e) {}
+      }
+      // 音の出ないもの・数秒の効果音は数えない
+      function heard(e) { var v = e.target; return v instanceof HTMLMediaElement && !v.muted && v.volume > 0 && !(v.duration < 8); }
+      window.addEventListener('loadedmetadata', function (e) { if (heard(e) && !e.target.paused) setTimeout(function () { tell(!e.target.paused); }, 1500); }, true);
       window.addEventListener('playing', function (e) { if (heard(e)) tell(true); }, true);
       window.addEventListener('volumechange', function (e) { if (heard(e) && !e.target.paused) tell(true); }, true);
       ['pause', 'ended'].forEach(function (n) { window.addEventListener(n, function (e) { if (heard(e)) tell(false); }, true); });
     })();
+    """#
+
+    /// 止める・続ける。結果は on / off / none
+    static let toggle = #"""
+    var list = Array.from(document.querySelectorAll('video, audio')).filter(function (v) { return v.readyState > 0; });
+    var v = list.find(function (x) { return !x.paused; }) || list.sort(function (a, b) { return b.currentTime - a.currentTime; })[0];
+    if (!v) return 'none';
+    if (v.paused) { try { await v.play(); } catch (e) {} return v.paused ? 'off' : 'on'; }
+    v.pause(); return 'off';
     """#
 
     /// いちばん大きく映っている動画を小窓にする／戻す。結果は on / off / none / unsupported

@@ -83,6 +83,21 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("スクロール中のバー", selection: $settings.scrollBar) {
+                        ForEach(ScrollBar.allCases) { Text($0.label).tag($0) }
+                    }
+                    Toggle("バーのスワイプでタブを切り替え", isOn: $settings.tabGestures)
+                    Toggle("どこでも横スワイプで戻る・進む", isOn: $settings.swipeAnywhere)
+                    Toggle("ミニプレーヤー", isOn: $settings.miniPlayer)
+                    Toggle("振動", isOn: $settings.haptics)
+                    Toggle("リンクをアプリで開く", isOn: $settings.openInApps)
+                } header: {
+                    Text("バーと操作")
+                } footer: {
+                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先は本棚です。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は Orbit のまま）。")
+                }
+
+                Section {
                     Toggle("危険なサイトをブロック", isOn: $settings.blockDangerous)
                     Toggle("いつも暗号化（HTTPS）で開く", isOn: $settings.httpsUpgrade)
                     Toggle("暗号化されていないログインを警告", isOn: $settings.warnInsecureLogin)
@@ -140,7 +155,7 @@ struct SettingsView: View {
                     NavigationLink {
                         FavoritesListView()
                     } label: {
-                        LabeledContent("お気に入りを編集", value: "\(app.history.speedDial.count)件")
+                        LabeledContent("本棚を編集", value: "\(app.history.speedDial.count)件")
                     }
                     Button {
                         showImport = true
@@ -148,12 +163,13 @@ struct SettingsView: View {
                         Label("ブックマークのファイルを読み込む", systemImage: "square.and.arrow.down")
                     }
                 } header: {
-                    Text("お気に入り")
+                    Text("本棚")
                 } footer: {
-                    Text("ページを開いてアドレス欄の ☆ を押すと登録され、新しいタブに並びます。")
+                    Text("ページを開いて「…」の「本棚へ」を押すと入ります。新しいタブと、最後のタブの先に並びます。")
                 }
 
                 Section("データ") {
+                    NavigationLink { DownloadsView() } label: { Label("ダウンロード", systemImage: "arrow.down.circle") }
                     Button {
                         app.history.clear()
                         clearedHistory = true

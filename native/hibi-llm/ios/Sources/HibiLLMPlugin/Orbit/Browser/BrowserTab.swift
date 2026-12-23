@@ -32,6 +32,8 @@ final class BrowserTab: Identifiable {
     @ObservationIgnored var onNavigationCommitted: (() -> Void)?
     /// Called when a page has finished loading (for history).
     @ObservationIgnored var onPageFinished: ((URL, String) -> Void)?
+    /// ダウンロードが始まったとき
+    @ObservationIgnored var onDownload: ((WKDownload) -> Void)?
     /// 題名・URL・読み込み中かどうかが変わったとき（拡張機能に知らせる）
     @ObservationIgnored var onPageChanged: (() -> Void)?
     @ObservationIgnored private var lastState = ""
@@ -110,6 +112,26 @@ final class BrowserTab: Identifiable {
         }
     }
 
+    // MARK: 文字と表示の大きさ（サイトごとに覚える）
+
+    private(set) var zoom = 1.0
+    private static let zoomKey = "page.zoom"
+
+    func setZoom(_ value: Double) {
+        zoom = min(2, max(0.5, (value * 10).rounded() / 10))
+        webView.pageZoom = zoom
+        guard !isPrivate, let host = url?.host else { return }
+        var all = OrbitEmbed.defaults.dictionary(forKey: Self.zoomKey) as? [String: Double] ?? [:]
+        all[host] = zoom == 1 ? nil : zoom
+        OrbitEmbed.defaults.set(all, forKey: Self.zoomKey)
+    }
+
+    private func applyZoom() {
+        let all = OrbitEmbed.defaults.dictionary(forKey: Self.zoomKey) as? [String: Double] ?? [:]
+        zoom = url?.host.flatMap { all[$0] } ?? 1
+        if webView.pageZoom != zoom { webView.pageZoom = zoom }
+    }
+
     func toggleDesktopMode() {
         desktopMode.toggle()
         webView.customUserAgent = desktopMode
@@ -146,9 +168,9 @@ final class BrowserTab: Identifiable {
     }
 
     func captureThumbnail() async {
-        guard !isBlank, webView.bounds.width > 0 else { return }
+        guard !isBlank, webView.window != nil, webView.bounds.width > 0 else { return }
         let config = WKSnapshotConfiguration()
-        config.snapshotWidth = 360
+        config.snapshotWidth = 270
         let image: UIImage? = await withCheckedContinuation { continuation in
             webView.takeSnapshot(with: config, completionHandler: { image, _ in
                 continuation.resume(returning: image)
@@ -212,6 +234,7 @@ final class BrowserTab: Identifiable {
 
     fileprivate func didCommitNavigation() {
         syncFromWebView()
+        applyZoom()
         onNavigationCommitted?()
     }
 
@@ -351,8 +374,27 @@ final class TabCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
                 return .cancel
             }
         }
+        if navigationAction.shouldPerformDownload { return .download }
+        // リンクを、入っているアプリで開く（同じサイトの中の移動はそのまま。YouTube はいつも Orbit の中で開く）
+        if SecurityPrefs.openInApps, mainFrame, navigationAction.navigationType == .linkActivated, !Self.sameSite(host, webView.url?.host),
+           !host.hasSuffix("youtube.com"), !host.hasSuffix("youtu.be"),
+           await UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { return .cancel }
         return .allow
     }
+
+    private static func sameSite(_ a: String, _ b: String?) -> Bool {
+        guard let b = b?.lowercased() else { return false }
+        return a == b || a.hasSuffix("." + b) || b.hasSuffix("." + a)
+    }
+
+    /// 表示できないファイルや「保存用」のファイルはダウンロードする
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        let header = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+        return !navigationResponse.canShowMIMEType || header.hasPrefix("attachment") ? .download : .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { tab?.onDownload?(download) }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { tab?.onDownload?(download) }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         tab?.didCommitNavigation()

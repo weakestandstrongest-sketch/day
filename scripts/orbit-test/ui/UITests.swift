@@ -1,0 +1,67 @@
+import XCTest
+
+final class OrbitUITests: XCTestCase {
+    let app = XCUIApplication()
+    var n = 0
+
+    func shot(_ name: String) {
+        n += 1
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/orbit-shots/\(String(format: "%02d", n))-\(name).png"))
+    }
+    func say(_ s: String) {
+        let u = URL(fileURLWithPath: "/tmp/orbit-shots/log.txt")
+        let old = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        try? (old + s + "\n").write(to: u, atomically: true, encoding: .utf8)
+    }
+    func p(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    func drag(_ a: (CGFloat, CGFloat), _ b: (CGFloat, CGFloat)) { p(a.0, a.1).press(forDuration: 0.02, thenDragTo: p(b.0, b.1), withVelocity: 900, thenHoldForDuration: 0.02) }
+    func has(_ label: String) -> Bool { app.buttons[label].firstMatch.waitForExistence(timeout: 2) }
+    func tap(_ label: String) { let b = app.buttons[label].firstMatch; if b.waitForExistence(timeout: 4) { b.tap() } else { say("MISSING \(label)") } }
+    /// 名前の一部で探す（下の説明まで読み上げに入る行）
+    func row(_ part: String) { let b = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch; if b.waitForExistence(timeout: 4) { b.tap() } else { say("MISSING row \(part)") } }
+
+    func testAll() {
+        continueAfterFailure = true
+        app.launch()
+        sleep(14)
+        shot("page")
+        say("bar: tabs=\(has("タブの一覧")) search=\(has("検索")) menu=\(has("メニュー"))")
+        drag((0.5, 0.7), (0.5, 0.3)); sleep(1); shot("scrolled")
+        say("small bar: tabs hidden=\(!app.buttons["タブの一覧"].exists)")
+        drag((0.5, 0.3), (0.5, 0.7)); sleep(1)
+        say("bar back=\(has("タブの一覧"))")
+        // バーを右へ送る → 左のタブ
+        drag((0.5, 0.945), (0.95, 0.945)); sleep(2); shot("prev-tab")
+        // 左へ2回 → 本棚
+        drag((0.5, 0.945), (0.05, 0.945)); sleep(1); drag((0.5, 0.945), (0.05, 0.945)); sleep(2); shot("shelf")
+        say("shelf close button=\(app.buttons["本棚を閉じる"].exists) gear=\(has("設定"))")
+        p(0.07, 0.5).tap(); sleep(1)
+        say("shelf closed=\(has("メニュー"))")
+        // 上へ → タブの一覧
+        drag((0.5, 0.945), (0.5, 0.6)); sleep(2); shot("deck")
+        drag((0.3, 0.5), (0.8, 0.5)); sleep(1); shot("deck-moved")
+        p(0.5, 0.5).tap(); sleep(2); shot("deck-picked")
+        tap("メニュー"); sleep(2); shot("menu")
+        app.swipeUp(); sleep(1); shot("menu-large")
+        app.swipeDown(); sleep(1)
+        row("リーダーで読む"); sleep(3); shot("reader")
+        tap("リーダーを閉じる"); sleep(1)
+        // ページの中のリンクを開いて、横スワイプで戻る
+        tap("検索"); sleep(2); shot("search")
+        let f = app.textFields.firstMatch
+        if f.exists { if app.buttons["消去"].exists { app.buttons["消去"].tap() }; f.typeText("example.com\n") }
+        sleep(5); shot("example")
+        say("back button=\(has("戻る"))")
+        drag((0.3, 0.5), (0.8, 0.5)); sleep(4); shot("swiped-back")
+        // 左端 → サイドバー
+        drag((0.005, 0.5), (0.7, 0.5)); sleep(2); shot("sidebar")
+        p(0.95, 0.5).tap(); sleep(1)
+        tap("タブの一覧"); sleep(2)
+        drag((0.5, 0.55), (0.5, 0.1)); sleep(2); shot("deck-closed-one")
+        tap("新しいタブ"); sleep(2); shot("start")
+        tap("メニュー"); sleep(2); app.swipeUp(); sleep(1); row("設定"); sleep(2); shot("settings")
+        app.swipeUp(); sleep(1); shot("settings2")
+        tap("完了"); sleep(1)
+        say("alive=\(app.state == .runningForeground)")
+    }
+}

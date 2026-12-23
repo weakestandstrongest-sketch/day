@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 新しいタブ（Comet / Perplexity のホームのように）：ワードマーク、うっすらした印、候補の一覧。
+/// 新しいタブ（Comet / Perplexity のホームのように）：ワードマーク、うっすらした印、本棚のサイト。
 /// 入力は下のバーから。
 struct StartPageView: View {
     @Environment(AppModel.self) private var app
@@ -8,17 +8,6 @@ struct StartPageView: View {
     @State private var addingFavorite = false
     @State private var editingFavorite: SpeedDialItem?
     @State private var editingList = false
-
-    private struct Suggestion: Hashable {
-        let text: String
-        let mode: SendMode
-    }
-
-    private let suggestions = [
-        Suggestion(text: "今日のニュースを調べてまとめて", mode: .web),
-        Suggestion(text: "量子コンピュータをやさしく説明して", mode: .chat),
-        Suggestion(text: "週末の小旅行プランを考えて", mode: .chat),
-    ]
 
     var body: some View {
         let space = app.tabs.currentSpace
@@ -36,30 +25,9 @@ struct StartPageView: View {
                     .opacity(app.introCover ? 0 : 1)
                 Spacer()
                 circleButton("eyeglasses", "プライベートタブ") { app.tabs.newTab(in: BrowserSpace.privateID) }
-                circleButton("square.on.square", "タブ") { app.showSidebar = true }
+                circleButton("sidebar.left", "サイドバー") { app.showSidebar = true }
             }
             .padding(.top, 14)
-
-            if !app.assistant.usesCloud && !app.localAI.isReady {
-                Button {
-                    app.showModels = true
-                } label: {
-                    HStack {
-                        Image(systemName: "arrow.down.circle")
-                        Text("AIモデルを用意する")
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 16)
-                    .frame(height: 46)
-                    .background(Theme.accent.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.3), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 14)
-            }
 
             Spacer(minLength: 12)
             OrbView(size: 64, animating: app.assistant.isRunning)
@@ -73,33 +41,13 @@ struct StartPageView: View {
                         favorites
                             .padding(.bottom, 14)
                     }
-                    Text("AIに聞いてみる").font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.bottom, 2)
-                    ForEach(suggestions, id: \.self) { item in
-                        Button {
-                            app.ask(item.text, mode: item.mode)
-                        } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: item.mode == .web ? "globe" : "magnifyingglass")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 22)
-                                Text(item.text)
-                                    .font(.body)
-                                    .foregroundStyle(Color.primary.opacity(0.9))
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                            }
-                            .frame(height: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
             }
             .scrollIndicators(.hidden)
             .frame(maxHeight: 400)
         }
         .padding(.horizontal, 14)
-        .padding(.bottom, 6)
+        .padding(.bottom, 78) // 下に浮かぶバーの分
         .sheet(isPresented: $showImport) { BookmarkImportView().environment(app) }
         .sheet(isPresented: $addingFavorite) { FavoriteEditor().environment(app) }
         .sheet(item: $editingFavorite) { item in FavoriteEditor(editing: item).environment(app) }
@@ -115,11 +63,11 @@ struct StartPageView: View {
         let items = app.history.speedDial
         if items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("お気に入り").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text("本棚").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "star")
+                    Image(systemName: "bookmark")
                         .foregroundStyle(Theme.accent)
-                    Text("ページを開いて、アドレス欄の ☆ か「…」→「お気に入りに追加」を押すと、ここに並びます。")
+                    Text("ページを開いて「…」の「本棚へ」を押すと、ここに並びます。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

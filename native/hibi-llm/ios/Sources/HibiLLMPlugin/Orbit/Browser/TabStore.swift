@@ -26,6 +26,7 @@ final class TabStore {
     /// 「気を逸らす項目を非表示」で項目を選んでいるタブ
     var pickingTabID: UUID?
     let hidden = HiddenItemsStore()
+    let downloads = DownloadStore()
 
     @ObservationIgnored let configuration: BrowserConfiguration
     @ObservationIgnored weak var extensions: ExtensionStore?
@@ -148,7 +149,12 @@ final class TabStore {
             self.saveSession()
         }
         tab.onPageChanged = { [weak self, weak tab] in if let tab { self?.extensions?.pageChanged(tab) } }
-        tab.onPageFinished = { [weak self] url, title in self?.onPageVisited?(url, title) }
+        tab.onDownload = { [weak self] in self?.downloads.start($0) }
+        tab.onPageFinished = { [weak self, weak tab] url, title in
+            self?.onPageVisited?(url, title)
+            // タブの一覧と、隣のタブへ送るときに見せる写真
+            Task { try? await Task.sleep(nanoseconds: 700_000_000); await tab?.captureThumbnail() }
+        }
         tab.onSecurityNotice = { [weak self, weak tab] text in
             guard let self, let tab, tab.id == self.selectedID else { return }
             self.onSecurityNotice?(text)
@@ -169,6 +175,7 @@ final class TabStore {
 
     func select(_ tab: BrowserTab) {
         let previous = selectedID == tab.id ? nil : tabs.first { $0.id == selectedID }
+        if let previous { Task { await previous.captureThumbnail() } }
         selectedID = tab.id
         currentSpaceID = tab.spaceID
         lastSelected[tab.spaceID] = tab.id
