@@ -78,7 +78,14 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
 
     func run() async {
         await round("before")
-        let ok = await ext.installUBOL()
+        for u in ["https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest", "https://github.com/robots.txt", "https://www.apple.com/robots.txt"] {
+            do { let (d, r) = try await URLSession.shared.data(from: URL(string: u)!); say("get \(u) \((r as? HTTPURLResponse)?.statusCode ?? 0) \(d.count)") }
+            catch { let e = error as NSError; say("get \(u) failed \(e.code) stream=\(e.userInfo["_kCFStreamErrorCodeKey"] ?? "-")") }
+        }
+        var ok = await ext.installUBOL()
+        say("install from GitHub ok=\(ok) error=\(ext.errorText ?? "-")")
+        let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("u.zip")
+        if !ok, let d = try? Data(contentsOf: local) { say("local zip \(d.count)"); ok = await ext.installUBOL(data: d) }
         say("install ok=\(ok) error=\(ext.errorText ?? "-") items=\(ext.items) running=\(ext.running.count) problems=\(ext.problems)")
         guard #available(iOS 18.4, *) else { return }
         for c in ext.engine.controller.extensionContexts {

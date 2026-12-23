@@ -121,6 +121,11 @@ final class ExtensionStore {
         }
     }
 
+    /// 手もとの uBlock Origin Lite の Safari 用ファイルから入れる（テスト用）
+    func installUBOL(data: Data) async -> Bool {
+        await work { try await self.add(data, replacing: self.ubol, isUBOL: true) }
+    }
+
     func install(file: URL) async -> Bool {
         await work {
             let scoped = file.startAccessingSecurityScopedResource()

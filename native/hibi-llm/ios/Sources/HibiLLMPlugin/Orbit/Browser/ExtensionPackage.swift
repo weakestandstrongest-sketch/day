@@ -22,7 +22,7 @@ enum ExtensionPackage {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 25
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await fetch(request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = json["tag_name"] as? String,
@@ -37,9 +37,21 @@ enum ExtensionPackage {
     static func download(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 90
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await fetch(request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure("ダウンロードできませんでした。") }
         return data
+    }
+
+    /// 通信が切れたときは、少し待ってやり直す（3回まで）
+    private static func fetch(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        var tries = 0
+        while true {
+            do { return try await URLSession.shared.data(for: request) } catch {
+                tries += 1
+                if tries >= 3 || error is CancellationError || (error as? URLError)?.code == .notConnectedToInternet { throw error }
+                try await Task.sleep(nanoseconds: UInt64(tries) * 1_500_000_000)
+            }
+        }
     }
 
     // MARK: 広げる
