@@ -18,11 +18,23 @@ struct UITestHost: App {
     }()
     var body: some Scene {
         WindowGroup {
-            Group { if CommandLine.arguments.contains("plain") { PlainPage().ignoresSafeArea() } else { BrowserView() } }.environment(model).tint(Theme.accent).preferredColorScheme(CommandLine.arguments.contains("light") ? .light : .dark)
+            Group {
+                if flagged("plain") { PlainPage().ignoresSafeArea() }
+                else if flagged("plainedge") { PlainPage().ignoresSafeArea().overlay(alignment: .leading) { Color.clear.frame(width: 20).contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global).onChanged { _ in }) } }
+                else if flagged("tab") { TabPage(view: model.tabs.current!.webView).ignoresSafeArea() }
+                else if flagged("cont") { WebViewContainer(webView: model.tabs.current!.webView).ignoresSafeArea() }
+                else { BrowserView() }
+            }.environment(model).tint(Theme.accent).preferredColorScheme(CommandLine.arguments.contains("light") ? .light : .dark)
                 .task { if CommandLine.arguments.contains("strip") { for _ in 0..<9 { try? await Task.sleep(nanoseconds: 1_000_000_000); if let c = model.tabs.current?.webView.superview { for g in c.gestureRecognizers ?? [] { c.removeGestureRecognizer(g); GestureLog.write("removed \(type(of: g))") } } } } }
                 .onAppear { if CommandLine.arguments.contains("intro") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { model.startIntro() } } }
         }
     }
+}
+
+struct TabPage: UIViewRepresentable {
+    let view: WKWebView
+    func makeUIView(context: Context) -> WKWebView { view }
+    func updateUIView(_ v: WKWebView, context: Context) {}
 }
 
 /// 何も足していない WKWebView
@@ -41,15 +53,17 @@ enum GestureLog {
     }
     static func start() {
         NSSetUncaughtExceptionHandler { e in GestureLog.write("EXCEPTION \(e.name.rawValue) \(e.reason ?? "") LAST \(GestureLog.last)") }
-        let sel = NSSelectorFromString("_delayTouchesForEvent:inPhase:")
-        guard let m = class_getInstanceMethod(UIGestureRecognizer.self, sel) else { write("no selector"); return }
-        write("types " + (method_getTypeEncoding(m).map { String(cString: $0) } ?? "?"))
-        typealias F = @convention(c) (UIGestureRecognizer, Selector, AnyObject?, Int) -> Int
+        let sel = #selector(UIWindow.sendEvent(_:))
+        let m = class_getInstanceMethod(UIWindow.self, sel)!
+        typealias F = @convention(c) (UIWindow, Selector, UIEvent) -> Void
         let old = unsafeBitCast(method_getImplementation(m), to: F.self)
-        let new: @convention(block) (UIGestureRecognizer, AnyObject?, Int) -> Int = { g, e, phase in
-            let touches = (e as? UIEvent)?.touches(for: g)?.map { "\(type(of: $0)) view=\($0.view.map { String(describing: type(of: $0)) } ?? "nil") win=\($0.window != nil) phase=\($0.phase.rawValue)" } ?? []
-            last = "\(type(of: g)) name=\(g.name ?? "-") on=\(g.view.map { String(describing: type(of: $0)) } ?? "nil") began=\(g.delaysTouchesBegan) ended=\(g.delaysTouchesEnded) state=\(g.state.rawValue) phase=\(phase) touches=\(touches) super=\(g.view?.superview.map { String(describing: type(of: $0)) } ?? "nil") inWindow=\(g.view?.window != nil)"
-            return old(g, sel, e, phase)
+        let new: @convention(block) (UIWindow, UIEvent) -> Void = { w, e in
+            last = (e.allTouches ?? []).map { t in
+                "touch phase=\(t.phase.rawValue) view=\(t.view.map { String(describing: type(of: $0)) } ?? "nil") :: " + (t.gestureRecognizers ?? []).map { g in
+                    "\(type(of: g))(\(g.name ?? "-")) on \(g.view.map { String(describing: type(of: $0)) } ?? "nil") s\(g.state.rawValue)\(g.delaysTouchesBegan ? " BEGAN" : "")\(g.delaysTouchesEnded ? " ended" : "")"
+                }.joined(separator: " | ")
+            }.joined(separator: " // ")
+            old(w, sel, e)
         }
         method_setImplementation(m, imp_implementationWithBlock(new))
     }

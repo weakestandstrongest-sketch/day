@@ -24,8 +24,8 @@ final class OrbitUITests: XCTestCase {
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func test1Scroll() {
-        for mode in ["plain", "strip", "full"] {
-            for way in ["swipe", "drag", "slow", "side"] {
+        for mode in ["plain", "plainedge", "tab", "cont", "full", "strip", "noedge", "nobar", "nodrag", "nomask", "norefresh"] {
+            for way in ["drag", "slow"] {
                 app.launchArguments = [mode, way]; app.launch(); sleep(13)
                 switch way {
                 case "swipe": app.swipeUp()

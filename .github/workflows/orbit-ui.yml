@@ -16,6 +16,7 @@ jobs:
           which xcodegen || brew install -q xcodegen
           mkdir -p W/src W/tests; cp -R native/hibi-llm/ios/Sources/HibiLLMPlugin/Orbit W/src/Orbit
           python3 scripts/orbit-test/ui/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
+          python3 scripts/orbit-test/ui/flags.py W/src/Orbit
           cp scripts/orbit-test/ui/App.swift W/src/; cp scripts/orbit-test/ui/UITests.swift W/tests/; cp scripts/orbit-test/ui/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
@@ -31,7 +32,7 @@ jobs:
           xcodebuild test-without-building -project OrbitUI.xcodeproj -scheme OrbitUI -destination "id=$D" -derivedDataPath dd -only-testing:OrbitUITests/OrbitUITests/test1Scroll > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/orbit-shots/log.txt || true
-          sed 's/^/TEST G /' /tmp/orbit-shots/gesture.txt | cut -c1-1200 | grep -E 'EXCEPTION|types|selector|removed' || true
+          sed 's/^/TEST G /' /tmp/orbit-shots/gesture.txt | cut -c1-6000 | grep -E 'EXCEPTION|types|selector|removed' || true
           sleep 8; python3 scripts/orbit-test/ui/crash.py || python3 ../scripts/orbit-test/ui/crash.py || true
           for f in /tmp/orbit-shots/*.png; do
             sips -s format jpeg -s formatOptions 45 --resampleWidth 420 "$f" --out s.jpg >/dev/null
