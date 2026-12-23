@@ -24,12 +24,21 @@ final class OrbitUITests: XCTestCase {
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func test1Scroll() {
-        start(14); shot("page")
-        drag((0.5, 0.7), (0.5, 0.3)); sleep(1); shot("scrolled")
-        guard app.state == .runningForeground else { return }
-        say("small bar: tabs hidden=\(!app.buttons["タブの一覧"].exists)")
-        drag((0.5, 0.3), (0.5, 0.7)); sleep(1)
-        say("bar back=\(has("タブの一覧"))")
+        for mode in ["plain", "strip", "full"] {
+            for way in ["swipe", "drag", "slow", "side"] {
+                app.launchArguments = [mode, way]; app.launch(); sleep(13)
+                switch way {
+                case "swipe": app.swipeUp()
+                case "drag": drag((0.5, 0.7), (0.5, 0.3))
+                case "slow": p(0.5, 0.7).press(forDuration: 0.12, thenDragTo: p(0.5, 0.35), withVelocity: 350, thenHoldForDuration: 0.1)
+                default: drag((0.3, 0.5), (0.8, 0.5))
+                }
+                sleep(2)
+                say("\(mode) \(way) alive=\(app.state == .runningForeground)")
+                if mode == "full" { shot("\(mode)-\(way)") }
+                app.terminate()
+            }
+        }
     }
 
     func test2Bar() {
