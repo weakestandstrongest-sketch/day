@@ -4,7 +4,9 @@ import ObjectiveC
 
 @main
 struct UITestHost: App {
-    @State private var model: AppModel = {
+    /// early：アプリの起動の途中で作る（前のテストの作り方）。ふだんは、ひび手帳と同じように起動が終わってから作る
+    @State private var made: AppModel? = flagged("early") ? UITestHost.make() : nil
+    static func make() -> AppModel {
         OrbitEmbed.embedded = true
         GestureLog.start()
         let m = AppModel()
@@ -15,9 +17,13 @@ struct UITestHost: App {
         }
         if CommandLine.arguments.contains("intro") { m.tabs.newTab() } else { m.introCover = false }
         return m
-    }()
+    }
     var body: some Scene {
         WindowGroup {
+            if let model = made { screen(model) } else { Color.black.ignoresSafeArea().task { try? await Task.sleep(nanoseconds: 700_000_000); made = Self.make() } }
+        }
+    }
+    func screen(_ model: AppModel) -> some View {
             Group {
                 if flagged("plain") { PlainPage().ignoresSafeArea() }
                 else if flagged("plainedge") { PlainPage().ignoresSafeArea().overlay(alignment: .leading) { Color.clear.frame(width: 20).contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global).onChanged { _ in }) } }
@@ -27,7 +33,6 @@ struct UITestHost: App {
             }.environment(model).tint(Theme.accent).preferredColorScheme(CommandLine.arguments.contains("light") ? .light : .dark)
                 .task { if CommandLine.arguments.contains("strip") { for _ in 0..<9 { try? await Task.sleep(nanoseconds: 1_000_000_000); if let c = model.tabs.current?.webView.superview { for g in c.gestureRecognizers ?? [] { c.removeGestureRecognizer(g); GestureLog.write("removed \(type(of: g))") } } } } }
                 .onAppear { if CommandLine.arguments.contains("intro") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { model.startIntro() } } }
-        }
     }
 }
 
