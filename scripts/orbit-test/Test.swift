@@ -26,7 +26,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         store.restoreSession()
         let args = CommandLine.arguments
         Task {
-            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if let m = args.first(where: { $0.hasPrefix("trace") }) { await trace(m) } else if args.contains("own") { await own() } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
+            if args.contains("media") { await media(host: "m.youtube.com") } else if args.contains("control") { await media(host: "example.com") } else if args.contains("play") { await play() } else if args.contains("ubol") { await ubol() } else if args.contains("debug") { await debug() } else if args.contains("again") { await again() } else { await run() }
             say("DONE"); exit(0)
         }
     }
@@ -134,49 +134,33 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    /// 拡張機能なしで、アプリのスクリプトだけで YouTube の広告が消えるか（off と見くらべる）
-    func own() async {
-        let ids = ["dQw4w9WgXcQ", "9bZkp7q19f0", "kJQP7kiw5Fk", "JGwWNGJdvx8", "OPf0YbXqDm0"]
-        for level in [AdBlockLevel.off, .standard, .strong] {
-            await store.setAdBlock(level)
-            for (i, id) in ids.enumerated() {
-                await page((i == 1 ? "https://www.youtube.com/watch?app=desktop&v=" : "https://m.youtube.com/watch?v=") + id, wait: 7)
-                say("own \(level.rawValue) \(id): " + (await js(yt)))
+    /// 広告を消しても、動画と曲がちゃんと進むか
+    func play() async {
+        await store.setAdBlock(.strong)
+        for u in ["https://m.youtube.com/watch?v=kJQP7kiw5Fk", "https://m.youtube.com/watch?v=JGwWNGJdvx8", "https://music.youtube.com/watch?v=dQw4w9WgXcQ"] {
+            await page(u, wait: 7)
+            _ = await js("const v = document.querySelector('video'); if (v) { v.muted = true; const p = document.querySelector('#movie_player'); if (p && p.playVideo) p.playVideo(); v.play().catch(() => {}); } return ''")
+            for i in 0..<3 {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                say("play \(i) \(u.suffix(11)): " + (await js("const v = document.querySelector('video'); return JSON.stringify({ t: v && v.currentTime, d: v && v.duration, paused: v && v.paused, ready: v && v.readyState, ad: !!document.querySelector('.ad-showing'), src: !!(v && v.currentSrc) })")))
             }
-            say("own \(level.rawValue) later data: " + (await js("const t = '{\"videoDetails\":{},\"adPlacements\":[1],\"playerAds\":[1]}'; const a = JSON.parse(t), b = await new Response(t).json(); return JSON.stringify([Object.keys(a), Object.keys(b)])")))
-            await page("https://music.youtube.com/watch?v=dQw4w9WgXcQ", wait: 9)
-            say("own \(level.rawValue) music: " + (await js(yt)))
         }
     }
 
-    /// どこで止まるかの記録
-    func trace(_ mode: String) async {
-        guard #available(iOS 18.4, *) else { return }
-        ExtensionEngine.probe = mode == "traceq" ? ["nosettle", "nofocus"] : ["nosettle"]
-        let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("t.zip")
+    func ubol() async {
+        let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("u.zip")
         guard let d = try? Data(contentsOf: local) else { say("no zip"); return }
-        say("\(mode) installed \(await ext.installUBOL(data: d))")
-        await follow("\(mode) first")
-        await ext.setEnabled(ext.ubol!, false)
-        await ext.setEnabled(ext.ubol!, true)
-        await follow("\(mode) reload")
-    }
-
-    @available(iOS 18.4, *)
-    func follow(_ name: String) async {
-        guard let c = ext.engine.controller.extensionContexts.first, let conf = c.webViewConfiguration, let page = c.optionsPageURL else { say("no context"); return }
-        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: conf)
-        v.load(URLRequest(url: page))
-        let look = "const a = await browser.storage.local.get(null); return JSON.stringify({ n: (await browser.scripting.getRegisteredContentScripts()).length, session: Object.keys(await browser.storage.session.get(null)), runs: Object.keys(a).filter(k => k.startsWith('admin.trace.')).length })"
-        let began = Date()
-        func at(_ s: Double) async { let w = s - Date().timeIntervalSince(began); if w > 0 { try? await Task.sleep(nanoseconds: UInt64(w * 1e9)) } }
-        for t in [10.0, 25, 42, 52, 80, 90] {
-            await at(t)
-            if t == 42 || t == 80 { c.loadBackgroundContent { e in let r = e == nil ? "ok" : String(describing: e!); say("\(name) wake answered \(r)") } }
-            say("\(name) t=\(Int(t)) " + (await inside(c, v, look)))
+        let t = Date()
+        say("ubol installed \(await ext.installUBOL(data: d)) in \(Int(Date().timeIntervalSince(t)))s")
+        func settled(_ n: String) async {
+            let t = Date()
+            while !ext.preparing.isEmpty, Date().timeIntervalSince(t) < 160 { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            say("ubol \(n) ready after \(Int(Date().timeIntervalSince(t)))s problems=\(ext.problems.values)")
         }
-        let log = await inside(c, v, "const a = await browser.storage.local.get(null); const o = Object.keys(a).filter(k => k.startsWith('admin.trace.')).sort().map(k => '== ' + k + '\\n' + a[k]).join('\\n'); await browser.storage.local.remove(Object.keys(a).filter(k => k.startsWith('admin.trace.'))); return o")
-        for l in log.split(separator: "\n") { say("  \(l)") }
+        await settled("first")
+        await ext.setEnabled(ext.ubol!, false); await ext.setEnabled(ext.ubol!, true)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        await settled("off and on")
     }
 
     /// 入れてすぐ、YouTube の広告を消すところまで動くか

@@ -17,7 +17,6 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
     private lazy var normalWindow = ExtensionWindow(engine: self, isPrivate: false)
     private lazy var privateWindow = ExtensionWindow(engine: self, isPrivate: true)
     private var focusedPrivate: Bool?
-    static var probe: Set<String> = [] // TEMP
 
     override init() {
         WKWebExtension.MatchPattern.registerCustomURLScheme(Self.scheme)
@@ -65,36 +64,24 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
         noteFocus()
     }
 
-    /// uBlock Origin Lite は、はじめて動くときにルールを組み立てたあと、そのまま固まることがある（WebKit の側の問題）。
-    /// すると、ページの中で広告を消すスクリプトが入らず、YouTube の広告が消えない。
-    /// 入るまで見守り、入らなければ読み込み直す。使えるようになったら true
-    func settle(_ item: InstalledExtension, from folder: URL) async -> Bool {
-        if Self.probe.contains("nosettle") { return true }
-        for seconds in [15, 20, 30] {
-            guard let context = contexts[item.id] else { return false }
-            if await hasScripts(context, within: seconds) { return true }
-            guard contexts[item.id] === context else { return false } // 待つあいだに外された・読み込み直された
-            try? await load(item, from: folder)
-        }
-        guard let context = contexts[item.id] else { return false }
-        return await hasScripts(context, within: 10)
-    }
-
-    /// ページに入れるスクリプトが登録されたか（拡張機能のページを見えないところで開いて、中から聞く）
-    private func hasScripts(_ context: WKWebExtensionContext, within seconds: Int) async -> Bool {
-        guard let configuration = context.webViewConfiguration, let url = context.optionsPageURL else { return false }
+    /// uBlock Origin Lite は、はじめて動くときのルールの組み立てに30秒前後かかる。その途中で iOS が裏の部分を休ませると、
+    /// ページの中で広告を消すスクリプトが入らないままになる。入るまで、ときどき起こしながら見守る。使えるようになったら true
+    func settle(_ id: UUID) async -> Bool {
+        guard let context = contexts[id], let configuration = context.webViewConfiguration, let url = context.optionsPageURL else { return false }
+        // 拡張機能のページを見えないところで開いて、中から聞く
         let probe = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 320), configuration: configuration)
         probe.load(URLRequest(url: url))
         defer { probe.stopLoading() }
-        let end = Date().addingTimeInterval(TimeInterval(seconds))
-        while Date() < end {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        for _ in 0..<50 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard contexts[id] === context else { return false } // 待つあいだに外された・読み込み直された
             let count = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
                 probe.callAsyncJavaScript("return (await browser.scripting.getRegisteredContentScripts()).length", arguments: [:], in: nil, in: .page) { result in
                     done.resume(returning: (try? result.get()) as? Int ?? 0)
                 }
             }
             if count > 0 { return true }
+            context.loadBackgroundContent { _ in }
         }
         return false
     }
@@ -197,7 +184,6 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
 
     /// ふつうのタブ／プライベートタブのどちらを見ているか（uBlock Origin Lite は、これをきっかけにブロックの一覧を入れ直す）
     private func noteFocus() {
-        if Self.probe.contains("nofocus") { return }
         let isPrivate = tabs?.isPrivate ?? false
         guard focusedPrivate != isPrivate else { return }
         focusedPrivate = isPrivate

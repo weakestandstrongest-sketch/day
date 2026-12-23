@@ -26,10 +26,13 @@ final class ExtensionStore {
     /// いま動いているもの
     private(set) var running: Set<UUID> = []
     private(set) var problems: [UUID: String] = [:]
+    /// ルールを組み立てているところ
+    private(set) var preparing: Set<UUID> = []
     private(set) var busy = false
     var errorText: String?
 
     @ObservationIgnored private var checking = false
+    @ObservationIgnored private var settling: [UUID: UUID] = [:]
     @ObservationIgnored private var engineBox: AnyObject?
     @ObservationIgnored private var lastCheck: Date? {
         get { OrbitEmbed.defaults.object(forKey: "ext.ubol.check") as? Date }
@@ -83,32 +86,35 @@ final class ExtensionStore {
         await start()
     }
 
-    /// waiting：使えるようになるまで待つ（入れたとき）。起動したときは待たずに、裏で見守る
-    private func load(_ item: InstalledExtension, waiting: Bool = false) async {
+    private func load(_ item: InstalledExtension) async {
         guard #available(iOS 18.4, *) else { return }
         do {
             try await engine.load(item, from: location(item))
             running.insert(item.id)
             problems[item.id] = nil
-            if item.isUBOL {
-                if waiting { await settle(item) } else { Task { await settle(item) } }
-            }
+            if item.isUBOL { Task { await settle(item.id) } }
         } catch {
             problems[item.id] = error.localizedDescription
         }
     }
 
     @available(iOS 18.4, *)
-    private func settle(_ item: InstalledExtension) async {
-        let ready = await engine.settle(item, from: location(item))
-        guard running.contains(item.id) else { return }
-        problems[item.id] = ready ? nil : "広告を消す準備が終わりませんでした。いちどオフにして、オンにし直してください。"
+    private func settle(_ id: UUID) async {
+        preparing.insert(id)
+        let round = UUID()
+        settling[id] = round
+        let ready = await engine.settle(id)
+        guard settling[id] == round else { return } // あとから読み込み直したほうにまかせる
+        preparing.remove(id)
+        if running.contains(id), !ready { problems[id] = "準備が終わりませんでした。いちどオフにして、オンにし直してください。" }
     }
 
     private func unload(_ id: UUID) {
         guard #available(iOS 18.4, *) else { return }
         engine.unload(id)
         running.remove(id)
+        preparing.remove(id)
+        settling[id] = nil
     }
 
     private func location(_ item: InstalledExtension) -> URL {
@@ -192,7 +198,7 @@ final class ExtensionStore {
         try fm.moveItem(at: work, to: home)
         if let i = items.firstIndex(where: { $0.id == id }) { items[i] = item } else { items.append(item) }
         save()
-        if item.enabled { await load(item, waiting: true) }
+        if item.enabled { await load(item) }
     }
 
     func setEnabled(_ item: InstalledExtension, _ on: Bool) async {

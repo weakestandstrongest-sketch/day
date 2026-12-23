@@ -25,7 +25,7 @@ struct ExtensionsView: View {
             }
         }
         .disabled(store.busy)
-        .overlay { if store.busy { ProgressView("準備しています（30秒ほど）").controlSize(.large).padding(22).glass(RoundedRectangle(cornerRadius: 24, style: .continuous)) } }
+        .overlay { if store.busy { ProgressView("入れています").controlSize(.large).padding(22).glass(RoundedRectangle(cornerRadius: 24, style: .continuous)) } }
         .navigationTitle("拡張機能")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { result in
@@ -75,6 +75,12 @@ struct ExtensionsView: View {
             }
             if let problem = store.problems[item.id] {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+            }
+            if store.preparing.contains(item.id) {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("ルールを準備しています（1分ほど）。このまま使えます。").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if store.running.contains(item.id) {
                 Button { store.pressButton(item.id) } label: { Label("このページでの動き", systemImage: "puzzlepiece.extension") }
