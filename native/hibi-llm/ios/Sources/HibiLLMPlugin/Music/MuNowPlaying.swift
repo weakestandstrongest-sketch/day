@@ -77,7 +77,7 @@ struct MuNowPlaying: View {
                     .buttonStyle(MuPress()).accessibilityLabel("全画面").transition(.opacity)
             }
         }
-        .task(id: filmTouched) { if filmTouched { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { withAnimation { filmTouched = false } } } }
+        .task(id: filmTouched) { if filmTouched { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { withAnimation { filmTouched = false } } } }
         .accessibilityElement(children: .contain).accessibilityLabel("動画")
     }
 
