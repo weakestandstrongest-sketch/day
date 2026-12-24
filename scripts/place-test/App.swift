@@ -33,20 +33,25 @@ final class D: NSObject, UIApplicationDelegate {
 
     /// 閉じたページの音が止まるか（前のやり方と、いまのやり方）
     @MainActor func media() async {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
         for way in ["stopLoading", "silence"] {
             let c = WKWebViewConfiguration(); c.allowsInlineMediaPlayback = true; c.mediaTypesRequiringUserActionForPlayback = []
+            let bridge = Hear(); bridge.name = way; c.userContentController.add(bridge, name: "h")
             let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 200), configuration: c); web.append(w)
-            if let win = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first { win.addSubview(w) }
-            // 440Hz の音を 20 秒
-            let html = "<audio id=a loop></audio><script>var n=160000,b=new ArrayBuffer(44+n*2),v=new DataView(b),s=function(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};s(0,'RIFF');v.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*2,true);for(var i=0;i<n;i++)v.setInt16(44+i*2,3000*Math.sin(i*0.345),true);var a=document.getElementById('a');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.play();</script>"
+            (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.addSubview(w)
+            let html = "<audio id=a loop></audio><script>var n=160000,b=new ArrayBuffer(44+n*2),v=new DataView(b),s=function(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};s(0,'RIFF');v.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*2,true);for(var i=0;i<n;i++)v.setInt16(44+i*2,3000*Math.sin(i*0.345),true);var a=document.getElementById('a');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.play().catch(function(e){webkit.messageHandlers.h.postMessage('err '+e)});setInterval(function(){webkit.messageHandlers.h.postMessage((a.paused?'paused ':'playing ')+a.currentTime.toFixed(1))},1000)</script>"
             w.loadHTMLString(html, baseURL: URL(string: "https://example.com"))
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            let before = await w.requestMediaPlaybackState()
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            say("media \(way) == 閉じる")
             if way == "silence" { w.silenceForGood() } else { w.stopLoading() }
             w.removeFromSuperview()
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            say("media \(way) before=\(before.rawValue) after=\(await w.requestMediaPlaybackState().rawValue) (0 none 1 playing 2 paused 3 suspended)")
-            w.silenceForGood()
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            say("media \(way) == 終わり"); w.silenceForGood()
         }
     }
+}
+
+final class Hear: NSObject, WKScriptMessageHandler {
+    var name = ""
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { say("media \(name) \(m.body)") }
 }

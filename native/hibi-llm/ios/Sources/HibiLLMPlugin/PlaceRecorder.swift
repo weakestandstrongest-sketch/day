@@ -116,15 +116,16 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
         return d.batteryState != .unplugged || d.batteryLevel < 0 || d.batteryLevel > 0.15
     }
 
-    private func beginTrail(leaving: Bool) {
+    private func beginTrail(leftAt: Date) {
         guard !trailing, canTrail else { return }
         trailing = true; last = nil; saved = nil; anchor = nil
         // 止まっていた場所に、出た時刻も残す
-        if leaving, let r = rest { append(["t": now(), "lat": round5(r.coordinate.latitude), "lng": round5(r.coordinate.longitude), "acc": 50, "src": "leave"]) }
+        if let r = rest { append(["t": ms(leftAt), "lat": round5(r.coordinate.latitude), "lng": round5(r.coordinate.longitude), "acc": 50, "src": "leave"]) }
         manager.allowsBackgroundLocationUpdates = true
         manager.pausesLocationUpdatesAutomatically = false
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-        manager.distanceFilter = 20
+        // 距離で間引く設定にすると、iOS は裏にいるアプリを眠らせてしまう。全部受け取って、follow で間引く
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.startUpdatingLocation()
         let begun = Date()
         clock = Timer.scheduledTimer(withTimeInterval: min(30, restAfter / 4), repeats: true) { [weak self] _ in
@@ -169,23 +170,29 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        if region.identifier == restKey { beginTrail(leaving: true) }
+        if region.identifier == restKey { beginTrail(leftAt: Date()) }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         if trailing { for l in locations { follow(l) }; return }
-        for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < 1500 {
+        let good = locations.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 1500 }
+        // アプリを開いただけのときも1回届く。止まっていた場所から離れたときだけ、道の記録を始める
+        if let l = good.last, abs(l.timestamp.timeIntervalSinceNow) < 300 {
+            if let r = rest {
+                if l.distance(from: r) > max(leaveRadius, l.horizontalAccuracy) {
+                    beginTrail(leftAt: l.timestamp.addingTimeInterval(-1))
+                    if trailing { follow(l); return }
+                }
+            } else { setRest(l) }
+        }
+        for l in good {
             append(["t": ms(l.timestamp), "lat": round5(l.coordinate.latitude), "lng": round5(l.coordinate.longitude), "acc": Int(l.horizontalAccuracy), "src": "move"])
         }
-        guard let l = locations.last, l.horizontalAccuracy >= 0, l.horizontalAccuracy < 1500, abs(l.timestamp.timeIntervalSinceNow) < 300 else { return }
-        // アプリを開いただけのときも1回届く。止まっていた場所から離れたときだけ、道の記録を始める
-        if let r = rest { if l.distance(from: r) > max(leaveRadius, l.horizontalAccuracy) { beginTrail(leaving: true) } } else { setRest(l) }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
     private func ms(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970 * 1000) }
-    private func now() -> Int64 { ms(Date()) }
     private func round5(_ x: Double) -> Double { (x * 100000).rounded() / 100000 }
 
     // MARK: - まだ渡していない記録
