@@ -421,7 +421,7 @@ final class MuPlayer {
         // 長さが合うもの（別の版の歌詞だとずれる）
         let near = hits.filter { song.dur == 0 || abs(($0.duration ?? 0) - song.dur) < 4 }.sorted { abs(($0.duration ?? 0) - song.dur) < abs(($1.duration ?? 0) - song.dur) }
         // 同じ曲にローマ字のものと日本語のものがあれば、日本語のほう
-        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(/[ぁ-んァ-ヶ]/) } ?? l.first }
+        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(#/[ぁ-んァ-ヶ]/#) } ?? l.first }
         if let text = best(near.compactMap(\.syncedLyrics)) { return lrc(text) }
         return plain(best(hits.compactMap(\.plainLyrics)) ?? "")
     }
@@ -430,7 +430,7 @@ final class MuPlayer {
         var out: [(Double, String)] = []
         for line in text.components(separatedBy: .newlines) {
             var rest = Substring(line), times: [Double] = []
-            while let m = rest.firstMatch(of: /^\[(\d+):(\d+(?:\.\d+)?)\]/) { times.append((Double(m.1) ?? 0) * 60 + (Double(m.2) ?? 0)); rest = rest[m.range.upperBound...] }
+            while let m = rest.firstMatch(of: #/^\[(\d+):(\d+(?:\.\d+)?)\]/#) { times.append((Double(m.1) ?? 0) * 60 + (Double(m.2) ?? 0)); rest = rest[m.range.upperBound...] }
             for t in times { out.append((t, rest.trimmingCharacters(in: .whitespaces))) }
         }
         return out.sorted { $0.0 < $1.0 }.enumerated().map { MuLine(id: $0.offset, t: $0.element.0, text: $0.element.1) }
