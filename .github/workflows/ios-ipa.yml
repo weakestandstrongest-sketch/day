@@ -113,8 +113,7 @@ jobs:
           (cd W; xcodebuild build-for-testing -project SC.xcodeproj -scheme SCUI -destination "id=$D" -derivedDataPath dd > /tmp/b2.log 2>&1) || { grep "error:" /tmp/b2.log | sort -u | head; exit 1; }
           APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/App.app)
           grep -o 'HibiOpen[A-Za-z]*Intent' -r "$APP/Metadata.appintents" -h | sort | uniq -c | sed 's/^/TEST meta /'
-          cp -R ios-assets/ja.lproj "$APP/" || true
-          codesign -f -s - "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E "Identifier|flags|Team" | sed 's/^/TEST sign /'
       - name: Run
         run: |
           B=jp.weakestandstrongest.hibi; APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
@@ -124,4 +123,5 @@ jobs:
           put() { xcrun simctl spawn $D defaults write $B hibi.intent $1; xcrun simctl spawn $D defaults write $B hibi.intent.at -float $(date +%s); }
           put music; xcrun simctl launch $D $B; sleep 14; xcrun simctl io $D screenshot --type=jpeg /tmp/sc/x-cold-music.jpg
           (cd W; perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -project SC.xcodeproj -scheme SCUI -destination "id=$D" -derivedDataPath dd 2>&1 | grep -E "^TEST|error:|passed|failed" | cut -c1-1500 || true)
+          xcrun simctl spawn $D log show --last 6m --style compact --predicate 'process IN {"linkd","siriactionsd","Shortcuts","BackgroundShortcutRunner"} AND (messageType == error OR messageType == fault)' 2>/dev/null | grep -iE "hibi|link|intent|shortcut" | cut -c1-420 | awk '!s[substr($0,60,120)]++' | head -40 | sed 's/^/TEST log /'
           for f in /tmp/sc/*.jpg; do sips -Z 900 "$f" > /dev/null; n=$(basename $f .jpg); echo "IMG $n BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG $n END"; done

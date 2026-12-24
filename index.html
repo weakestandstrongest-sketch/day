@@ -6333,6 +6333,8 @@ window.hibiBackground = async () => {
 if (NATIVE) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { iosIntent(); iosLive(); } });
   setTimeout(() => { iosIntent(); iosLive(); }, 1200);
+  // 自分で作るショートカットの「URLを開く」から：jp.weakestandstrongest.hibi://open/music・://open/yoi
+  try { capPlugin('App').addListener('appUrlOpen', ev => { const m = String((ev && ev.url) || '').match(/:\/\/open\/(music|yoi)\/?$/); if (m) iosEdge(DEVP(), m[1]); }); } catch (e) {}
   try { DEVP().addListener('intent', () => iosIntent()); } catch (e) {} // ショートカットの知らせが、画面が出たあとに来たとき
 }
 
