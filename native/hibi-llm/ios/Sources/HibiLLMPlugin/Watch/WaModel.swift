@@ -348,7 +348,7 @@ final class WaModel {
     func skip(_ by: Double) { seek(min(max(0, time(at: Date()) + by), max(0, duration - 1))) }
     func fullScreen() { Task { try? await film.run("__mu.full()") } }
     func pictureInPicture() {
-        Task { let r = try? await film.run(MediaKeeper.pictureInPicture) as? String; if r != "on", r != "off" { say("小窓にできませんでした") } }
+        Task { let r = try? await film.run(MediaKeeper.pictureInPicture, world: .defaultClient) as? String; if r != "on", r != "off" { say("小窓にできませんでした") } }
     }
     func time(at now: Date) -> Double { playing && !waiting ? min(position + max(0, now.timeIntervalSince(heardAt)), max(duration, position)) : position }
 

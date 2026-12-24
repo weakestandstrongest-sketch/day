@@ -86,8 +86,8 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     @discardableResult
-    func run(_ body: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
-        try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
+    func run(_ body: String, _ arguments: [String: Any] = [:], world: WKContentWorld = .page) async throws -> Any? {
+        try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: world)
     }
 
     func ask<T: Decodable>(_ type: T.Type, _ body: String, _ arguments: [String: Any] = [:]) async throws -> T {
