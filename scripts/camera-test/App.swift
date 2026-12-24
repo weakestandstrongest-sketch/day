@@ -76,7 +76,11 @@ func say(_ s: String) {
 
     @MainActor func js(_ s: String) async -> String { do { return "\(try await web.evaluateJavaScript(s) ?? "nil")" } catch { return "JSERR \(error)" } }
     @MainActor func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
-    @MainActor func shot(_ n: String) async { say("SHOT \(n)"); await nap(3) }
+    @MainActor func shot(_ n: String) async {
+        say("SHOT \(n)")
+        for _ in 0..<240 { if FileManager.default.fileExists(atPath: "/tmp/cam/ok-\(n)") { return }; await nap(0.25) }
+        say("no picture for \(n)")
+    }
     @MainActor func go() async {
         for _ in 0..<90 { if await js("typeof window.__ev") == "function" { break }; await nap(1) }; await nap(4); say("page " + (await js("document.title+' '+document.readyState+' '+typeof window.__ev"))); let f = "document.querySelector('#camApp iframe').contentWindow.eval"
         say("open " + (await js("__ev('kmSettle(true)');1"))); await nap(9)
