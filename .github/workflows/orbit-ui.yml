@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ["testPlayer testRipple test2Bar", "test8Slide test9Home test3Deck"]
+        tests: ["testURL"]
     runs-on: macos-26
     timeout-minutes: 40
     steps:

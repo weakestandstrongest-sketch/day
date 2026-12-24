@@ -122,6 +122,16 @@ final class OrbitUITests: XCTestCase {
         go([], 8); tap("メニュー"); sleep(2); say("tap menu opened=\(app.staticTexts["リーダーで読む"].exists || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "リーダーで読む")).firstMatch.exists)"); app.terminate()
     }
 
+    func testURL() {
+        go([]); p(0.5, 0.935).tap(); sleep(2); shot("bar-selected")
+        let f = app.textFields.firstMatch; say("url before=\(f.value ?? "nil")")
+        app.typeText("mount fuji"); sleep(1); say("typed over=\(f.value ?? "nil") (should be only the words)"); shot("bar-typed")
+        app.typeText("\n"); sleep(7); say("bar closed=\(!app.textFields.firstMatch.exists)"); shot("bar-result")
+        // 2回目：開いてから末尾を触れば、ふつうに直せる
+        p(0.5, 0.935).tap(); sleep(2); app.textFields.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap(); sleep(1); app.typeText("zz"); sleep(1); say("edited=\((app.textFields.firstMatch.value as? String ?? "nil").suffix(12))"); app.terminate()
+        go(["blank"]); p(0.5, 0.935).tap(); sleep(2); app.typeText("abc"); sleep(1); say("blank tab typed=\(app.textFields.firstMatch.value ?? "nil")"); app.terminate()
+    }
+
     func test9Home() {
         go(["blank"]); shot("home")
         p(0.5, 0.4).tap(); sleep(2); say("home tap search opened=\(searching) (should be false)"); p(0.5, 0.85).tap(); sleep(2); say("hint tap search opened=\(searching)"); shot("home-search"); app.terminate()
