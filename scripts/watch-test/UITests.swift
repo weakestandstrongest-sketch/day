@@ -14,7 +14,7 @@ final class MuUITests: XCTestCase {
         for i in 0..<min(q.count, 6) { let b = q.element(boundBy: i); if b.isHittable { b.tap(); return true } }
         say("NOT HITTABLE \(label)"); return false
     }
-    func start() { continueAfterFailure = true; app.launch(); sleep(6); tell("music"); drag((0.0, 0.45), (0.85, 0.45)); sleep(3); tell("opened by edge") }
+    func start() { continueAfterFailure = true; app.launch(); sleep(6); tell("music"); for n in 1...3 { drag((0.0, 0.45), (0.85, 0.45)); sleep(3); if ((try? String(contentsOfFile: "/tmp/mu/state.txt", encoding: .utf8)) ?? "").contains("watch=true") { if n > 1 { say("EDGE took \(n)") }; break } }; tell("opened by edge") }
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func testVideo() {
