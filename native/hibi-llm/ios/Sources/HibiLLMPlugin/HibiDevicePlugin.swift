@@ -32,6 +32,9 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bgLocStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bgLocStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bgLocTake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bgLocTrail", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "locNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "appSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmAuth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmSet", returnType: CAPPluginReturnPromise),
@@ -91,7 +94,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func bgLocStatus(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            call.resolve(["enabled": PlaceRecorder.shared.enabled, "auth": PlaceRecorder.shared.authName(), "pending": PlaceRecorder.shared.count()])
+            call.resolve(["enabled": PlaceRecorder.shared.enabled, "auth": PlaceRecorder.shared.authName(), "trail": PlaceRecorder.shared.trailWanted, "moving": PlaceRecorder.shared.trailing, "pending": PlaceRecorder.shared.count()])
         }
     }
 
@@ -116,7 +119,32 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// The points recorded since the last time (and forget them here: ひび手帳 keeps them from now on).
     @objc func bgLocTake(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { call.resolve(["points": PlaceRecorder.shared.take()]) }
+        DispatchQueue.main.async { call.resolve(["points": PlaceRecorder.shared.take(), "trail": PlaceRecorder.shared.takeTrail()]) }
+    }
+
+    /// 通った道も細かく記録するか
+    @objc func bgLocTrail(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? true
+        DispatchQueue.main.async { PlaceRecorder.shared.trailWanted = on; call.resolve(["on": on]) }
+    }
+
+    /// いまの場所を1回だけ（ページの geolocation と違い、開くたびの確認が出ない）
+    @objc func locNow(_ call: CAPPluginCall) {
+        let age = call.getDouble("maxAge") ?? 0, fine = call.getBool("fine") ?? true
+        DispatchQueue.main.async {
+            PlaceNow.get(maxAge: age / 1000, fine: fine) { l, why in
+                guard let l else { return call.reject(why, why) }
+                call.resolve(["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude, "accuracy": l.horizontalAccuracy])
+            }
+        }
+    }
+
+    /// iPhone の設定の、このアプリのページを開く
+    @objc func appSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+            call.resolve()
+        }
     }
 
 
@@ -824,113 +852,4 @@ enum AlarmStore {
         switch n { case 0: return .sunday; case 1: return .monday; case 2: return .tuesday; case 3: return .wednesday
         case 4: return .thursday; case 5: return .friday; case 6: return .saturday; default: return nil }
     }
-}
-
-/// Records where the iPhone has been while ひび手帳 is closed. The points stay in a file of this app until ひび手帳 takes them.
-final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
-    static let shared = PlaceRecorder()
-    private let manager = CLLocationManager()
-    private var onAuth: ((String) -> Void)?
-    private let flagKey = "hibi.bgloc"
-
-    var enabled: Bool {
-        get { UserDefaults.standard.bool(forKey: flagKey) }
-        set { UserDefaults.standard.set(newValue, forKey: flagKey) }
-    }
-
-    override init() {
-        super.init()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.pausesLocationUpdatesAutomatically = true
-    }
-
-    func authName() -> String {
-        switch manager.authorizationStatus {
-        case .authorizedAlways: return "always"
-        case .authorizedWhenInUse: return "whenInUse"
-        case .denied: return "denied"
-        case .restricted: return "restricted"
-        case .notDetermined: return "notDetermined"
-        @unknown default: return "unknown"
-        }
-    }
-
-    func askAlways(_ done: @escaping (String) -> Void) {
-        let st = manager.authorizationStatus
-        if st == .authorizedAlways || st == .denied || st == .restricted { return done(authName()) }
-        onAuth = done
-        if st == .notDetermined { manager.requestWhenInUseAuthorization() } else { manager.requestAlwaysAuthorization() }
-        // iOS may not answer (already asked before): do not wait for ever
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
-            if let f = self?.onAuth { self?.onAuth = nil; f(self?.authName() ?? "unknown") }
-        }
-    }
-
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let st = manager.authorizationStatus
-        if st == .authorizedWhenInUse && onAuth != nil {
-            // the first answer is 「使用中のみ」: ask for 「常に」 right after, as iOS wants
-            manager.requestAlwaysAuthorization()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                if let f = self?.onAuth { self?.onAuth = nil; f(self?.authName() ?? "unknown") }
-            }
-            return
-        }
-        if st != .notDetermined, let f = onAuth { onAuth = nil; f(authName()) }
-        if enabled { start() }
-    }
-
-    func start() {
-        let st = manager.authorizationStatus
-        guard enabled, st == .authorizedAlways || st == .authorizedWhenInUse else { return }
-        if CLLocationManager.significantLocationChangeMonitoringAvailable() { manager.startMonitoringSignificantLocationChanges() }
-        manager.startMonitoringVisits()
-    }
-
-    func stop() {
-        manager.stopMonitoringSignificantLocationChanges()
-        manager.stopMonitoringVisits()
-    }
-
-    func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
-        var p: [String: Any] = ["lat": round5(visit.coordinate.latitude), "lng": round5(visit.coordinate.longitude), "acc": Int(visit.horizontalAccuracy), "src": "visit"]
-        let arr = visit.arrivalDate, dep = visit.departureDate
-        // a visit can be told twice: on arriving (no departure yet) and on leaving
-        p["t"] = Int64((arr == .distantPast ? Date() : arr).timeIntervalSince1970 * 1000)
-        if dep != .distantFuture { p["until"] = Int64(dep.timeIntervalSince1970 * 1000) }
-        append(p)
-    }
-
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy < 1500 {
-            append(["t": Int64(l.timestamp.timeIntervalSince1970 * 1000), "lat": round5(l.coordinate.latitude), "lng": round5(l.coordinate.longitude), "acc": Int(l.horizontalAccuracy), "src": "move"])
-        }
-    }
-
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
-
-    private func round5(_ x: Double) -> Double { (x * 100000).rounded() / 100000 }
-
-    // ---- the file of points not yet given to ひび手帳
-    private var fileURL: URL? {
-        guard let base = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
-        return base.appendingPathComponent("hibi-bgloc.json")
-    }
-    private func read() -> [[String: Any]] {
-        guard let u = fileURL, let d = try? Data(contentsOf: u), let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return [] }
-        return a
-    }
-    private func write(_ a: [[String: Any]]) {
-        guard let u = fileURL, let d = try? JSONSerialization.data(withJSONObject: a) else { return }
-        try? d.write(to: u, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    }
-    func append(_ p: [String: Any]) {
-        var a = read()
-        a.append(p)
-        if a.count > 3000 { a.removeFirst(a.count - 3000) }
-        write(a)
-    }
-    func count() -> Int { read().count }
-    func take() -> [[String: Any]] { let a = read(); write([]); return a }
 }

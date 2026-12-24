@@ -13,9 +13,17 @@ final class TabStore {
         didSet {
             let before = Set(oldValue.map(\.id)), after = Set(tabs.map(\.id))
             guard before != after else { return }
-            extensions?.tabsChanged(opened: tabs.filter { !before.contains($0.id) }, closed: oldValue.filter { !after.contains($0.id) })
+            let closed = oldValue.filter { !after.contains($0.id) }
+            extensions?.tabsChanged(opened: tabs.filter { !before.contains($0.id) }, closed: closed)
+            // どの閉じ方でも、閉じたタブの音と動画はここで止める
+            for tab in closed {
+                configuration.mediaKeeper.forget(tab.webView)
+                onTabClosed?(tab)
+                tab.shutDown()
+            }
         }
     }
+    @ObservationIgnored var onTabClosed: ((BrowserTab) -> Void)?
     var spaces: [BrowserSpace] = BrowserSpace.defaults
     var currentSpaceID: UUID
     var selectedID: UUID?
