@@ -5,8 +5,7 @@
   console.log('INFO table', T, tbl.length); const esc = T.replace(/\$/g, '\\$');
   const dec = s => s.replace(new RegExp('(?<![\\w$])' + esc + '\\[(\\d+)\\]', 'g'), (_, n) => JSON.stringify(tbl[n]));
   const at = new Set(); const show = (i, why, a = 500, b = 900) => { for (const x of at) if (Math.abs(x - i) < 500) return; at.add(i); console.log('INFO [' + why + '] ' + dec(t.slice(Math.max(0, i - a), i + b)).replace(/\s+/g, ' ')); };
-  for (const k of ['uniplayer_block_pip', 'html5_block_pip_non_mse', 'html5_block_pip_with_events', 'html5_block_pip_safari_delay', 'html5_prevent_mobile_background_play', 'webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitPresentationMode', 'disablePictureInPicture']) {
-    const n = tbl.findIndex(x => x === k || x.startsWith(k)); if (n >= 0) for (const r of t.matchAll(new RegExp('(?<![\\w$])' + esc + '\\[' + n + '\\]', 'g'))) show(r.index, k + '#');
-    for (const r of t.matchAll(new RegExp('"' + k, 'g'))) show(r.index, k);
-  }
+  const pat = [/\.(?:Sm|Um|ln|hp|ip)\b(?=[&|)?])/g, /\.Fb\b(?=[&|)?])/g, /webkitPresentationMode|pictureInPictureElement/g];
+  for (const r0 of pat) for (const r of t.matchAll(r0)) show(r.index, r[0] + '@' + r.index, 420, 620);
+  tbl.forEach((x, n) => { if (/icture|resentation|pip/i.test(x)) { let c = 0; for (const r of t.matchAll(new RegExp('(?<![\\w$])' + esc + '\\[' + n + '\\]', 'g'))) { c++; show(r.index, 'T:' + x, 420, 620); } console.log('INFO word', n, x, c); } });
 })();
