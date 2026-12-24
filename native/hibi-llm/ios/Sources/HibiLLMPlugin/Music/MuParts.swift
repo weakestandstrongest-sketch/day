@@ -101,6 +101,7 @@ struct MuBackdrop: View {
         }
         .clipped()
         .ignoresSafeArea()
+        .allowsHitTesting(false) // 絵は枠より大きいので、触れるようにすると外側のボタンまでふさぐ
         .accessibilityHidden(true)
     }
 }

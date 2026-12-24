@@ -308,6 +308,13 @@ struct MuScroll<Trailing: View, Content: View>: View {
         .modifier(MuShrink())
         .toolbar(small ? .visible : .hidden, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .overlay(alignment: .top) { // 時計の下に、流れてきた文字が重ならないように
+            GeometryReader { geo in
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.8), location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.top + 10).ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
         .background(Color.black)
     }
 }

@@ -24,8 +24,8 @@ struct MuItem: Codable, Hashable, Identifiable {
         let names = artists.map(\.name).filter { !$0.isEmpty }
         if !names.isEmpty { return names.joined(separator: "、") }
         // 「曲 • 名前 • 4:05」のような並びから、種類と時間を除いた最初のもの
-        let skip: Set<String> = ["曲", "動画", "ミュージック ビデオ", "Song", "Video"]
-        return sub.components(separatedBy: " • ").first { !$0.isEmpty && !skip.contains($0) } ?? ""
+        let skip = #"^(曲|動画|ミュージック ビデオ|エピソード|アルバム|シングル|EP|プレイリスト|アーティスト|Song|Video|Album|Single|\d+(:\d\d)+|\d{4}年?)$|再生回数|回視聴|月間視聴者|登録者|views|plays"#
+        return sub.components(separatedBy: " • ").first { !$0.isEmpty && $0.range(of: skip, options: .regularExpression) == nil } ?? ""
     }
     /// 行の2段目
     var line: String { kind == "song" ? artist : sub }

@@ -19,10 +19,12 @@ struct MuRoot: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).frame(height: 150).ignoresSafeArea().allowsHitTesting(false)
                 MuBar(open: open).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10)
                 MuNowPlaying(close: close)
+                    .contentShape(Rectangle())
                     .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
                     .offset(y: player.showPlayer ? pull : h + 20)
                     .ignoresSafeArea()
                     .gesture(drag(h), including: player.showPlayer ? .all : .none)
+                    .allowsHitTesting(player.showPlayer)
                     .accessibilityHidden(!player.showPlayer)
                 if let toast = player.toast {
                     Text(toast).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12).glass(Capsule())

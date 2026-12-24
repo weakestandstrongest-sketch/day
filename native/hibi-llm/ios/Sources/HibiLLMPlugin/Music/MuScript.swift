@@ -123,7 +123,8 @@ enum MuScript {
       else if (k) {
         var t = blank(), r0 = runs(k.title)[0] || {}, n = r0.navigationEndpoint || {}; t.title = text(k.title); t.sub = text(k.subtitle); credits(runs(k.subtitle), t); t.art = art(k.thumbnail); fromMenu(k.menu, t); t.explicit = explicit(k.subtitleBadges);
         if (n.watchEndpoint) { t.kind = 'song'; t.id = n.watchEndpoint.videoId; } else if (n.browseEndpoint) { t.kind = kindOf(n.browseEndpoint); t.id = n.browseEndpoint.browseId; }
-        if (t.kind) page.shelves.push({ title: '', sub: '', items: [t].concat(items(k.contents)), more: null, style: 'top' });
+        var kl = items(k.contents); if (t.kind === 'artist') kl.forEach(function (i) { if (i.kind === 'song' && !i.artists.some(function (a) { return a.name; })) i.artists = [{ name: t.title, id: t.id }]; });
+        if (t.kind) page.shelves.push({ title: '', sub: '', items: [t].concat(kl), more: null, style: 'top' });
       } else if (d && !page.desc) page.desc = text(d.description);
       if (out && out.items.length) page.shelves.push(out);
     });
@@ -162,7 +163,8 @@ enum MuScript {
       else { var it = items(v.contents || v.items); if (it.length) page.shelves.push({ title: '', sub: '', items: it, more: null, style: 'rows', cont: cont(v) }); } }
     arr(j.onResponseReceivedActions).forEach(function (a) { var l = a.appendContinuationItemsAction && a.appendContinuationItemsAction.continuationItems; if (l) { var it = items(l); if (it.length) page.shelves.push({ title: '', sub: '', items: it, more: null, style: 'rows', cont: cont({ contents: l }) }); else shelves(l, page); } });
     // アルバムの曲の一覧には、ジャケットと名前が付いていない
-    page.shelves.forEach(function (s) { if (s.style === 'rows') s.items.forEach(function (i) { if (i.kind !== 'song') return; if (!i.art) i.art = page.art; if (!i.artists.length && page.artists) i.artists = page.artists; }); });
+    var named = function (i) { return i.artists.some(function (a) { return a.name; }) || !/^(再生回数.*|\d+(:\d\d)+)?( • .*)?$/.test(i.sub); };
+    page.shelves.forEach(function (s) { if (s.style === 'rows') s.items.forEach(function (i) { if (i.kind !== 'song') return; if (!i.art) i.art = page.art; if (named(i)) return; if (page.artists.length) i.artists = page.artists; else if (page.by && i.artists.length < 2) i.artists = [{ name: page.by, id: '' }]; }); });
     return page;
   }
 
