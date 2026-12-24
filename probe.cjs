@@ -1,11 +1,11 @@
+const { webkit, devices } = require('playwright'), fs = require('fs');
 (async () => {
-  const t = await (await fetch('https://m.youtube.com/s/player/e03ac44d/player-plasma-es6-tcl-ja_JP.vflset/base.js')).text(); console.log('INFO len', t.length);
-  // 文字の表（{ 区切り）と、その名前・番号
-  const i0 = t.indexOf('webkitpresentationmodechanged{'), m = [...t.slice(0, i0).matchAll(/([\w$]+)=(["'`])/g)].pop(), q = m[2], s0 = m.index + m[0].length, e0 = t.indexOf(q + '.split("{")', s0); const tbl = t.slice(s0, e0 > 0 ? e0 : t.indexOf(q + '.split', s0)).split('{'), T = m[1];
-  console.log('INFO table', T, tbl.length); const esc = T.replace(/\$/g, '\\$');
-  const dec = s => s.replace(new RegExp('(?<![\\w$])' + esc + '\\[(\\d+)\\]', 'g'), (_, n) => JSON.stringify(tbl[n]));
-  const at = new Set(); const show = (i, why, a = 500, b = 900) => { for (const x of at) if (Math.abs(x - i) < 500) return; at.add(i); console.log('INFO [' + why + '] ' + dec(t.slice(Math.max(0, i - a), i + b)).replace(/\s+/g, ' ')); };
-  const pat = [/\.(?:Sm|Um|ln|hp|ip)\b(?=[&|)?])/g, /\.Fb\b(?=[&|)?])/g, /webkitPresentationMode|pictureInPictureElement/g];
-  for (const r0 of pat) for (const r of t.matchAll(r0)) show(r.index, r[0] + '@' + r.index, 420, 620);
-  tbl.forEach((x, n) => { if (/icture|resentation|pip/i.test(x)) { let c = 0; for (const r of t.matchAll(new RegExp('(?<![\\w$])' + esc + '\\[' + n + '\\]', 'g'))) { c++; show(r.index, 'T:' + x, 420, 620); } console.log('INFO word', n, x, c); } });
+  const b = await webkit.launch();
+  await Promise.all([false, true].map(async on => {
+    const c = await b.newContext({ ...devices['iPhone 15'], locale: 'ja-JP' }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 120)));
+    if (on) await p.addInitScript(fs.readFileSync('pip.js', 'utf8'));
+    await p.goto('https://m.youtube.com/watch?v=FM1Vsa8A9kE', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(9000);
+    console.log('INFO fix=' + on, JSON.stringify(await p.evaluate(() => { const w = decodeURIComponent(JSON.stringify(ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS') || {})), m = document.getElementById('movie_player'), v = document.querySelector('video'); return { flags: [...new Set(w.match(/[a-z0-9_]*(?:block_pip|picture_blocking|background_play)[a-z0-9_]*=[^&"]*/g) || [])], player: !!(m && m.loadVideoById), video: !!v, inPage: /webkitPresentationMode/.test('' + Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'webkitPresentationMode')), mode: v && v.webkitPresentationMode, title: document.title.slice(0, 30), related: document.querySelectorAll('ytm-video-with-context-renderer').length }; })), 'errors', errs.length, errs.slice(0, 3));
+  }));
+  await b.close();
 })();
