@@ -1,16 +1,37 @@
 import SwiftUI
 
-/// ホーム（新しいタブ）：黒い地に点だけ。どこを押しても検索が開く。
+/// ホーム（新しいタブ）：黒い地に点だけ。押したところから点の波紋が広がる。検索は、下の文字か真ん中のボタンから。
 struct StartPageView: View {
     @Environment(AppModel.self) private var app
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var ripples: [Ripple] = []
+
     var body: some View {
-        HomePicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.showsPlayer)
-            .contentShape(Rectangle())
-            .onTapGesture { Haptic.tap(); app.showCommandBar = true }
-            .accessibilityElement()
-            .accessibilityLabel("タップして検索")
-            .accessibilityAddTraits(.isButton)
+        GeometryReader { geo in
+            HomePicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.playerAtBottom, ripples: ripples)
+                .contentShape(Rectangle())
+                .onTapGesture(coordinateSpace: .global) { point in
+                    // 「タップして検索 ↓」のあたり
+                    let words = CGRect(x: geo.size.width / 2 - 110, y: geo.frame(in: .global).maxY - 160, width: 220, height: 160)
+                    if words.contains(point), !app.playerAtBottom { Haptic.tap(); app.showCommandBar = true } else { ripple(at: point) }
+                }
+                .accessibilityElement()
+                .accessibilityLabel("タップして検索")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { app.showCommandBar = true }
+        }
+    }
+
+    private func ripple(at point: CGPoint) {
+        Haptic.tap()
+        guard !reduceMotion else { return }
+        let new = Ripple(center: point)
+        ripples = ripples.suffix(4) + [new]
+        Task {
+            try? await Task.sleep(for: .seconds(Ripple.duration + 0.1))
+            ripples.removeAll { $0.id == new.id }
+        }
     }
 }
 
@@ -19,10 +40,11 @@ struct HomePicture: View {
     let space: BrowserSpace
     var active = false
     var hint = true
+    var ripples: [Ripple] = []
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AuroraBackground(theme: space.theme, active: active, muted: space.isPrivate, dots: true)
+            AuroraBackground(theme: space.theme, active: active, muted: space.isPrivate, dots: true, ripples: ripples)
             VStack(spacing: 12) {
                 if space.isPrivate { Image(systemName: "eyeglasses").font(.title3) }
                 Text(space.isPrivate ? "タップして検索（履歴を残しません）" : "タップして検索").font(.subheadline)

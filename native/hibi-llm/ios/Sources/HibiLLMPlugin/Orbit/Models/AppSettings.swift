@@ -81,6 +81,19 @@ enum ScrollBar: String, CaseIterable, Identifiable {
     }
 }
 
+/// 動画や音楽が鳴っているあいだのミニプレーヤー
+enum MiniPlayerMode: String, CaseIterable, Identifiable {
+    case elsewhere, always, never
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .elsewhere: return "ほかのタブを見ているとき"
+        case .always: return "いつも出す"
+        case .never: return "出さない"
+        }
+    }
+}
+
 enum OmniboxDefault: String, CaseIterable, Identifiable {
     case search, ai
     var id: String { rawValue }
@@ -119,7 +132,9 @@ final class AppSettings {
     var scrollBar: ScrollBar { didSet { defaults.set(scrollBar.rawValue, forKey: "ui.scrollBar") } }
     var tabGestures: Bool { didSet { defaults.set(tabGestures, forKey: "ui.tabGestures") } }
     var swipeAnywhere: Bool { didSet { defaults.set(swipeAnywhere, forKey: "ui.swipeAnywhere") } }
-    var miniPlayer: Bool { didSet { defaults.set(miniPlayer, forKey: "ui.miniPlayer") } }
+    var miniPlayer: MiniPlayerMode { didSet { defaults.set(miniPlayer.rawValue, forKey: "ui.miniPlayerMode") } }
+    /// ミニプレーヤーを画面の上に置いているか（指で動かすと変わる）
+    var playerOnTop: Bool { didSet { defaults.set(playerOnTop, forKey: "ui.playerOnTop") } }
     var haptics: Bool { didSet { defaults.set(haptics, forKey: Haptic.key) } }
     /// リンクを、入っているアプリで開く
     var openInApps: Bool { didSet { defaults.set(openInApps, forKey: SecurityPrefs.openInAppsKey) } }
@@ -148,7 +163,9 @@ final class AppSettings {
         func flag(_ key: String, _ standard: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? standard }
         tabGestures = flag("ui.tabGestures", true)
         swipeAnywhere = flag("ui.swipeAnywhere", true)
-        miniPlayer = flag("ui.miniPlayer", true)
+        // 前の版で「出さない」にしていた人は、そのまま
+        miniPlayer = MiniPlayerMode(rawValue: defaults.string(forKey: "ui.miniPlayerMode") ?? "") ?? (flag("ui.miniPlayer", true) ? .elsewhere : .never)
+        playerOnTop = flag("ui.playerOnTop", false)
         haptics = flag(Haptic.key, true)
         openInApps = SecurityPrefs.openInApps
         aboutMe = defaults.string(forKey: "aboutMe") ?? ""

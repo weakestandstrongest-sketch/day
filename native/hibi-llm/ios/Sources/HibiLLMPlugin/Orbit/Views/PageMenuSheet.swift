@@ -99,6 +99,9 @@ struct PageMenuSheet: View {
                 dismiss()
                 Task { if let problem = await tab?.togglePictureInPicture() { app.showToast(problem, icon: "pip") } }
             }
+            if app.hiddenPlayerTab != nil, app.media?.tab?.id == app.hiddenPlayerTab, app.settings.miniPlayer != .never {
+                row("music.note", "ミニプレーヤーをまた出す") { app.hiddenPlayerTab = nil; dismiss() }
+            }
             HStack(spacing: 14) {
                 Image(systemName: "textformat.size").font(.system(size: 18)).frame(width: 28)
                 Text("表示の大きさ")

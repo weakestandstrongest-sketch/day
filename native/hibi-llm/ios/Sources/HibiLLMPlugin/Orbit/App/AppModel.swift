@@ -187,7 +187,22 @@ final class AppModel {
 
     // MARK: ミニプレーヤー
 
-    var showsPlayer: Bool { settings.miniPlayer && media?.tab != nil }
+    /// 隠したタブ（そのタブで次の曲になっても、また出てこないように）
+    var hiddenPlayerTab: UUID?
+
+    /// ミニプレーヤーを出すか
+    var showsPlayer: Bool {
+        guard let tab = media?.tab, tab.id != hiddenPlayerTab else { return false }
+        switch settings.miniPlayer {
+        case .always: return true
+        case .never: return false
+        // 鳴っているページそのものを見ているときは、ページの操作ボタンと重なるので出さない
+        case .elsewhere: return tab.id != tabs.current?.id
+        }
+    }
+
+    /// 画面の下に出ているか（下の文字や知らせをよける）
+    var playerAtBottom: Bool { showsPlayer && !settings.playerOnTop }
 
     private func mediaChanged(_ webView: WKWebView, _ on: Bool, _ title: String, _ by: String) {
         guard let tab = tabs.tabs.first(where: { $0.webView === webView }) else { return }
@@ -206,10 +221,11 @@ final class AppModel {
         }
     }
 
-    /// 閉じる（鳴っていれば止める）
-    func dismissMedia() {
-        if let media, media.playing, let tab = media.tab { Task { _ = try? await tab.runJS(MediaKeeper.toggle) } }
-        media = nil
+    /// 隠すだけ（再生は続く）
+    func hidePlayer() {
+        guard let media, let tab = media.tab else { return }
+        hiddenPlayerTab = tab.id
+        if media.playing { showToast("隠しました。再生は続いています", icon: "music.note", seconds: 2) }
     }
 
     func currentPageAttachment() -> [BrowserTab] {
