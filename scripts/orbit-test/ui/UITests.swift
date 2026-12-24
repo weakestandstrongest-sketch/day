@@ -125,7 +125,7 @@ final class OrbitUITests: XCTestCase {
     func test9Home() {
         go(["blank"]); shot("home")
         p(0.5, 0.4).tap(); sleep(2); say("home tap search opened=\(searching)"); shot("home-search"); app.terminate()
-        go(["blank"]); drag((0.5, 0.935), (0.05, 0.935)); sleep(3); shot("bookmarks")
+        go([]); drag((0.5, 0.935), (0.05, 0.935)); sleep(2); if !has("ブックマークを追加") { drag((0.5, 0.935), (0.05, 0.935)); sleep(2) }; shot("bookmarks")
         tap("ブックマークを追加"); sleep(1); shot("bookmarks-add"); p(0.5, 0.3).tap(); sleep(1); app.terminate()
         go(["blank"]); drag((0.005, 0.5), (0.7, 0.5)); sleep(2); shot("space-1")
         tap("仕事"); sleep(2); shot("space-2"); tap("プライベート"); sleep(2); shot("space-3")
@@ -137,8 +137,8 @@ final class OrbitUITests: XCTestCase {
         for look in ["light"] {
             app.launchArguments = ["intro", look]
             app.launch()
-            usleep(900_000)
-            for i in 0..<7 { shot("intro-\(look)-\(i)"); usleep(150_000) }
+            usleep(3_700_000)
+            for i in 0..<9 { shot("intro-\(look)-\(i)"); usleep(120_000) }
             sleep(3); shot("start-\(look)")
             app.terminate()
         }

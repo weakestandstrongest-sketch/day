@@ -14,8 +14,8 @@ struct PageGestures {
 /// Hosts an existing WKWebView (owned by a BrowserTab) inside SwiftUI.
 struct WebViewContainer: UIViewRepresentable {
     let webView: WKWebView
-    /// 下に浮かぶバーの分（ホームバーの上から）。ページの最後や、ページの下に固定されたメニューが隠れないように空ける
-    var bottomInset: CGFloat = 0
+    /// 上は時計、下は浮かぶバー（とホームバー）で隠れる分。ページの始めと終わりや、固定されたメニューが隠れないように空ける
+    var insets = UIEdgeInsets.zero
     var gestures = PageGestures()
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -37,7 +37,7 @@ struct WebViewContainer: UIViewRepresentable {
     private func attach(to container: UIView, _ coordinator: Coordinator) {
         coordinator.gestures = gestures
         coordinator.webView = webView
-        coordinator.bar = bottomInset
+        coordinator.insets = insets
         guard webView.superview !== container else { coordinator.updateInsets(); return }
         for view in container.subviews where view is WKWebView { view.removeFromSuperview() }
         webView.frame = container.bounds
@@ -63,35 +63,34 @@ struct WebViewContainer: UIViewRepresentable {
         private var pan: UIPanGestureRecognizer!
         private var pinch: UIPinchGestureRecognizer!
         private var back = true
-        var bar: CGFloat = 0
+        var insets = UIEdgeInsets.zero
         private var insetWatch: NSKeyValueObservation?
         private var applied: [CGFloat] = []
 
         func watchInsets() {
             applied = []
-            // ページによって（viewport-fit=cover かどうかで）上の余白のつき方が変わるので、そのたびに合わせ直す
+            // ページによっては iPhone が自分で余白を足すので、そのたびに合わせ直す
             insetWatch = webView?.scrollView.observe(\.contentOffset, options: []) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.updateInsets() }
             }
             updateInsets()
         }
 
-        /// 下のバーで隠れる分を WebKit に伝える。ページの下に固定されたメニューは、バーの上へよける（iOS 26 から）
+        /// 時計と下のバーで隠れる分を WebKit に伝える。ページの上下に固定されたメニューは、その内側へよける（iOS 26 から）
         func updateInsets() {
             guard let webView, let view = container, view.window != nil else { return }
-            let scroll = webView.scrollView, safe = view.safeAreaInsets
-            // 画面の端まで使うページでは、iPhone が足す余白はない
-            let covers = scroll.adjustedContentInset.top - scroll.contentInset.top < 1
-            let bottom = bar > 0 ? bar + safe.bottom : 0
-            let next = [covers ? 1 : 0, safe.top, safe.bottom, bottom]
+            let scroll = webView.scrollView, now = scroll.contentInset
+            // iPhone がもう足している余白は、二重にしない
+            let top = max(0, insets.top - min(scroll.safeAreaInsets.top, max(0, scroll.adjustedContentInset.top - now.top)))
+            let bottom = max(0, insets.bottom - min(scroll.safeAreaInsets.bottom, max(0, scroll.adjustedContentInset.bottom - now.bottom)))
+            let next = [insets.top, insets.bottom, top, bottom]
             guard next != applied else { return }
             applied = next
-            let extra = max(0, bottom - (covers ? 0 : safe.bottom))
-            scroll.contentInset.bottom = extra
-            scroll.verticalScrollIndicatorInsets.bottom = extra
-            if #available(iOS 26.0, *) {
-                webView.obscuredContentInsets = UIEdgeInsets(top: covers ? 0 : safe.top, left: 0, bottom: bottom, right: 0)
-            }
+            if #available(iOS 26.0, *) { webView.obscuredContentInsets = insets }
+            let atTop = scroll.contentOffset.y <= -now.top + 1 && !scroll.isDragging
+            scroll.contentInset = UIEdgeInsets(top: top, left: now.left, bottom: bottom, right: now.right)
+            scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+            if atTop { scroll.contentOffset.y = -scroll.adjustedContentInset.top }
         }
         private var ready = false
         private static let size: CGFloat = 46

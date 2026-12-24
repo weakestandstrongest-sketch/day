@@ -169,7 +169,7 @@ struct AuroraBackground: View {
                 blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
                 blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
                 blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
-                if dots { DotField().foregroundStyle(scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.12)) }
+                if dots { DotField().foregroundStyle(scheme == .dark ? Color.white.opacity(0.17) : Color.black.opacity(0.12)) }
             }
         }
         .ignoresSafeArea()

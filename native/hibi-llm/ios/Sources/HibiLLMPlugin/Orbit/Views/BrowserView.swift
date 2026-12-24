@@ -171,7 +171,7 @@ struct BrowserView: View {
         let tab = app.tabs.current
         return ZStack {
             if let tab, !tab.isBlank {
-                WebViewContainer(webView: tab.webView, bottomInset: 58, gestures: pageGestures(tab))
+                WebViewContainer(webView: tab.webView, insets: UIEdgeInsets(top: geo.safeAreaInsets.top, left: 0, bottom: geo.safeAreaInsets.bottom + 58, right: 0), gestures: pageGestures(tab))
                     .id(tab.id)
                     .ignoresSafeArea()
                     .overlay(alignment: .top) {
