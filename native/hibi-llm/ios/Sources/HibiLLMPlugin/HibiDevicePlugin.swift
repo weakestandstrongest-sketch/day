@@ -35,6 +35,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bgLocTrail", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "locNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmAuth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmSet", returnType: CAPPluginReturnPromise),
@@ -137,6 +139,21 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude, "accuracy": l.horizontalAccuracy])
             }
         }
+    }
+
+    /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
+    @objc func metroArm(_ call: CAPPluginCall) {
+        let pcm = call.getString("pcm").flatMap { Data(base64Encoded: $0) }
+        let rate = call.getDouble("rate") ?? 0, at = call.getDouble("at") ?? 0, title = call.getString("title") ?? "", sig = call.getString("sig") ?? ""
+        DispatchQueue.main.async {
+            guard let pcm else { MetroKeeper.shared.disarm(); return call.resolve(["ok": true]) }
+            call.resolve(["ok": MetroKeeper.shared.arm(pcm: pcm, rate: rate, began: Date(timeIntervalSince1970: at / 1000), title: title, sig: sig)])
+        }
+    }
+
+    /// ロック画面で止められたか
+    @objc func metroState(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["stopped": MetroKeeper.shared.stopped]) }
     }
 
     /// iPhone の設定の、このアプリのページを開く
