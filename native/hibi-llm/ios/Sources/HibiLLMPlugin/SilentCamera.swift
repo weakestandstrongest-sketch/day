@@ -257,7 +257,19 @@ final class SilentCamera: NSObject {
         q.asyncAfter(deadline: .now() + 0.066) { self.fake(run) }
     }
 
-    /// 手ぶれ・ざらつき・動く丸のある、作りものの景色
+    static let grain: CIImage = {
+        let w = 2016, h = 2520
+        var g = SystemRandomNumberGenerator(), d = [UInt8](repeating: 255, count: w * h * 4)
+        for p in 0..<(w * h) {
+            var v: UInt64 = g.next()
+            for k in 0..<3 {
+                let a = Int(v & 255), b = Int((v >> 8) & 255)
+                d[p * 4 + k] = UInt8((a + b) / 2)
+                v >>= 16
+            }
+        }
+        return CIImage(bitmapData: Data(d), bytesPerRow: w * 4, size: CGSize(width: w, height: h), format: .RGBA8, colorSpace: space)
+    }()
     static func scene(_ t: Int, noise: CGFloat = 0.16, clean: Bool = false) -> CIImage {
         let box = CGRect(x: -100, y: -100, width: 1712, height: 2216)
         let grad = CIFilter.linearGradient(); grad.point0 = .zero; grad.point1 = CGPoint(x: 1512, y: 2016); grad.color0 = CIColor(red: 0.15, green: 0.2, blue: 0.45); grad.color1 = CIColor(red: 0.95, green: 0.6, blue: 0.35)
@@ -270,9 +282,11 @@ final class SilentCamera: NSObject {
         if clean { return i.cropped(to: CGRect(x: 0, y: 0, width: 1512, height: 2016)) }
         let a = CGFloat(t)
         i = i.transformed(by: CGAffineTransform(translationX: 756, y: 1008).rotated(by: 0.002 * sin(a * 1.3)).translatedBy(x: -756 + 7 * sin(a * 0.9), y: -1008 + 6 * cos(a * 1.1)))
-        let r = CIFilter.randomGenerator().outputImage!.transformed(by: CGAffineTransform(translationX: CGFloat(t * 311 % 900) - 1000, y: CGFloat(t * 173 % 900) - 1000)).cropped(to: box)
+        guard noise > 0 else { return i.cropped(to: CGRect(x: 0, y: 0, width: 1512, height: 2016)) }
+        // 灰色を中心にした、こまごとにちがうざらつき
+        let r = grain.transformed(by: CGAffineTransform(translationX: CGFloat(-(t * 311 % 500)), y: CGFloat(-(t * 173 % 500))))
         let m = CIFilter.colorMatrix(); m.inputImage = r
-        m.rVector = CIVector(x: noise, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: noise, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: noise, w: 0); m.aVector = CIVector(x: 0, y: 0, z: 0, w: 0); m.biasVector = CIVector(x: -noise / 2, y: -noise / 2, z: -noise / 2, w: 0)
+        m.rVector = CIVector(x: noise, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: noise, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: noise, w: 0); m.biasVector = CIVector(x: -noise / 2, y: -noise / 2, z: -noise / 2, w: 0)
         let add = CIFilter.additionCompositing(); add.inputImage = m.outputImage; add.backgroundImage = i
         return add.outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 1512, height: 2016))
     }
