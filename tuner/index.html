@@ -495,7 +495,7 @@ html:not(.ready) .app,html:not(.ready) .tabbar,html:not(.ready) .embed{visibilit
 (() => {
 'use strict';
 // Bumped by tools/bump-version.sh on every release; must match version.json.
-const APP_VERSION = '20261118075910';
+const APP_VERSION = '20261224142752';
 // GitHub Pages lets browsers reuse files for 10 minutes and home-screen apps keep them longer,
 // so ask for version.json uncached and, if a newer release is out, reopen under a fresh URL.
 async function checkForUpdate() {
@@ -530,7 +530,7 @@ const DEFAULTS = {
 };
 const S = Object.assign({}, DEFAULTS, load());
 function load() { try { return JSON.parse(localStorage.getItem('tuner-metro') || '{}'); } catch (e) { return {}; } }
-function save() { try { localStorage.setItem('tuner-metro', JSON.stringify(S)); } catch (e) {} }
+function save() { if (typeof M !== 'undefined' && M.playing) armMetro(); try { localStorage.setItem('tuner-metro', JSON.stringify(S)); } catch (e) {} }
 
 const NAMES = {
   en: ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'],
@@ -589,43 +589,90 @@ function toast(msg, ms = 2200) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-// ---------- pitch detection (YIN) ----------
-const tuner = { on: false, level: 0, analyser: null, buf: null, yin: null, hist: [], freqs: [], lastValid: 0,
+// ---------- pitch detection ----------
+const tuner = { on: false, level: 0, analyser: null, buf: null, hist: [], freqs: [], lastValid: 0,
   cents: 0, note: null, susNote: null, susTime: 0, inTime: 0, lastT: 0, wheelAngle: 0, floor: 0, lock: null, lvHist: [] };
 
-function detectPitch(b, sr, clarity = 0.15) {
-  const N = b.length;
-  let rms = 0;
-  for (let i = 0; i < N; i++) rms += b[i] * b[i];
-  rms = Math.sqrt(rms / N);
-  tuner.level = rms;
-  if (rms < minRms()) return -1;
-  const tauMin = Math.floor(sr / 2200), tauMax = Math.min(Math.floor(sr / 45), N >> 1);
-  const W = N - tauMax;
-  if (!tuner.yin || tuner.yin.length !== tauMax + 1) { tuner.yin = new Float32Array(tauMax + 1); tuner.raw = new Float32Array(tauMax + 1); }
-  const d = tuner.yin, raw = tuner.raw;
-  d[0] = 1;
-  let run = 0;
-  for (let t = 1; t <= tauMax; t++) {
-    let s = 0;
-    for (let i = 0; i < W; i++) { const x = b[i] - b[i + t]; s += x * x; }
-    raw[t] = s;
-    run += s;
-    d[t] = run ? s * t / run : 1;
+// Normalised autocorrelation (McLeod's NSDF, computed with an FFT) over two lengths of sound at once: the short one
+// follows a new note quickly, the long one hears low notes and steadies the reading. The period is then measured over
+// as many cycles as fit (the peak k periods away, divided by k), so the error shrinks with k.
+const PITCH_N = 8192, PITCH_MIN = 26, PITCH_MAX = 4400;
+const fftOf = (() => { // in-place complex FFT, tables kept per size
+  const T = {};
+  return (re, im) => {
+    const n = re.length; let t = T[n];
+    if (!t) { const c = new Float64Array(n / 2), s = new Float64Array(n / 2), r = new Uint32Array(n), b = Math.log2(n);
+      for (let i = 0; i < n / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / n); s[i] = -Math.sin(2 * Math.PI * i / n); }
+      for (let i = 0; i < n; i++) r[i] = (r[i >> 1] >> 1) | ((i & 1) << (b - 1));
+      t = T[n] = { c, s, r }; }
+    for (let i = 0; i < n; i++) { const j = t.r[i]; if (j > i) { let x = re[i]; re[i] = re[j]; re[j] = x; x = im[i]; im[i] = im[j]; im[j] = x; } }
+    for (let L = 2; L <= n; L <<= 1) { const h = L >> 1, st = n / L;
+      for (let i = 0; i < n; i += L) for (let k = 0, q = 0; k < h; k++, q += st) {
+        const a = i + k, b = a + h, xr = re[b] * t.c[q] - im[b] * t.s[q], xi = re[b] * t.s[q] + im[b] * t.c[q];
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; } }
+  };
+})();
+const nsdfBuf = {};
+function nsdf(b, from, N) { // 2·Σx(i)x(i+t) / Σ(x(i)²+x(i+t)²) for every lag t
+  const M = 2 * N, w = nsdfBuf[N] || (nsdfBuf[N] = { re: new Float64Array(M), im: new Float64Array(M), d: new Float32Array(N) });
+  const { re, im, d } = w; let mean = 0; for (let i = 0; i < N; i++) mean += b[from + i]; mean /= N;
+  re.fill(0); im.fill(0); let m = 0;
+  for (let i = 0; i < N; i++) { const x = b[from + i] - mean; re[i] = x; m += x * x; }
+  const x0 = re.slice(0, N); m *= 2;
+  fftOf(re, im);
+  for (let i = 0; i < M; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; }
+  fftOf(re, im); // the power spectrum is even, so a forward FFT is the inverse (times M)
+  for (let t = 0; t < N; t++) { d[t] = m > 1e-12 ? 2 * re[t] / M / m : 0; m -= x0[t] * x0[t] + x0[N - 1 - t] * x0[N - 1 - t]; }
+  return d;
+}
+function peakAt(d, t) { // parabola through the three points round a maximum → [lag, height]
+  const a = d[t - 1], b = d[t], c = d[t + 1], den = a - 2 * b + c, o = den ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0;
+  return [t + o, b - 0.25 * (a - c) * o];
+}
+// a high note is only 10-60 samples per cycle, so its peak falls between samples: look for it with sinc interpolation
+function sincAt(d, x) {
+  const i0 = Math.floor(x); let s = 0;
+  if (x === i0) return d[i0];
+  for (let i = i0 - 11; i <= i0 + 12; i++) { const u = x - i, w = 0.5 + 0.5 * Math.cos(Math.PI * u / 12.5); s += d[Math.abs(i)] * Math.sin(Math.PI * u) / (Math.PI * u) * w; }
+  return s;
+}
+function finePeak(d, t) {
+  let x = t, v = d[t];
+  for (const st of [0.25, 0.06, 0.015]) { const c = x; for (let q = -4; q <= 4; q++) { const y = c + q * st, z = sincAt(d, y); if (z > v) { v = z; x = y; } } }
+  return [x, v];
+}
+function pitchIn(b, from, N, sr, clarity) {
+  const d = nsdf(b, from, N), lo = Math.max(2, Math.floor(sr / PITCH_MAX)), hi = Math.min(Math.floor(sr / PITCH_MIN), Math.floor(N * 0.6));
+  let t = 1; while (t < hi && d[t] > 0) t++; // leave the peak at lag 0
+  const ps = []; let top = 0;
+  while (t < hi) {
+    while (t < hi && d[t] <= 0) t++;
+    let bt = 0, bv = 0;
+    while (t < hi && d[t] > 0) { if (d[t] > bv && d[t] >= d[t - 1] && d[t] >= d[t + 1]) { bv = d[t]; bt = t; } t++; }
+    if (bt >= lo) { const p = bt < 64 && bt + 13 < N ? finePeak(d, bt) : peakAt(d, bt); ps.push(p); if (p[1] > top) top = p[1]; }
   }
-  let tau = -1;
-  for (let t = tauMin; t <= tauMax; t++) {
-    if (d[t] < clarity) { while (t + 1 <= tauMax && d[t + 1] < d[t]) t++; tau = t; break; }
+  if (top < clarity) return null;
+  const first = ps.find(p => p[1] >= top * 0.93); let T = first[0], k = 1;
+  // measure over more and more cycles; each step predicts the next peak well enough not to slip a cycle
+  for (;;) {
+    const k2 = k * 2, g = T * k2; if (g + 2 >= N * 0.75) break;
+    const r = Math.max(1, Math.min(T * 0.2, 1 + k2 * 0.4)); let bt = 0, bv = -1;
+    for (let i = Math.max(2, Math.floor(g - r)); i <= Math.ceil(g + r); i++) if (d[i] > bv) { bv = d[i]; bt = i; }
+    if (bv < first[1] * 0.8 || d[bt - 1] > bv || d[bt + 1] > bv) break;
+    T = (T < 64 && bt + 13 < N ? finePeak : peakAt)(d, bt)[0] / k2; k = k2;
   }
-  if (tau < 0) return -1;
-  // refine the lag on the raw difference function (as in the YIN paper): interpolating the normalised
-  // curve skews the result when the period is only a few dozen samples, i.e. at high pitches
-  let bt = tau;
-  if (tau > 1 && tau < tauMax) {
-    const s0 = raw[tau - 1], s1 = raw[tau], s2 = raw[tau + 1], den = 2 * (2 * s1 - s2 - s0);
-    if (den) bt = tau + (s2 - s0) / den;
-  }
-  return sr / bt;
+  return { f: sr / T, c: first[1] };
+}
+function detectPitch(b, sr, clarity = 0.85) {
+  const N = b.length, s = N >> 2;
+  let e = 0; for (let i = N - s; i < N; i++) e += b[i] * b[i];
+  tuner.level = Math.sqrt(e / s);
+  if (tuner.level < minRms()) return -1;
+  const near = pitchIn(b, N - s, s, sr, clarity), far = pitchIn(b, N >> 1, N >> 1, sr, clarity);
+  if (!near) return far ? far.f : -1;
+  if (!far) return near.f * s / sr >= 4 ? near.f : -1;
+  if (Math.abs(near.f / far.f - 1) < 0.012) return far.f; // the same note: the long measurement is finer
+  return near.f * s / sr >= 5 ? near.f : far.f; // a new note: the short one already hears it
 }
 
 // sens 1..10 → threshold ≈ 0.024 .. 0.0004 (5 ≈ 0.004)
@@ -712,12 +759,12 @@ async function startTuner() {
       ctx = null; c = ac();
       src = c.createMediaStreamSource(stream);
     }
-    const an = c.createAnalyser(); an.fftSize = 2048;
+    const an = c.createAnalyser(); an.fftSize = PITCH_N;
     // Safari only processes nodes that eventually reach the destination
     const mute = c.createGain(); mute.gain.value = 0;
     src.connect(an); an.connect(mute); mute.connect(c.destination);
     tuner.stream = stream; tuner.src = src;
-    tuner.analyser = an; tuner.buf = new Float32Array(an.fftSize); tuner.yin = null;
+    tuner.analyser = an; tuner.buf = new Float32Array(an.fftSize);
     tuner.on = true;
     // iOS ends the mic when the app is interrupted (a call, Siri, another app recording): offer to restart
     stream.getAudioTracks().forEach(t => t.addEventListener('ended', () => stopTuner('マイクが止まりました。もう一度押すと再開します')));
@@ -854,9 +901,9 @@ function tunerFrame(now) {
   const dt = tuner.lastT ? Math.min(0.1, (now - tuner.lastT) / 1000) : 0;
   tuner.lastT = now;
   tuner.analyser.getFloatTimeDomainData(tuner.buf);
-  let f = detectPitch(tuner.buf, ctx.sampleRate, S.ens ? 0.12 : 0.15);
+  let f = detectPitch(tuner.buf, ctx.sampleRate, S.ens ? 0.88 : 0.85);
   if (S.ens) {
-    const ok = f > 0 && f <= 4200 && ensembleAccepts(f, now);
+    const ok = f > 0 && ensembleAccepts(f, now);
     if (!ok) f = -1;
     if (tuner.lock && now - tuner.lock.t > 300) tuner.lock = null; // the note has ended
     if (!tuner.lock) updateRoomLevel(dt);
@@ -871,9 +918,9 @@ function tunerFrame(now) {
   $('#lth').style.left = tuner.gateShown + '%';
   $('#ldb').textContent = Math.round(20 * Math.log10(tuner.level + 1e-9)) + ' dB';
   $('#lvl-l').setAttribute('stroke-dasharray', `${lv} 100`); $('#lvl-r').setAttribute('stroke-dasharray', `${lv} 100`);
-  const silent = f <= 0 || f > 4200;
+  const silent = f <= 0;
   if (!silent) {
-    tuner.freqs.push(f); if (tuner.freqs.length > 5) tuner.freqs.shift();
+    tuner.freqs.push(f); if (tuner.freqs.length > (S.ens ? 5 : 3)) tuner.freqs.shift();
     tuner.lastValid = now;
   } else if (now - tuner.lastValid > 250) {
     tuner.freqs = [];
@@ -1070,10 +1117,7 @@ function schedule() {
   // timers stall while the app is in the background: skip the missed clicks instead of firing them in a burst
   if (M.next < ctx.currentTime - 0.05) { M.next = ctx.currentTime + 0.05; M.sub = 0; M.queue = []; }
   while (M.next < ctx.currentTime + 0.12) {
-    const sub = SUBS[S.sub], acc = S.accents[M.beat] ?? 1;
-    let level = M.sub === 0 ? acc : (acc === 0 ? 0 : 0.5);
-    if (sub.off && M.sub === 0 && acc < 3) level = 0; // off-beat practice: only downbeat + "and"
-    if (sub.off && M.sub === 1 && acc !== 0) level = 1;
+    const sub = SUBS[S.sub], acc = S.accents[M.beat] ?? 1, level = clickLevel(M.beat, M.sub);
     if (level > 0) playClick(M.next, level);
     if (M.sub === 0) M.queue.push({ t: M.next, beat: M.beat, acc: acc === 3 });
     const pat = sub.pat, beatDur = 60 / S.bpm;
@@ -1090,16 +1134,56 @@ function trainerStep() {
   if (!S.trOn || M.bar % S.trBars !== 0 || S.bpm >= S.trMax) return;
   setBpm(Math.min(S.trMax, S.bpm + S.trInc));
 }
+// iPhone app (ひび手帳): the page's audio stops when the app is closed, so one bar is rendered with the very same sounds
+// and handed to the app, which loops it from the right moment while the screen is locked or another app is open.
+const metroHost = (() => { try { return parent !== window && parent.hibiMetro ? parent.hibiMetro : null; } catch (e) { return null; } })();
+let armT = 0;
+function armMetro() {
+  if (!metroHost) return;
+  clearTimeout(armT);
+  if (!M.playing) { metroHost.arm(null); return; }
+  armT = setTimeout(async () => {
+    try {
+      const bar = 60 / S.bpm * S.beats, sr = 32000, n = Math.round(bar * sr), off = new OfflineAudioContext(1, n + Math.round(sr * 0.4), sr);
+      const c0 = ctx, m0 = master, nb = noiseBuf; ctx = off; master = off.createGain(); master.connect(off.destination); noiseBuf = null;
+      try { barClicks((t, level) => playClick(t + 0.002, level)); } finally { ctx = c0; master = m0; noiseBuf = nb; }
+      const d = (await off.startRendering()).getChannelData(0), pcm = new Int16Array(n);
+      for (let i = 0; i < n; i++) pcm[i] = Math.max(-1, Math.min(1, d[i] + (i < d.length - n ? d[n + i] : 0))) * 32767; // the end rings on into the next bar
+      if (M.playing) metroHost.arm({ pcm: new Uint8Array(pcm.buffer), sr, bpm: S.bpm, sig: `${S.beats}/${S.unit}`, at: barStartedAt() });
+    } catch (e) {}
+  }, 350);
+}
+function clickLevel(beat, k) { // how loud click k of a beat is (0: silent)
+  const sub = SUBS[S.sub], acc = S.accents[beat] ?? 1;
+  if (sub.off && k === 0 && acc < 3) return 0; // off-beat practice: only downbeat + "and"
+  if (sub.off && k === 1 && acc !== 0) return 1;
+  return k === 0 ? acc : (acc === 0 ? 0 : 0.5);
+}
+function barClicks(f) { const bd = 60 / S.bpm; for (let b = 0; b < S.beats; b++) SUBS[S.sub].pat.forEach((p, k) => { const l = clickLevel(b, k); if (l > 0) f((b + p) * bd, l); }); }
+// when the bar now sounding began, on the clock (ms)
+function barStartedAt() { return Date.now() + (M.next - ctx.currentTime - (M.beat + SUBS[S.sub].pat[M.sub]) * 60 / S.bpm) * 1000; }
+// back in the app: carry on in step with what has been sounding (or stay stopped, if it was stopped from the lock screen)
+document.addEventListener('visibilitychange', async () => {
+  if (!metroHost || !M.playing) return;
+  if (document.visibilityState === 'hidden') { M.at = barStartedAt(); return; }
+  const st = await metroHost.state().catch(() => null); if (st && st.stopped) { stopMetro(); return; }
+  if (!M.playing || !M.at) return;
+  const c = ac(); if (c.state !== 'running') await c.resume().catch(() => {});
+  const bar = 60 / S.bpm * S.beats, gone = ((Date.now() - M.at) / 1000) % bar;
+  M.beat = 0; M.sub = 0; M.queue = []; M.next = c.currentTime + bar - gone; M.at = 0;
+});
 function startMetro() {
   const c = ac();
   M.playing = true; M.beat = 0; M.sub = 0; M.bar = 0; M.queue = [];
   M.next = c.currentTime + 0.08;
   schedule();
   M.timer = setInterval(schedule, 25);
+  armMetro();
   keepAwake(true); refreshMetroState();
 }
 function stopMetro() {
   M.playing = false; clearInterval(M.timer); M.queue = [];
+  armMetro();
   $$('.pad').forEach(b => b.classList.remove('cur'));
   keepAwake(false); refreshMetroState();
 }

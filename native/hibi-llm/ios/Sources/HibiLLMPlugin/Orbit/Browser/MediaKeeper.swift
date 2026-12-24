@@ -33,6 +33,14 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// タブを閉じた
+    func forget(_ webView: WKWebView) {
+        guard playing === webView else { return }
+        playing = nil
+        stoppedAt = nil
+        stopSilence()
+    }
+
     /// 裏へ回ったとき：曲と曲の間の無音でアプリごと止められないように、聞こえない音を流しておく
     @objc private func leaving() {
         // 閉じた拍子に iPhone がいったん止めるので、直前まで鳴っていたものも数える

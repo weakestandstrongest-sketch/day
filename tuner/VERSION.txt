@@ -1,1 +1,1 @@
-c58764e86bfa67c9f1f55fec25ca1891d506ba13 合奏モード: the room level no longer learns the player's own tone (falls fast, rises ≈1.5 dB/s), a slightly lower bar, a gliding threshold line; mic off: a 止める button by the input meter and a chip on the other pages, and the audio is rebuilt for playback so the metronome stops sounding like a phone call
+572898e71d1fb2689304cad188064f87eb28fa9e Pitch detection: NSDF over two lengths of sound (26-4400 Hz, steadier in noise); metronome keeps going in the iPhone app when it is closed
