@@ -1,0 +1,10 @@
+name: watch-probe
+on: { push: { branches: [claude/watch-probe] } }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i playwright@1.56 --no-audit --no-fund && npx playwright install --with-deps webkit > /dev/null 2>&1
+      - run: node probe.cjs
