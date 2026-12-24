@@ -63,6 +63,11 @@ struct WaVideos: View {
             .ignoresSafeArea(edges: .top)
             .onChange(of: genre) { top.scrollTo("top", anchor: .top) }
         }
+        .overlay(alignment: .top) {
+            // 流れてきた絵が、時刻やジャンルのボタンと重ならないように、上のふちを暗くする
+            LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0), .init(color: .black.opacity(0.6), location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 70).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+        }
         .overlay(alignment: .top) { chips }
         .scrollIndicators(.hidden)
         .task { await model.loadHome() }
