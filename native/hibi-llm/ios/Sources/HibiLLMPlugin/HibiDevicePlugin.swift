@@ -51,6 +51,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
@@ -73,6 +74,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
         let nc = NotificationCenter.default
+        // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
+        nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
         for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardWillHideNotification] {
             nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
                 guard let self, let end = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
@@ -138,7 +141,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve()
     }
 
-    /// What a shortcut asked for when it opened the app ("newEntry", "newEvent", "timer", "alarms"), once.
+    /// What a shortcut asked for when it opened the app ("newEntry", "newEvent", "timer", "alarms", "music", "yoi"), once.
     @objc func takeIntent(_ call: CAPPluginCall) {
         let d = UserDefaults.standard, s = d.string(forKey: "hibi.intent") ?? "", at = d.double(forKey: "hibi.intent.at")
         d.removeObject(forKey: "hibi.intent")
@@ -190,7 +193,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let web = self.bridge?.webView
             let open: Bool = MainActor.assumeIsolated {
                 let o = EdgeApps.orbit
-                if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
+                self.watchEdge()
                 o.arm(call.getBool("on") ?? false, vc: vc, webView: web)
                 return o.isOpen
             }
@@ -203,7 +206,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
             MainActor.assumeIsolated {
                 let o = EdgeApps.orbit
-                if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
+                self.watchEdge()
                 o.open(vc: vc)
             }
             call.resolve(["ok": true])
@@ -236,6 +239,32 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { MainActor.assumeIsolated { EdgeApps.orbit.close() }; call.resolve(["ok": true]) }
     }
 
+    /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
+    @MainActor private func watchEdge() {
+        let o = EdgeApps.orbit, m = EdgeApps.music
+        if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
+        if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
+    }
+
+    /// { app: "yoi" | "music" | "", wait }：ショートカットから。ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。
+    /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
+    @objc func edgeOpen(_ call: CAPPluginCall) {
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
+            let open: Bool = MainActor.assumeIsolated {
+                self.watchEdge()
+                let target: EdgeAppHost? = app == "yoi" ? EdgeApps.orbit : app == "music" ? EdgeApps.music : nil
+                if let t = target, t.isOpen { return true }
+                for h in [EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
+                guard let t = target, !wait else { return false }
+                t.open(vc: vc)
+                return true
+            }
+            call.resolve(["ok": true, "open": open])
+        }
+    }
+
     /// { on }：「ふりかえり」を見ているあいだだけ、左端からのスワイプでミュージックを開けるようにする
     @objc func musicArm(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [weak self] in
@@ -243,7 +272,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let web = self.bridge?.webView
             let open: Bool = MainActor.assumeIsolated {
                 let m = EdgeApps.music
-                if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
+                self.watchEdge()
                 m.arm(call.getBool("on") ?? false, vc: vc, webView: web)
                 return m.isOpen
             }
