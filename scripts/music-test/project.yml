@@ -1,0 +1,8 @@
+name: Probe
+options: { bundleIdPrefix: test.probe, deploymentTarget: { iOS: "18.0" } }
+targets:
+  Probe:
+    type: application
+    platform: iOS
+    sources: [src]
+    settings: { SWIFT_VERSION: "5.0", GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: test.probe, CODE_SIGNING_ALLOWED: NO, SWIFT_STRICT_CONCURRENCY: minimal }
