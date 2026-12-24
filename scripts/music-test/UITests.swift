@@ -51,14 +51,13 @@ final class MuUITests: XCTestCase {
     func openMini() { let m = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "再生画面を開く")).firstMatch; if m.waitForExistence(timeout: 5) { m.tap() } else { say("MISSING mini") }; sleep(2) }
     func firstRow() { let rows = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "のメニュー")); if rows.count > 0 { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: rows.element(boundBy: 0).frame.midY)).tap() } else { say("MISSING rows") }; sleep(6) }
 
+    func playingFilm() { for _ in 0..<40 { let s = state(); if s.count > 13, s[1] == "true", (Int(s[3]) ?? 0) >= 2, s[13].contains("true") { return }; usleep(500_000) }; say("MISSING film playing \(state())") }
     func test4Video() {
-        go(["mock", "hist"]); search("indigo la End"); tap("動画"); sleep(4); firstRow(); openMini(); shot("film")
-        say("TAP film"); p(0.5, 0.39).tap(); usleep(500_000); p(0.935, 0.487).tap(); sleep(3); shot("full"); tell("full"); say("buttons \(app.buttons.allElementsBoundByIndex.prefix(14).map(\.label))")
-        p(0.5, 0.5).tap(); sleep(1); shot("full-controls"); for l in ["Close", "Done", "閉じる", "完了"] where app.buttons[l].firstMatch.exists { say("CLOSE \(l)"); app.buttons[l].firstMatch.tap(); break }
-        sleep(4); shot("full-back"); tell("back from full"); app.terminate()
+        go(["mock", "hist"]); search("indigo la End"); tap("動画"); sleep(4); firstRow(); openMini(); playingFilm()
+        p(0.5, 0.39).tap(); usleep(500_000); p(0.935, 0.487).tap(); sleep(3); say("FULL"); let x = app.buttons["Close"].firstMatch; if !x.exists { p(0.5, 0.25).tap(); sleep(1) }; say("CLOSE \(x.exists)"); if x.exists { x.tap() }; sleep(5); tell("back from full (should be playing)"); shot("full-back"); app.terminate()
     }
     func test6Back() {
-        go(["mock", "hist"]); search("indigo la End"); tap("動画"); sleep(4); firstRow(); openMini(); shot("before"); say("HOME with the film open"); XCUIDevice.shared.press(.home); sleep(36); say("BACK"); app.activate(); sleep(3); shot("after"); tell("after background")
+        go(["mock", "hist"]); search("indigo la End"); tap("動画"); sleep(4); firstRow(); openMini(); playingFilm(); say("HOME"); XCUIDevice.shared.press(.home); sleep(36); say("BACK"); app.activate(); sleep(3); tell("after background"); shot("after")
     }
     func test5Pair() {
         go(["mock"]); search("indigo la End 夏夜のマジック"); tap("曲"); sleep(4); firstRow(); openMini(); sleep(4); tell("song"); shot("song-pair"); tap("動画"); sleep(4); tell("to video"); shot("pair-film"); tap("曲だけ"); sleep(4); tell("to song"); app.terminate()

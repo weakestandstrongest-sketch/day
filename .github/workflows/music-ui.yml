@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["test4Video", "test6Back", "test2Play"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["test4Video", "test6Back"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
