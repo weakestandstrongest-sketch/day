@@ -1,7 +1,7 @@
 import UIKit
 import SwiftUI
 
-/// ひび手帳の上に、別のアプリを画面いっぱいに重ねる（Orbit：日記の左端から／Jam：ふりかえりの左端から／Gyoukai：日記の右端から）。
+/// ひび手帳の上に、別のアプリを画面いっぱいに重ねる（Orbit：日記の左端から／ミュージック：ふりかえりの左端から／Jam：one の左端から／Gyoukai：日記の右端から）。
 /// 右から出るアプリ（Gyoukai）は、左右がすべて逆（右端から左へで開き、左端から右へで戻る）。
 /// Orbit のコードは Orbit/（リポジトリ browser2 から scripts/sync-orbit.sh で写したもの）、Jam・Gyoukai はウェブアプリ（EdgeWebController）。
 ///
@@ -327,6 +327,9 @@ enum EdgeApps {
         host.onOpened = { model?.startIntro() } // 初めて出きったときだけ、開いたときのアニメーション（2回目からは何もしない）
         return host
     }()
+
+    /// ミュージック（Music/）：ふりかえりの左端から。閉じても鳴り続ける
+    static let music = EdgeAppHost { MuHost.make() }
 
     /// Jam（リポジトリ communication のウェブアプリ）
     static let jam = withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam)
