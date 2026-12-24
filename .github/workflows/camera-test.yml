@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          set -uo pipefail; mkdir -p A.app/www /tmp/cam; P=native/hibi-llm/ios/Sources/HibiLLMPlugin
+          set +e; set -u; mkdir -p A.app/www /tmp/cam; P=native/hibi-llm/ios/Sources/HibiLLMPlugin
           xcrun -sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios17.0-simulator -o A.app/A scripts/camera-test/App.swift $P/SilentCamera.swift 2>&1 | grep -E "error" ; test -f A.app/A || exit 1
           echo "== iPhone 用にも通るか"; xcrun -sdk iphoneos swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios17.0 -typecheck $P/SilentCamera.swift $P/MetroKeeper.swift 2>&1 | grep -E "error|warning" | sed 's/^/TEST /'
           cp -R index.html camera manifest* icons fonts vendor A.app/www/ 2>/dev/null
