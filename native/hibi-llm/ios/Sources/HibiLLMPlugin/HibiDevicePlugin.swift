@@ -51,6 +51,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "gyoukaiArm", returnType: CAPPluginReturnPromise),
@@ -235,7 +236,22 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { MainActor.assumeIsolated { EdgeApps.orbit.close() }; call.resolve(["ok": true]) }
     }
 
-    /// { on, url }：「ふりかえり」を見ているあいだだけ、左端からのスワイプで Jam（communication）を開けるようにする
+    /// { on }：「ふりかえり」を見ているあいだだけ、左端からのスワイプでミュージックを開けるようにする
+    @objc func musicArm(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
+            let web = self.bridge?.webView
+            let open: Bool = MainActor.assumeIsolated {
+                let m = EdgeApps.music
+                if m.onChange == nil { m.onChange = { [weak self] open in self?.notifyListeners("music", data: ["open": open]) } }
+                m.arm(call.getBool("on") ?? false, vc: vc, webView: web)
+                return m.isOpen
+            }
+            call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { on, url }：one（カレンダーの左端から）を開いているあいだだけ、もう一度左端からのスワイプで Jam（communication）を開けるようにする
     @objc func jamArm(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
@@ -615,7 +631,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.orbit.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }

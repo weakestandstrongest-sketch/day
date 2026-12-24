@@ -1,0 +1,199 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+/// ミュージックのいちばん外側：4つの画面・下に浮かぶバー・再生画面
+struct MuRoot: View {
+    let player: MuPlayer
+    @State private var nav = MuNav()
+    @State private var pull: CGFloat = 0
+    @State private var seen: Set<MuNav.Tab> = [.home]
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                ForEach(MuNav.Tab.allCases, id: \.self) { tab in
+                    if seen.contains(tab) { stack(tab).opacity(nav.tab == tab ? 1 : 0).allowsHitTesting(nav.tab == tab).accessibilityHidden(nav.tab != tab) }
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).frame(height: 150).ignoresSafeArea().allowsHitTesting(false)
+                MuBar(open: open).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10)
+            }
+        }
+        .overlay { above }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .background(Color.black.ignoresSafeArea())
+        .environment(player).environment(nav)
+        .tint(.white).preferredColorScheme(.dark)
+        .onChange(of: nav.tab, initial: true) { seen.insert(nav.tab); nav.small = false }
+        .sheet(isPresented: Bindable(nav).showAccount) { MuAccount().environment(player).preferredColorScheme(.dark) }
+    }
+
+    /// 再生画面とお知らせ。画面の端まで使うので、下の画面の並びに影響しないよう別の層に置く
+    private var above: some View {
+        GeometryReader { geo in
+            let i = geo.safeAreaInsets, h = geo.size.height + i.top + i.bottom
+            MuNowPlaying(insets: i, close: close)
+                .frame(width: geo.size.width, height: h)
+                .contentShape(Rectangle())
+                .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
+                .offset(y: (player.showPlayer ? pull : h + 20) - i.top)
+                .gesture(drag(h), including: player.showPlayer ? .all : .none)
+                .allowsHitTesting(player.showPlayer)
+                .accessibilityHidden(!player.showPlayer)
+            if let toast = player.toast {
+                Text(toast).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12).glass(Capsule())
+                    .padding(.horizontal, 30).padding(.bottom, player.showPlayer ? 60 : 140)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95))).allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func stack(_ tab: MuNav.Tab) -> some View {
+        NavigationStack(path: nav.binding(tab)) {
+            Group {
+                switch tab {
+                case .home: MuHomeView()
+                case .explore: MuExploreView()
+                case .library: MuLibraryView()
+                case .search: MuSearchView()
+                }
+            }
+            .navigationDestination(for: MuRoute.self) { route in
+                switch route {
+                case .item(let item): MuDetail(item: item)
+                case .page(let id, let params, let title): MuListPage(id: id, params: params, title: title)
+                case .liked: MuLocalList(liked: true)
+                case .history: MuLocalList(liked: false)
+                }
+            }
+        }
+    }
+
+    private func open() { Haptic.tap(); player.loadLyrics(); withAnimation(MuLook.spring) { player.showPlayer = true } }
+    private func close() { withAnimation(MuLook.spring) { player.showPlayer = false; pull = 0 } }
+
+    /// 下へ引いて閉じる
+    private func drag(_ h: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+            .onChanged { v in if pull > 0 || (v.translation.height > abs(v.translation.width) && v.translation.height > 0) { pull = max(0, v.translation.height) } }
+            .onEnded { v in if pull > 0, v.translation.height > h * 0.22 || v.predictedEndTranslation.height > h * 0.55 { Haptic.tap(); close() } else { withAnimation(MuLook.spring) { pull = 0 } } }
+    }
+}
+
+/// 下に浮かぶバー：ふだんは「ミニプレーヤー」と「4つのタブ」。読み進めているあいだは1段にまとまる
+struct MuBar: View {
+    @Environment(MuPlayer.self) private var player
+    @Environment(MuNav.self) private var nav
+    let open: () -> Void
+    @Namespace private var space
+
+    var body: some View {
+        let small = nav.small && player.current != nil
+        VStack(spacing: 8) {
+            if !small, player.current != nil { mini(false).matchedGeometryEffect(id: "mini", in: space) }
+            HStack(spacing: 8) {
+                if small {
+                    MuCircle(symbol: nav.tab.symbol, label: "バーを広げる", size: 52) { withAnimation(MuLook.spring) { nav.small = false } }
+                    mini(true).matchedGeometryEffect(id: "mini", in: space)
+                } else {
+                    HStack(spacing: 0) { ForEach([MuNav.Tab.home, .explore, .library], id: \.self) { tab in button(tab) } }
+                        .padding(4).glass(Capsule(), interactive: true)
+                }
+                MuCircle(symbol: "magnifyingglass", label: "検索", size: small ? 52 : 60, on: nav.tab == .search) { pick(.search) }
+            }
+        }
+        .padding(.horizontal, 18)
+        .animation(MuLook.spring, value: player.current == nil)
+    }
+
+    private func pick(_ tab: MuNav.Tab) { if nav.tab == tab { nav.paths[tab] = [] } else { nav.tab = tab } }
+
+    private func button(_ tab: MuNav.Tab) -> some View {
+        let on = nav.tab == tab
+        return Button { Haptic.tick(); withAnimation(MuLook.spring) { pick(tab) } } label: {
+            VStack(spacing: 3) { Image(systemName: tab.symbol).font(.system(size: 20)); Text(tab.label).font(.system(size: 10, weight: .semibold)) }
+                .foregroundStyle(on ? MuLook.accent : .white).frame(maxWidth: .infinity).frame(height: 52)
+                .background { if on { Capsule().fill(.white.opacity(0.12)).matchedGeometryEffect(id: "tab", in: space) } }.contentShape(Capsule())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func mini(_ small: Bool) -> some View {
+        HStack(spacing: 10) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    MuArt(url: player.current?.art(160)).frame(width: small ? 32 : 40, height: small ? 32 : 40).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(player.current?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        if !small { Text(player.current?.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("再生画面を開く：\(player.current?.title ?? "")")
+            key(player.playing ? "pause.fill" : "play.fill", player.playing ? "一時停止" : "再生") { player.toggle() }
+            if !small { key("forward.fill", "次の曲") { player.next() } }
+        }
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: small ? 52 : 58).glass(Capsule(), interactive: true)
+        .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { v in
+            if v.translation.height < -20 { open() } else if v.translation.width < -50 { Haptic.tap(); player.next() } else if v.translation.width > 50 { Haptic.tap(); player.previous() }
+        })
+    }
+
+    private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button { Haptic.tap(); action() } label: { Image(systemName: symbol).font(.system(size: 19)).contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 44).contentShape(Rectangle()) }.buttonStyle(MuPress()).accessibilityLabel(label)
+    }
+}
+
+/// ログイン（yoi と同じ場所に覚えるので、yoi で済んでいればそのまま）
+struct MuAccount: View {
+    @Environment(MuPlayer.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var web = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if web { MuLogin() } else {
+                    VStack(spacing: 18) {
+                        Group { if player.accountArt.isEmpty { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary) } else { MuArt(url: URL(string: player.accountArt), round: true).clipShape(Circle()) } }.frame(width: 84, height: 84)
+                        Text(player.signedIn ? (player.account.isEmpty ? "ログインしています" : player.account) : "ログインしていません").font(.title2.bold())
+                        Text(player.signedIn ? "おすすめとライブラリは、この YouTube のアカウントのものです。☆ を押した曲には、YouTube Music でも高評価がつきます。" : "ログインしなくても聴けます。ログインすると、あなたのプレイリストやおすすめが出ます。yoi で YouTube にログインしていれば、そのまま使えます。").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if !player.signedIn { Button("YouTube にログイン") { web = true }.buttonStyle(.borderedProminent).tint(MuLook.accent).controlSize(.large).buttonBorderShape(.capsule) }
+                        Button("読み込み直す") { Task { try? await player.engine.reopen() }; dismiss() }.foregroundStyle(.secondary)
+                    }
+                    .padding(28)
+                }
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完了") { if web { Task { try? await player.engine.reopen() } }; dismiss() } } }
+            .toolbarTitleDisplayMode(.inline)
+        }
+        .presentationDetents(web ? [.large] : [.medium, .large])
+    }
+}
+
+struct MuLogin: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
+        let v = WKWebView(frame: .zero, configuration: config)
+        v.load(URLRequest(url: URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F")!))
+        return v
+    }
+    func updateUIView(_ v: WKWebView, context: Context) {}
+}
+
+/// ひび手帳に重ねる画面
+@MainActor
+enum MuHost {
+    static func make() -> UIViewController {
+        OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）
+        let h = UIHostingController(rootView: MuRoot(player: MuPlayer()))
+        h.view.backgroundColor = .black
+        h.overrideUserInterfaceStyle = .dark
+        return h
+    }
+}
