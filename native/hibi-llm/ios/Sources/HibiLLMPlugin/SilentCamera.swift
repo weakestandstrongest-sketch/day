@@ -260,7 +260,14 @@ final class SilentCamera: NSObject {
     static let grain: CIImage = {
         let w = 2016, h = 2520
         var g = SystemRandomNumberGenerator(), d = [UInt8](repeating: 255, count: w * h * 4)
-        for p in 0..<(w * h) { let v = g.next(); for k in 0..<3 { d[p * 4 + k] = UInt8(((v >> (k * 16)) & 255) / 2 + ((v >> (k * 16 + 8)) & 255) / 2) } }
+        for p in 0..<(w * h) {
+            var v: UInt64 = g.next()
+            for k in 0..<3 {
+                let a = Int(v & 255), b = Int((v >> 8) & 255)
+                d[p * 4 + k] = UInt8((a + b) / 2)
+                v >>= 16
+            }
+        }
         return CIImage(bitmapData: Data(d), bytesPerRow: w * 4, size: CGSize(width: w, height: h), format: .RGBA8, colorSpace: space)
     }()
     static func scene(_ t: Int, noise: CGFloat = 0.16, clean: Bool = false) -> CIImage {
