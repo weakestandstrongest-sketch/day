@@ -75,6 +75,14 @@ enum WaScript {
     var t = ''; arr(j.engagementPanels).forEach(function (p) { p = p.engagementPanelSectionListRenderer; if (p && /comment/.test(p.panelIdentifier || JSON.stringify(p.identifier || ''))) t = t || find(p.content, 'token', 0) || ''; }); return t;
   }
 
+  // 登録しているか：ボタンの中には「登録したあとの形」も入っているので、いまの状態だけが入った場所を見る（印の中にチャンネルの番号がある）
+  function subscribed(j, id) {
+    return arr(find(j.frameworkUpdates, 'mutations', 0)).some(function (m) {
+      var e = m.payload && m.payload.subscriptionStateEntity; if (!e || !e.subscribed) return false;
+      try { return !id || atob(decodeURIComponent(e.key)).indexOf(id) >= 0; } catch (x) { return false; }
+    }) || (find(j.contents, 'subscribeButtonRenderer', 0) || {}).subscribed === true;
+  }
+
   var wa = {
     read: read,
     home: async function () { return give(read(await call('browse', { browseId: 'FEwhat_to_watch' }))); },
@@ -85,7 +93,7 @@ enum WaScript {
     detail: function (j) {
       var v = find(j, 'videoMetadataViewModel', 0) || {}, s = find(v, 'videoSubtitleViewModel', 0) || {}, main = find(j.contents, 'results', 0), p = read(j.contents), o = find(j, 'slimOwnerRenderer', 0), d = find(j.engagementPanels, 'expandableVideoDescriptionBodyRenderer', 0), bar = JSON.stringify(main || '');
       var subs = find(j.engagementPanels, 'videoDescriptionInfocardsSectionRenderer', 0), count = find(find(j.engagementPanels, 'sentimentFactoidRenderer', 0), 'value', 0);
-      return { title: text(v.title), views: text(s.viewCount), when: text(s.date), desc: d ? text(d.attributedDescriptionBodyText) || text(d.descriptionBodyText) : '', byId: channelId(o) || channelId(find(main, 'slimVideoMetadataSectionRenderer', 0)), subs: subs ? clean(text(subs.sectionSubtitle)) : '', likes: text(count), liked: /"likeStatus":"LIKE"/.test(bar), subbed: /"subscribed":true/.test(bar), comments: commentToken(j), items: p.items, cont: p.cont };
+      return { title: text(v.title), views: text(s.viewCount), when: text(s.date), desc: d ? text(d.attributedDescriptionBodyText) || text(d.descriptionBodyText) : '', byId: channelId(o) || channelId(find(main, 'slimVideoMetadataSectionRenderer', 0)), subs: subs ? clean(text(subs.sectionSubtitle)) : '', likes: text(count), liked: /"likeStatus":"LIKE"/.test(bar), subbed: subscribed(j, channelId(o) || channelId(find(main, 'slimVideoMetadataSectionRenderer', 0))), comments: commentToken(j), items: p.items, cont: p.cont };
     },
     // ショートのコメントだけは窓口が違う（印のはじめの文字で見分ける）
     comments: async function (token) { return give(comments(await call(/^4qmFsg/.test(token) ? 'browse' : 'next', { continuation: token }))); },

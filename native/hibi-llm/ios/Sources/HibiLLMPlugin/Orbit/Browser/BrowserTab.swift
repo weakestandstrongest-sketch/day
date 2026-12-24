@@ -140,6 +140,17 @@ final class BrowserTab: Identifiable {
         webView.reload()
     }
     func stopLoading() { webView.stopLoading() }
+
+    /// タブを閉じたとき：音と動画を止めて、ページを片づける
+    func shutDown() {
+        observations.removeAll()
+        onNavigationCommitted = nil
+        onPageFinished = nil
+        onPageChanged = nil
+        onScroll = nil
+        webView.silenceForGood()
+    }
+
     func goBack() { if webView.canGoBack { webView.goBack() } }
     func goForward() { if webView.canGoForward { webView.goForward() } }
 

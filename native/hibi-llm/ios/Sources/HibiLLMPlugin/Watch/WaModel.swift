@@ -328,6 +328,7 @@ final class WaModel {
                 guard await film.readyPlayer(for: item.id), mark == turn else { if mark == turn { throw MuEngine.Problem.page("プレーヤーを開けませんでした") }; return }
                 // 閉じた・止めたあとに始まらないように
                 guard playing else { waiting = false; loaded = nil; return }
+                if film.webView.superview is MuScreen.Holder { try await film.run("__mu.stage(true)") } // 映像の置き場所のほうが、ページより先にできている
                 try await film.run("__mu.play(it, after, at)", ["it": info, "after": loop ? Array(repeating: info, count: 5) : [], "at": at])
             } catch { if mark == turn { playing = false; waiting = false; loaded = nil; say(error.localizedDescription) } }
         }
@@ -348,7 +349,7 @@ final class WaModel {
     func skip(_ by: Double) { seek(min(max(0, time(at: Date()) + by), max(0, duration - 1))) }
     func fullScreen() { Task { try? await film.run("__mu.full()") } }
     func pictureInPicture() {
-        Task { let r = try? await film.run(MediaKeeper.pictureInPicture) as? String; if r != "on", r != "off" { say("小窓にできませんでした") } }
+        Task { let r = try? await film.run(MediaKeeper.pictureInPicture, world: .defaultClient) as? String; if r != "on", r != "off" { say("小窓にできませんでした") } }
     }
     func time(at now: Date) -> Double { playing && !waiting ? min(position + max(0, now.timeIntervalSince(heardAt)), max(duration, position)) : position }
 
@@ -434,7 +435,8 @@ final class WaModel {
     }
 
     private func showShort() {
-        guard open, tab == .short, !reels, let id = shortID, let i = shorts.firstIndex(where: { $0.id == id }), loaded != id else { return }
+        guard open, tab == .short, !reels, let id = shortID, let i = shorts.firstIndex(where: { $0.id == id }) else { return }
+        if loaded == id { if !playing { toggle() }; return } // リールから戻ったとき
         start(shorts[i], at: 0, loop: true)
         if i >= shorts.count - 4 { Task { await loadShorts() } }
         for n in [i, i + 1] where shorts.indices.contains(n) && shorts[n].comments == nil { fillShort(shorts[n].id) }
