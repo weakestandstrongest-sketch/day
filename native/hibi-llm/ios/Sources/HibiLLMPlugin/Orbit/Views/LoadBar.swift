@@ -13,7 +13,7 @@ struct LoadBar: View {
                 Color.clear
                     .frame(width: max(28, g.size.width * amount), height: Self.height)
                     // 真っ黒・真っ白のページの上でも形がわかるように、うっすら色とふちをつける
-                    .background(Color.primary.opacity(0.14), in: Capsule())
+                    .background(Color.primary.opacity(0.24), in: Capsule())
                     .glass(Capsule())
                     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5))
                     .transition(.opacity)

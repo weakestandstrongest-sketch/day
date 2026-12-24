@@ -28,10 +28,14 @@ jobs:
       - name: Run
         run: |
           cd W
+          ( sleep 45; for i in $(seq 1 14); do sleep 14; echo "-- $(date +%T)"; ps -Ao %cpu,rss,comm -r | grep -v "ps \|%CPU" | head -5 | awk '{n=split($3,a,"/"); print "cpu",$1,"mb",int($2/1024),a[n]}'; done ) > /tmp/cpu.txt 2>&1 &
+          ( sleep 80; for i in 1 2 3 4; do Q=$(pgrep -x MuUI | head -1); [ -n "$Q" ] && sample $Q 2 -file /tmp/smp$i.txt >/dev/null 2>&1; sleep 25; done ) &
           xcodebuild test-without-building -project MuUI.xcodeproj -scheme MuUI -destination "id=$D" -derivedDataPath dd $(for t in ${{ matrix.tests }}; do echo -only-testing:MuUITests/MuUITests/$t; done) > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/mu/log.txt || true
           for f in ~/Library/Logs/DiagnosticReports/MuUI*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
+          sed 's/^/TEST /' /tmp/cpu.txt || true
+          for f in /tmp/smp*.txt; do echo "TEST SAMPLE $f"; grep -A60 'Call graph' $f | cut -c1-190 | sed 's/^/SMP /' || true; done
           for f in /tmp/mu/*.png; do
             sips -s format jpeg -s formatOptions 50 --resampleWidth 420 "$f" --out s.jpg >/dev/null
             echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"

@@ -83,7 +83,7 @@ struct WaSearch: View {
                 if page.items.isEmpty { WaTrouble(text: "見つかりませんでした", retry: nil) }
                 LazyVStack(spacing: 16) {
                     ForEach(page.items) { i in WaLine(item: i, action: i.kind == "channel" ? { channel = i } : i.kind == "short" ? { model.openShort(i) } : nil) }
-                    if !page.cont.isEmpty, !page.items.isEmpty { WaMore(id: page.items.count) { await model.more("?" + asked) } }
+                    if !page.cont.isEmpty, !page.items.isEmpty { WaMore(id: page.cont) { await model.more("?" + asked) } }
                 }
                 .padding(.horizontal, MuLook.edge)
             } else { ProgressView().controlSize(.large).tint(.white).padding(.top, 100).frame(maxWidth: .infinity) }
