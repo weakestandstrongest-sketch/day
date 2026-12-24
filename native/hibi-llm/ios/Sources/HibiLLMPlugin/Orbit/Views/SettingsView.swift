@@ -88,13 +88,15 @@ struct SettingsView: View {
                     }
                     Toggle("バーのスワイプでタブを切り替え", isOn: $settings.tabGestures)
                     Toggle("どこでも横スワイプで戻る・進む", isOn: $settings.swipeAnywhere)
-                    Toggle("ミニプレーヤー", isOn: $settings.miniPlayer)
+                    Picker("ミニプレーヤー", selection: $settings.miniPlayer) {
+                        ForEach(MiniPlayerMode.allCases) { Text($0.label).tag($0) }
+                    }
                     Toggle("振動", isOn: $settings.haptics)
                     Toggle("リンクをアプリで開く", isOn: $settings.openInApps)
                 } header: {
                     Text("バーと操作")
                 } footer: {
-                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先はブックマークです。ホームでは、どこを押しても検索が開きます。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は yoi のまま）。")
+                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先はブックマークです。ミニプレーヤーは、指で上下に動かすと画面の上か下に置けます。横に払うか × で隠しても、再生は続きます（「…」のメニューからまた出せます）。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は yoi のまま）。")
                 }
 
                 Section {

@@ -124,13 +124,35 @@ final class OrbitUITests: XCTestCase {
 
     func test9Home() {
         go(["blank"]); shot("home")
-        p(0.5, 0.4).tap(); sleep(2); say("home tap search opened=\(searching)"); shot("home-search"); app.terminate()
+        p(0.5, 0.4).tap(); sleep(2); say("home tap search opened=\(searching) (should be false)"); p(0.5, 0.85).tap(); sleep(2); say("hint tap search opened=\(searching)"); shot("home-search"); app.terminate()
         go([]); drag((0.5, 0.935), (0.05, 0.935)); sleep(2); if !has("ブックマークを追加") { drag((0.5, 0.935), (0.05, 0.935)); sleep(2) }; shot("bookmarks")
         tap("ブックマークを追加"); sleep(1); shot("bookmarks-add"); p(0.5, 0.3).tap(); sleep(1); app.terminate()
         go(["blank"]); drag((0.005, 0.5), (0.7, 0.5)); sleep(2); shot("space-1")
         tap("仕事"); sleep(2); shot("space-2"); tap("プライベート"); sleep(2); shot("space-3")
         p(0.95, 0.5).tap(); sleep(2); shot("home-private"); app.terminate()
         go(["blank", "light"]); shot("home-light"); app.terminate()
+    }
+
+    var player: Bool { app.buttons["小窓で見る"].firstMatch.exists }
+    func playerY() -> Int { Int(app.buttons["小窓で見る"].firstMatch.frame.midY) }
+
+    func testPlayer() {
+        go(["blank", "player"], 9); say("player on home=\(player) y=\(playerY())"); shot("player-bottom")
+        drag((0.3, 0.86), (0.3, 0.3)); sleep(2); say("dragged up y=\(playerY())"); shot("player-top")
+        drag((0.3, 0.1), (0.3, 0.16)); sleep(2); say("small drag stays y=\(playerY())")
+        drag((0.3, 0.1), (0.3, 0.7)); sleep(2); say("dragged down y=\(playerY())")
+        say("still playing=\(app.buttons["一時停止"].firstMatch.exists)")
+        drag((0.3, 0.86), (0.9, 0.86)); usleep(700_000); shot("player-flung"); sleep(1); say("flung away=\(!player)"); app.terminate()
+        go(["blank", "player"], 9); app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "隠す")).firstMatch.tap(); sleep(1); say("x hides=\(!player)"); app.terminate()
+        go(["player"], 9); say("other page: player=\(player)"); shot("player-on-page"); app.terminate()
+        go(["ownplayer"], 9); say("own page: player=\(player) (should be false)"); app.terminate()
+        go(["blank", "player", "never"], 9); say("never: player=\(player) (should be false)"); app.terminate()
+    }
+
+    func testRipple() {
+        go(["blank", "slowripple"], 9); p(0.55, 0.45).tap()
+        for i in 0..<9 { shot("ripple-\(i)"); usleep(300_000) }
+        say("ripple search opened=\(searching) (should be false)"); app.terminate()
     }
 
     func testIntro() {

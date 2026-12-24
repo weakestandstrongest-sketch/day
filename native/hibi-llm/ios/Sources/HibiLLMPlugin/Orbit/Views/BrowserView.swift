@@ -104,7 +104,7 @@ struct BrowserView: View {
                 .multilineTextAlignment(.leading)
                 .glass(Capsule())
                 .padding(.horizontal, 20)
-                .padding(.bottom, app.showsPlayer ? 156 : 88)
+                .padding(.bottom, app.playerAtBottom ? 156 : 88)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .allowsHitTesting(false)
         }
@@ -147,13 +147,20 @@ struct BrowserView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                VStack(spacing: 10) {
-                    if app.showsPlayer && !app.showDeck && !app.showShelf && !app.tabs.chromeCollapsed {
-                        MiniPlayerView().transition(.move(edge: .bottom).combined(with: .opacity))
+                bar(width)
+                    .padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10)
+            }
+            .overlay {
+                let top = app.settings.playerOnTop
+                ZStack {
+                    if app.showsPlayer && !app.introCover && !app.showDeck && !app.showShelf && !app.tabs.chromeCollapsed {
+                        MiniPlayerView(height: geo.size.height)
+                            .transition(.move(edge: top ? .top : .bottom).combined(with: .opacity))
                     }
-                    bar(width)
                 }
-                .padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: top ? .top : .bottom)
+                .padding(.top, 6)
+                .padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 60 : 70) // バーの上
                 .animation(Self.spring, value: app.showsPlayer)
             }
             .overlay { if app.showSidebar { sidebarCatcher(sidebar) } }

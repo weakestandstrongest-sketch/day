@@ -21,6 +21,11 @@ struct UITestHost: App {
         } else if flagged("blank") { m.tabs.newTab()
         } else { m.tabs.newTab(url: URL(string: "https://www.apple.com/jp/")!) }
         }
+        if flagged("player") || flagged("ownplayer") {
+            let current = m.tabs.current
+            m.settings.playerOnTop = false; m.settings.miniPlayer = flagged("never") ? .never : .elsewhere
+            m.media = NowPlaying(tab: flagged("ownplayer") ? current : m.tabs.currentSpaceTabs.first { $0.id != current?.id }, title: "テストの曲", by: "テスト", playing: true)
+        }
         if CommandLine.arguments.contains("intro") { m.tabs.newTab() } else { m.introCover = false }
         return m
     }

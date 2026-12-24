@@ -9,7 +9,6 @@ def sub(path, pairs):
     open(root + path, "w").write(s)
 sub("/Views/BrowserView.swift", [
     ("                        edgeStrips(side)\n", "                        if !flagged(\"noedge\") { edgeStrips(side) }\n"),
-    ("                    bar(width)\n", "                    if !flagged(\"nobar\") { bar(width) }\n"),
     ("including: app.settings.tabGestures && app.tabs.pickingTabID == nil", "including: !flagged(\"nodrag\") && app.settings.tabGestures && app.tabs.pickingTabID == nil"),
     ("                    .mask { RoundedRectangle(cornerRadius: corner(progress, k), style: .continuous).ignoresSafeArea() }\n", "                    .modifier(TestMask(r: corner(progress, k)))\n"),
 ])
@@ -25,3 +24,4 @@ struct TestMask: ViewModifier {
 '''
 open(root + "/Views/BrowserView.swift", "w").write(s)
 sub("/Browser/BrowserTab.swift", [("        coordinator.installRefreshControl(on: webView)\n", "        if !flagged(\"norefresh\") { coordinator.installRefreshControl(on: webView) }\n")])
+sub("/Views/Theme.swift", [("static let duration = 1.9", "static let duration = flagged(\"slowripple\") ? 14.0 : 1.9")])

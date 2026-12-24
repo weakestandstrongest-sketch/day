@@ -155,6 +155,7 @@ struct AuroraBackground: View {
     var active = false
     var muted = false
     var dots = false
+    var ripples: [Ripple] = []
     @Environment(\.colorScheme) private var scheme
     @State private var drift = false
 
@@ -169,7 +170,7 @@ struct AuroraBackground: View {
                 blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
                 blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
                 blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
-                if dots { DotField().foregroundStyle(scheme == .dark ? Color.white.opacity(0.17) : Color.black.opacity(0.12)) }
+                if dots { DotField(ripples: ripples) }
             }
         }
         .ignoresSafeArea()
@@ -194,22 +195,63 @@ private extension AuroraBackground {
     }
 }
 
-/// 等間隔に並ぶ小さな点
+/// ホームを押したときの波紋
+struct Ripple: Identifiable {
+    static let duration = 1.9
+    let id = UUID()
+    /// 画面全体の座標
+    let center: CGPoint
+    let start = Date()
+
+    /// ある点が、いまどれだけふくらむか（0…1）
+    func lift(at p: CGPoint, now: Date) -> Double {
+        let t = now.timeIntervalSince(start) / Self.duration
+        guard t > 0, t < 1 else { return 0 }
+        let radius = 30 + 820 * (1 - pow(1 - t, 1.6))
+        let band = 46 + 34 * t // 進むほど、波の幅がひろがる
+        let d = (hypot(p.x - center.x, p.y - center.y) - radius) / band
+        return abs(d) > 2.6 ? 0 : exp(-d * d) * min(1, t * 12) * pow(1 - t, 0.8)
+    }
+}
+
+/// 等間隔に並ぶ小さな点。波紋が通ると、大きく明るくなる
 struct DotField: View {
+    var ripples: [Ripple] = []
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        Canvas { context, size in
-            let step: CGFloat = 20, r: CGFloat = 1.1
-            var path = Path()
-            var y = step / 2
-            while y < size.height {
-                var x = (size.width.truncatingRemainder(dividingBy: step)) / 2 + step / 2
-                while x < size.width { path.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)); x += step }
-                y += step
+        GeometryReader { geo in
+            let origin = geo.frame(in: .global).origin
+            TimelineView(.animation(paused: ripples.isEmpty)) { time in
+                Canvas { context, size in draw(context, size, origin, time.date) }
             }
-            context.fill(path, with: .foreground)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ origin: CGPoint, _ now: Date) {
+        let step: CGFloat = 20, r: CGFloat = 1.1
+        let color = scheme == .dark ? Color(red: 0.86, green: 0.88, blue: 0.96) : Color.black
+        let rest = scheme == .dark ? 0.17 : 0.12
+        var still = Path()
+        var y = step / 2
+        while y < size.height {
+            var x = size.width.truncatingRemainder(dividingBy: step) / 2 + step / 2
+            while x < size.width {
+                let p = CGPoint(x: x + origin.x, y: y + origin.y)
+                let up = ripples.reduce(0.0) { max($0, $1.lift(at: p, now: now)) }
+                if up < 0.02 {
+                    still.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+                } else {
+                    let big = r + 2.1 * up
+                    context.fill(Path(ellipseIn: CGRect(x: x - big, y: y - big, width: big * 2, height: big * 2)), with: .color(color.opacity(rest + 0.33 * up)))
+                }
+                x += step
+            }
+            y += step
+        }
+        context.fill(still, with: .color(color.opacity(rest)))
     }
 }
 
