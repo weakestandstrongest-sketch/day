@@ -14,14 +14,15 @@ struct PageGestures {
 /// Hosts an existing WKWebView (owned by a BrowserTab) inside SwiftUI.
 struct WebViewContainer: UIViewRepresentable {
     let webView: WKWebView
-    /// 下に浮かぶバーの分。ページの最後や、ページの下に固定されたボタンが隠れないように空ける
-    var bottomInset: CGFloat = 0
+    /// 上は時計、下は浮かぶバー（とホームバー）で隠れる分。ページの始めと終わりや、固定されたメニューが隠れないように空ける
+    var insets = UIEdgeInsets.zero
     var gestures = PageGestures()
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+        let container = PageHost()
+        container.onLayout = { [weak c = context.coordinator] in c?.updateInsets() }
         container.backgroundColor = .systemBackground
         container.clipsToBounds = true
         context.coordinator.install(on: container)
@@ -36,15 +37,20 @@ struct WebViewContainer: UIViewRepresentable {
     private func attach(to container: UIView, _ coordinator: Coordinator) {
         coordinator.gestures = gestures
         coordinator.webView = webView
-        if webView.scrollView.contentInset.bottom != bottomInset {
-            webView.scrollView.contentInset.bottom = bottomInset
-            webView.scrollView.verticalScrollIndicatorInsets.bottom = bottomInset
-        }
-        guard webView.superview !== container else { return }
+        coordinator.insets = insets
+        guard webView.superview !== container else { coordinator.updateInsets(); return }
         for view in container.subviews where view is WKWebView { view.removeFromSuperview() }
         webView.frame = container.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.insertSubview(webView, at: 0)
+        coordinator.watchInsets()
+    }
+
+    /// 大きさや安全な範囲が変わったら知らせる
+    private final class PageHost: UIView {
+        var onLayout: (() -> Void)?
+        override func layoutSubviews() { super.layoutSubviews(); onLayout?() }
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); onLayout?() }
     }
 
     @MainActor
@@ -57,6 +63,35 @@ struct WebViewContainer: UIViewRepresentable {
         private var pan: UIPanGestureRecognizer!
         private var pinch: UIPinchGestureRecognizer!
         private var back = true
+        var insets = UIEdgeInsets.zero
+        private var insetWatch: NSKeyValueObservation?
+        private var applied: [CGFloat] = []
+
+        func watchInsets() {
+            applied = []
+            // ページによっては iPhone が自分で余白を足すので、そのたびに合わせ直す
+            insetWatch = webView?.scrollView.observe(\.contentOffset, options: []) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.updateInsets() }
+            }
+            updateInsets()
+        }
+
+        /// 時計と下のバーで隠れる分を WebKit に伝える。ページの上下に固定されたメニューは、その内側へよける（iOS 26 から）
+        func updateInsets() {
+            guard let webView, let view = container, view.window != nil else { return }
+            let scroll = webView.scrollView, now = scroll.contentInset
+            // iPhone がもう足している余白は、二重にしない
+            let top = max(0, insets.top - min(scroll.safeAreaInsets.top, max(0, scroll.adjustedContentInset.top - now.top)))
+            let bottom = max(0, insets.bottom - min(scroll.safeAreaInsets.bottom, max(0, scroll.adjustedContentInset.bottom - now.bottom)))
+            let next = [insets.top, insets.bottom, top, bottom]
+            guard next != applied else { return }
+            applied = next
+            if #available(iOS 26.0, *) { webView.obscuredContentInsets = insets }
+            let atTop = scroll.contentOffset.y <= -now.top + 1 && !scroll.isDragging
+            scroll.contentInset = UIEdgeInsets(top: top, left: now.left, bottom: bottom, right: now.right)
+            scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+            if atTop { scroll.contentOffset.y = -scroll.adjustedContentInset.top }
+        }
         private var ready = false
         private static let size: CGFloat = 46
         private static let distance: CGFloat = 84

@@ -138,14 +138,17 @@ struct SidebarView: View {
                     Circle().fill(space.theme.gradient).frame(width: 8, height: 8)
                     Image(systemName: space.icon).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
+                .frame(height: 16) // 絵の高さがスペースごとに違っても、下の文字がずれないように
                 // iPhone の「メモ」「写真」などと同じ、大きなタイトルの書体（SF Pro の太字）
                 Text(space.name)
                     .font(.largeTitle.weight(.bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .frame(height: 41)
                 Text(space.isPrivate ? "履歴を残しません" : "\(count)個のタブ")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .frame(height: 16)
             }
             Spacer(minLength: 0)
             Menu {
@@ -193,6 +196,8 @@ struct SidebarView: View {
                         .glass(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 .buttonStyle(.plain)
+            } else {
+                control("square.and.arrow.up", enabled: false) {} // 数が変わると、ほかのボタンの幅まで変わるので
             }
         }
     }
@@ -337,7 +342,7 @@ struct SidebarView: View {
             if let url = tab.url {
                 Button {
                     app.history.addToSpeedDial(title: tab.displayTitle, url: url)
-                } label: { Label("本棚へ", systemImage: "bookmark") }
+                } label: { Label("ブックマークに追加", systemImage: "bookmark") }
             }
         }
         Button(role: .destructive) {

@@ -1,192 +1,110 @@
 import SwiftUI
 
-/// 新しいタブ：真ん中にアイコンと名前、その下に本棚のサイト。
-/// 入力は下のバーから。
+/// ホーム（新しいタブ）：黒い地に点だけ。どこを押しても検索が開く。
 struct StartPageView: View {
     @Environment(AppModel.self) private var app
-    @State private var showImport = false
-    @State private var addingFavorite = false
-    @State private var editingFavorite: SpeedDialItem?
-    @State private var editingList = false
 
     var body: some View {
-        let space = app.tabs.currentSpace
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                circleButton("sidebar.left", "サイドバー") { app.showSidebar = true }
-                Spacer()
-                circleButton("eyeglasses", "プライベートタブ") { app.tabs.newTab(in: BrowserSpace.privateID) }
-            }
-            .padding(.top, 14)
-
-            Spacer(minLength: 12)
-            YoiLogo(text: space.isPrivate ? "private" : "yoi", animating: app.assistant.isRunning)
-                // 開いたときのアニメーションが、このロゴの位置へ収まる
-                .background(GeometryReader { g in
-                    Color.clear
-                        .onAppear { app.wordmarkFrame = g.frame(in: .global) }
-                        .onChange(of: g.frame(in: .global)) { app.wordmarkFrame = g.frame(in: .global) }
-                })
-                .onDisappear { app.wordmarkFrame = .zero }
-                // 開いたときのアニメーションのあいだは出さない（アニメーションのロゴがここへ収まり、終わったら入れかわる）
-                .opacity(app.introCover ? 0 : 1)
-                .frame(maxWidth: .infinity)
-            Spacer(minLength: 12)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !space.isPrivate {
-                        favorites
-                            .padding(.bottom, 14)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .frame(maxHeight: 400)
-        }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 78) // 下に浮かぶバーの分
-        .sheet(isPresented: $showImport) { BookmarkImportView().environment(app) }
-        .sheet(isPresented: $addingFavorite) { FavoriteEditor().environment(app) }
-        .sheet(item: $editingFavorite) { item in FavoriteEditor(editing: item).environment(app) }
-        .sheet(isPresented: $editingList) { FavoritesListView().environment(app) }
-    }
-
-    // MARK: Favorites (Safari のお気に入りの代わり)
-
-    private let favoriteColumns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
-
-    @ViewBuilder
-    private var favorites: some View {
-        let items = app.history.speedDial
-        if items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("本棚").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "bookmark")
-                        .foregroundStyle(Theme.accent)
-                    Text("ページを開いて「…」の「本棚へ」を押すと、ここに並びます。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                favoriteAction("plus", "URLを入力して追加") { addingFavorite = true }
-            }
-        } else {
-            LazyVGrid(columns: favoriteColumns, spacing: 14) {
-                ForEach(items) { item in
-                    SiteTile(title: item.title, url: URL(string: item.url)) {
-                        if let url = URL(string: item.url) { app.tabs.open(url) }
-                    }
-                    .contextMenu {
-                        Button {
-                            editingFavorite = item
-                        } label: { Label("名前を変更", systemImage: "pencil") }
-                        Button {
-                            editingList = true
-                        } label: { Label("並べ替え", systemImage: "arrow.up.arrow.down") }
-                        Button(role: .destructive) {
-                            app.history.removeFromSpeedDial(item)
-                        } label: { Label("削除", systemImage: "trash") }
-                    }
-                }
-                if true {
-                    Button {
-                        addingFavorite = true
-                    } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: "plus")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 54, height: 54)
-                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4])))
-                            Text("追加").font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button {
-                            editingList = true
-                        } label: { Label("並べ替え・削除", systemImage: "arrow.up.arrow.down") }
-                        Button {
-                            showImport = true
-                        } label: { Label("ブックマークのファイルを読み込む", systemImage: "square.and.arrow.down") }
-                    }
-                }
-            }
-        }
-    }
-
-    private func favoriteAction(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 14)
-                .frame(height: 40)
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.16), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func circleButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17))
-                .frame(width: 46, height: 46)
-                .glass(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        HomePicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.showsPlayer)
+            .contentShape(Rectangle())
+            .onTapGesture { Haptic.tap(); app.showCommandBar = true }
+            .accessibilityElement()
+            .accessibilityLabel("タップして検索")
+            .accessibilityAddTraits(.isButton)
     }
 }
 
-/// サイトのアイコン（favicon が取れなければ頭文字）。
-struct SiteTile: View {
-    let title: String
-    let url: URL?
-    let action: () -> Void
+/// ホームの見た目（タブの一覧や、隣のタブへ送るときにも使う）
+struct HomePicture: View {
+    let space: BrowserSpace
+    var active = false
+    var hint = true
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                SiteIcon(url: url, size: 54)
-                Text(title)
-                    .font(.caption2)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+        ZStack(alignment: .bottom) {
+            AuroraBackground(theme: space.theme, active: active, muted: space.isPrivate, dots: true)
+            VStack(spacing: 12) {
+                if space.isPrivate { Image(systemName: "eyeglasses").font(.title3) }
+                Text(space.isPrivate ? "タップして検索（履歴を残しません）" : "タップして検索").font(.subheadline)
+                Image(systemName: "arrow.down").font(.footnote.weight(.medium)).opacity(0.7)
             }
+            .foregroundStyle(.secondary)
+            .padding(.bottom, 78) // 下に浮かぶバーの分
+            .opacity(hint ? 1 : 0)
+            .animation(.easeOut(duration: 0.4), value: hint)
         }
-        .buttonStyle(.plain)
     }
 }
 
+/// サイトのアイコン。ページが教えてくれたもの → サイトの決まった場所にあるもの → 地球の絵、の順
 struct SiteIcon: View {
     let url: URL?
     var size: CGFloat = 40
-
-    private var letter: String {
-        String(URLParser.displayHost(url).prefix(1)).uppercased()
-    }
-
-    private var iconURL: URL? {
-        guard let url, let scheme = url.scheme, let host = url.host else { return nil }
-        return URL(string: "\(scheme)://\(host)/apple-touch-icon.png")
-    }
+    var border = true
 
     var body: some View {
-        AsyncImage(url: iconURL) { phase in
+        SiteIconImage(list: SiteIcons.candidates(for: url), size: size)
+            .id(url?.host)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.26))
+            .overlay { if border { RoundedRectangle(cornerRadius: size * 0.26).strokeBorder(Color.primary.opacity(0.08)) } }
+    }
+}
+
+private struct SiteIconImage: View {
+    let list: [URL]
+    let size: CGFloat
+    @State private var index = 0
+
+    var body: some View {
+        AsyncImage(url: list.indices.contains(index) ? list[index] : nil) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFill()
+            } else if let error = phase.error {
+                globe.onAppear {
+                    // 途中でやめただけのとき（すばやくスクロールしたときなど）は、次の候補へ進まない
+                    if (error as? URLError)?.code != .cancelled, index < list.count - 1 { index += 1 }
+                }
             } else {
-                Text(letter.isEmpty ? "?" : letter)
-                    .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.gradient)
+                globe
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.26))
-        .overlay(RoundedRectangle(cornerRadius: size * 0.26).strokeBorder(Color.primary.opacity(0.08)))
+        .id(index)
     }
+
+    private var globe: some View {
+        Image(systemName: "globe")
+            .font(.system(size: size * 0.62, weight: .light))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// ページが「これがアイコンです」と示した画像の場所を、サイトごとに覚えておく（プライベートでは覚えない）
+@MainActor
+enum SiteIcons {
+    private static let key = "site.icons"
+    private static var saved: [String: String] = OrbitEmbed.defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+
+    static func record(_ icon: String, for url: URL) {
+        guard let host = url.host, icon.hasPrefix("https://"), icon.count < 600, saved[host] != icon else { return }
+        if saved.count > 400 { saved.removeAll() }
+        saved[host] = icon
+        OrbitEmbed.defaults.set(saved, forKey: key)
+    }
+
+    static func candidates(for url: URL?) -> [URL] {
+        guard let url, let host = url.host, let scheme = url.scheme, scheme.hasPrefix("http") else { return [] }
+        return [saved[host], "\(scheme)://\(host)/apple-touch-icon.png", "\(scheme)://\(host)/favicon.ico"].compactMap { $0.flatMap(URL.init(string:)) }
+    }
+
+    static let script = #"""
+    var best = '', score = -1;
+    document.querySelectorAll('link[rel~="icon"], link[rel^="apple-touch-icon"]').forEach(function (l) {
+      if (!/^https:/.test(l.href) || /svg/.test(l.type) || /\.svg([?#]|$)/.test(l.href)) return;
+      var s = parseInt(l.getAttribute('sizes')) || (/apple/.test(l.rel) ? 180 : 32);
+      if (s <= 512 && s > score) { score = s; best = l.href; }
+    });
+    return best;
+    """#
 }

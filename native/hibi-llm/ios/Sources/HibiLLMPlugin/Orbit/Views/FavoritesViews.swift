@@ -38,7 +38,7 @@ struct BookmarkImportView: View {
                         ForEach(folders) { folder in
                             Button {
                                 let n = app.history.importFavorites(folder.items)
-                                message = "「\(folder.name)」から \(n) 件を本棚に入れました。"
+                                message = "「\(folder.name)」から \(n) 件をブックマークに入れました。"
                                 folders = []
                             } label: {
                                 HStack {
@@ -58,7 +58,7 @@ struct BookmarkImportView: View {
                             }
                         }
                     } header: {
-                        Text("本棚に入れるフォルダを選ぶ")
+                        Text("ブックマークに入れるフォルダを選ぶ")
                     } footer: {
                         Text("Safari の「お気に入り」は ★ のフォルダです。")
                     }
@@ -112,7 +112,7 @@ struct FavoriteEditor: View {
                     .autocorrectionDisabled()
                     .disabled(editing != nil)
             }
-            .navigationTitle(editing == nil ? "本棚に追加" : "名前を変更")
+            .navigationTitle(editing == nil ? "ブックマークに追加" : "名前を変更")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
@@ -176,7 +176,7 @@ struct FavoritesListView: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("本棚")
+            .navigationTitle("ブックマーク")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } }

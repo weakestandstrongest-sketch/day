@@ -94,7 +94,7 @@ struct SettingsView: View {
                 } header: {
                     Text("バーと操作")
                 } footer: {
-                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先は本棚です。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は yoi のまま）。")
+                    Text("バーを左右に送ると隣のタブ、上に送るとタブの一覧、最後のタブの先はブックマークです。ホームでは、どこを押しても検索が開きます。「リンクをアプリで開く」では、X や Instagram などが入っていればそちらで開きます（YouTube は yoi のまま）。")
                 }
 
                 Section {
@@ -155,7 +155,7 @@ struct SettingsView: View {
                     NavigationLink {
                         FavoritesListView()
                     } label: {
-                        LabeledContent("本棚を編集", value: "\(app.history.speedDial.count)件")
+                        LabeledContent("ブックマークを編集", value: "\(app.history.speedDial.count)件")
                     }
                     Button {
                         showImport = true
@@ -163,9 +163,9 @@ struct SettingsView: View {
                         Label("ブックマークのファイルを読み込む", systemImage: "square.and.arrow.down")
                     }
                 } header: {
-                    Text("本棚")
+                    Text("ブックマーク")
                 } footer: {
-                    Text("ページを開いて「…」の「本棚へ」を押すと入ります。新しいタブと、最後のタブの先に並びます。")
+                    Text("ページを開いて「…」の「ブックマーク」を押すと入ります。最後のタブの先に並びます。")
                 }
 
                 Section("データ") {
