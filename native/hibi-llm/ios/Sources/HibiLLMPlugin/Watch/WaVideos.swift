@@ -23,6 +23,20 @@ struct WaArt: View {
     }
 }
 
+/// 絵の色だけをにじませた地（先にぼかしておいた小さな絵を広げる）
+struct WaGlow: View {
+    let item: WaItem
+    @State private var image: UIImage?
+    var body: some View {
+        Color.black.overlay { if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFill().opacity(0.75).transition(.opacity) } }.clipped()
+            .task(id: item.id) {
+                guard let url = URL(string: "https://i.ytimg.com/vi/\(item.id)/mqdefault.jpg"), let got = await MuImages.shared.soft(url), !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.3)) { image = got }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 struct WaFace: View {
     let url: String
     var size: CGFloat = 36
@@ -39,7 +53,7 @@ struct WaVideos: View {
     var body: some View {
         ScrollViewReader { top in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 30) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 0).id("top")
                     if genre == .all { WaFront(pick: choose) } else { WaGenrePage(genre: genre).id(genre) }
                 }
@@ -106,7 +120,7 @@ private struct WaFront: View {
                 if feed.count > 13 {
                     WaTitle(text: "もっと見る")
                     WaList(items: Array(feed.dropFirst(13)))
-                    WaMore(id: feed.count) { await model.more("home") }
+                    WaMore(id: model.home.cont) { await model.more("home") }
                 }
             }
             Color.clear.frame(height: 0).task(id: model.homeState) { if model.homeState == "ok", feed.isEmpty { await model.loadGenre(first) } }
@@ -130,6 +144,7 @@ private struct WaFront: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(MuPress()).accessibilityLabel(s.title.isEmpty ? "ショート" : s.title)
+                            .onAppear { if s.title.isEmpty { model.fillShort(s.id) } }
                         }
                     }
                     .padding(.horizontal, MuLook.edge)
@@ -164,7 +179,7 @@ struct WaGenrePage: View {
             if let page, list.isEmpty { WaTrouble(text: "「\(genre.title)」の動画が見つかりませんでした", retry: nil).id(page.items.count) } else {
                 WaHero(item: list.first)
                 WaList(items: Array(list.dropFirst()))
-                if !(page?.cont ?? "").isEmpty { WaMore(id: list.count) { await model.more(genre.id) } }
+                if !(page?.cont ?? "").isEmpty { WaMore(id: page?.cont ?? "") { await model.more(genre.id) } }
             }
         }
         .task { await model.loadGenre(genre) }
@@ -186,12 +201,12 @@ struct WaTrouble: View {
 
 /// 下まで来たら続きを読む
 struct WaMore: View {
-    let id: Int
+    let id: String
     let load: () async -> Void
-    var body: some View { ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 20).id(id).task { await load() } }
+    var body: some View { ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 20).task(id: id) { await load() } }
 }
 
-struct WaTitle: View { let text: String; var body: some View { Text(text).font(.title3.bold()).padding(.horizontal, MuLook.edge).accessibilityAddTraits(.isHeader) } }
+struct WaTitle: View { let text: String; var body: some View { Text(text).font(.title3.bold()).padding(.horizontal, MuLook.edge).padding(.top, 30).accessibilityAddTraits(.isHeader) } }
 
 /// いちばん上の大きな1本
 struct WaHero: View {
@@ -199,9 +214,14 @@ struct WaHero: View {
     let item: WaItem?
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.white.opacity(0.05)
-            if let item { WaArt(item: item).id(item.id).transition(.opacity) }
-            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.28), .init(color: .clear, location: 0.42), .init(color: .black.opacity(0.75), location: 0.78), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+            Color.black
+            if let item {
+                WaGlow(item: item).id(item.id).transition(.opacity)
+                WaArt(item: item).aspectRatio(16 / 9, contentMode: .fit)
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                    .frame(maxHeight: .infinity, alignment: .top).padding(.top, 116).id(item.id).transition(.opacity)
+            }
+            LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .clear, location: 0.25), .init(color: .clear, location: 0.55), .init(color: .black.opacity(0.7), location: 0.82), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
             VStack(spacing: 10) {
                 if let item {
                     Text(item.title).font(.system(size: 27, weight: .heavy)).tracking(-0.4).lineLimit(3).multilineTextAlignment(.center).minimumScaleFactor(0.8)
@@ -216,7 +236,7 @@ struct WaHero: View {
             }
             .padding(.horizontal, MuLook.edge)
         }
-        .frame(maxWidth: .infinity).frame(height: 560).clipped()
+        .frame(maxWidth: .infinity).frame(height: 570).clipped()
         .contentShape(Rectangle()).onTapGesture { if let item { Haptic.tap(); model.play(item) } }
     }
 }
@@ -232,7 +252,7 @@ struct WaRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let open { Button(action: open) { HStack(spacing: 5) { Text(title).font(.title3.bold()); Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary) }.padding(.horizontal, MuLook.edge).contentShape(Rectangle()) }.buttonStyle(.plain) } else { WaTitle(text: title) }
+            if let open { Button(action: open) { HStack(spacing: 5) { Text(title).font(.title3.bold()); Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary) }.padding(.horizontal, MuLook.edge).padding(.top, 30).contentShape(Rectangle()) }.buttonStyle(.plain) } else { WaTitle(text: title) }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     if items.isEmpty { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.06)).frame(width: w, height: w * 9 / 16) } }
@@ -263,7 +283,7 @@ struct WaRow: View {
 /// たてに並ぶ一覧（動画とチャンネル）
 struct WaList: View {
     let items: [WaItem]
-    var body: some View { LazyVStack(spacing: 16) { ForEach(items) { WaLine(item: $0) } }.padding(.horizontal, MuLook.edge) }
+    var body: some View { ForEach(items) { WaLine(item: $0).padding(.horizontal, MuLook.edge).padding(.top, 16) } }
 }
 
 struct WaLine: View {
@@ -311,7 +331,7 @@ struct WaChannel: View {
                 let page = model.rows[id]
                 if let page, page.videos.isEmpty { WaTrouble(text: "動画が見つかりませんでした", retry: nil) } else if let page {
                     LazyVStack(spacing: 16) { ForEach(page.videos) { v in WaLine(item: v) { var it = v; if it.by.isEmpty { it.by = name; it.byId = id }; dismiss(); model.play(it) } } }.padding(MuLook.edge)
-                    if !page.cont.isEmpty { WaMore(id: page.items.count) { await model.more(id) } }
+                    if !page.cont.isEmpty { WaMore(id: page.cont) { await model.more(id) } }
                 } else { ProgressView().controlSize(.large).padding(.top, 120).frame(maxWidth: .infinity) }
             }
             .navigationTitle(name).toolbarTitleDisplayMode(.inline)
@@ -344,7 +364,7 @@ struct WaCommentSheet: View {
                             }
                         }
                     }
-                    if !list.isEmpty, !cont.isEmpty { WaMore(id: list.count) { await load(cont) } }
+                    if !list.isEmpty, !cont.isEmpty { WaMore(id: cont) { await load(cont) } }
                 }
                 .padding(MuLook.edge)
             }

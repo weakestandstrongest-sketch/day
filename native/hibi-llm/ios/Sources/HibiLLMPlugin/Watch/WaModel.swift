@@ -440,7 +440,8 @@ final class WaModel {
         for n in [i, i + 1] where shorts.indices.contains(n) && shorts[n].comments == nil { fillShort(shorts[n].id) }
     }
 
-    private func fillShort(_ id: String) {
+    /// 題名・チャンネル・コメントの印など
+    func fillShort(_ id: String) {
         guard asking.insert("s" + id).inserted else { return }
         Task {
             defer { asking.remove("s" + id) }
