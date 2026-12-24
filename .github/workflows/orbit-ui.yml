@@ -29,7 +29,7 @@ jobs:
       - name: Run
         run: |
           mkdir -p /tmp/orbit-shots; cd W
-          xcodebuild test-without-building -project OrbitUI.xcodeproj -scheme OrbitUI -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
+          xcodebuild test-without-building -project OrbitUI.xcodeproj -scheme OrbitUI -destination "id=$D" -derivedDataPath dd -only-testing:OrbitUITests/OrbitUITests/testIntro > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/orbit-shots/log.txt || true
           sed 's/^/TEST G /' /tmp/orbit-shots/gesture.txt | cut -c1-300 | grep -E 'EXCEPTION|types|selector|removed' || true

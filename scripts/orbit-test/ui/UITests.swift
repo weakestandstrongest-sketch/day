@@ -134,12 +134,12 @@ final class OrbitUITests: XCTestCase {
     }
 
     func testIntro() {
-        for look in ["light"] {
+        for look in ["dark", "light"] {
             app.launchArguments = ["intro", look]
             app.launch()
             usleep(3_700_000)
             for i in 0..<9 { shot("intro-\(look)-\(i)"); usleep(120_000) }
-            sleep(3); shot("start-\(look)")
+            for i in 0..<8 { shot("after-\(look)-\(i)"); usleep(700_000) }; say("bar after intro=\(has("検索")) hittable=\(app.buttons["検索"].firstMatch.isHittable)"); shot("start-\(look)")
             app.terminate()
         }
     }
