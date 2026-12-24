@@ -29,8 +29,27 @@ final class MuUITests: XCTestCase {
         drag((0.0, 0.45), (0.85, 0.45)); sleep(2); tell("again"); drag((1.0, 0.45), (0.1, 0.45)); sleep(2); drag((1.0, 0.45), (0.1, 0.45)); sleep(2); tell("all closed")
     }
 
+    func state() -> String { (try? String(contentsOfFile: "/tmp/mu/state.txt", encoding: .utf8)) ?? "" }
+    /// タブを押して、ほんとうに切りかわったかまで見る。落ちた回数を残す
+    @discardableResult func go(_ label: String, _ want: String) -> Int {
+        for n in 1...4 {
+            let b = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            guard b.waitForExistence(timeout: 6) else { say("MISSING \(label)"); return 0 }
+            let r = b.frame, hit = b.isHittable; b.tap(); sleep(3)
+            if state().contains(want) { say("GO \(label) try \(n) hit=\(hit) \(r)"); return n }
+            say("LOST \(label) try \(n) hit=\(hit) \(r)")
+        }
+        return 0
+    }
+    /// 開いた直後から何度も切りかえて、押しても効かないことがあるかを数える
+    func testTabs() {
+        start()
+        for _ in 0..<6 { go("短い動画", "tab=short"); go("動画", "tab=video"); go("検索", "tab=search"); go("動画", "tab=video") }
+        tell("tabs"); shot("tabs")
+    }
+
     func testShort() {
-        start(); sleep(8); tap("短い動画"); sleep(12); tell("short"); shot("short"); app.swipeUp(); sleep(6); tell("short 2"); shot("short2"); app.swipeUp(); sleep(6); app.swipeUp(); sleep(6); tell("short 4"); sleep(12); tell("loops"); p(0.5, 0.4).tap(); tell("short paused"); shot("short-paused"); p(0.5, 0.4).tap(); tell("short resumed")
+        start(); sleep(8); go("短い動画", "tab=short"); sleep(12); tell("short"); shot("short"); app.swipeUp(); sleep(6); tell("short 2"); shot("short2"); app.swipeUp(); sleep(6); app.swipeUp(); sleep(6); tell("short 4"); sleep(12); tell("loops"); p(0.5, 0.4).tap(); tell("short paused"); shot("short-paused"); p(0.5, 0.4).tap(); tell("short resumed")
         tap("コメント"); sleep(5); shot("short-comments"); drag((0.5, 0.52), (0.5, 0.98)); sleep(2); tap("リール"); sleep(9); tell("reels"); shot("reels"); tap("ショート"); sleep(4); tell("back to short")
         tap("動画"); sleep(2); tell("left short")
     }
