@@ -1,0 +1,7 @@
+name: SC
+options: { bundleIdPrefix: test.sc, deploymentTarget: { iOS: "17.0" } }
+targets:
+  Dummy: { type: application, platform: iOS, sources: [D], settings: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: test.sc.dummy } }
+  SCUI: { type: bundle.ui-testing, platform: iOS, sources: [T], dependencies: [{ target: Dummy }], settings: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Dummy } }
+schemes:
+  SCUI: { build: { targets: { Dummy: all, SCUI: [test] } }, test: { targets: [SCUI] } }

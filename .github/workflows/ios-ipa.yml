@@ -1,29 +1,15 @@
 # ひび手帳の iOS アプリ（署名なし IPA）を作る。
 # GitHub の標準 macOS ランナー（無料枠）で、Capacitor 8 の iOS プロジェクトを毎回作り直してビルドする。
 # できた IPA は Artifacts「hibi-unsigned-ipa」に 7 日間置く。iPhone には AltStore などで個人署名して入れる。
-name: iOS IPA (unsigned)
+name: Shortcut test
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - index.html
-      - manifest.webmanifest
-      - sw.js
-      - privacy.html
-      - icons/**
-      - startup/**
-      - ios-assets/**
-      - package.json
-      - package-lock.json
-      - capacitor.config.ts
-      - scripts/**
-      - native/**
-      - .github/workflows/ios-ipa.yml
+    branches: [claude/shortcut-test]
 
 concurrency:
-  group: ios-ipa-${{ github.ref }}
+  group: sc-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -52,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: native/hibi-llm/ios/llama.xcframework
-          key: llama-xcframework-${{ env.LLAMA_CPP_REF }}-ios-device-v1
+          key: llama-xcframework-${{ env.LLAMA_CPP_REF }}-ios-sim-v1
 
       - name: Build llama.cpp for iOS
         if: steps.llama-cache.outputs.cache-hit != 'true'
@@ -60,7 +46,7 @@ jobs:
           set -euo pipefail
           git clone -q --depth 1 --branch "$LLAMA_CPP_REF" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"
           cd "$RUNNER_TEMP/llama.cpp"
-          ./build-xcframework.sh ios-device
+          ./build-xcframework.sh ios-sim
           mkdir -p "$GITHUB_WORKSPACE/native/hibi-llm/ios"
           rm -rf "$GITHUB_WORKSPACE/native/hibi-llm/ios/llama.xcframework"
           cp -R build-apple/llama.xcframework "$GITHUB_WORKSPACE/native/hibi-llm/ios/"
@@ -112,59 +98,30 @@ jobs:
           node -v
           grep -m1 IPHONEOS_DEPLOYMENT_TARGET ios/App/App.xcodeproj/project.pbxproj
 
-      - name: Build (Release, no signing)
+      - name: Build for the simulator
         run: |
           set -o pipefail
-          cd ios/App
-          # Capacitor 8 は Swift Package Manager（App.xcodeproj）。CocoaPods のときは App.xcworkspace を使う
-          if [ -d App.xcworkspace ]; then TARGET=(-workspace App.xcworkspace); else TARGET=(-project App.xcodeproj); fi
-          xcodebuild "${TARGET[@]}" \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/dd" \
-            TARGETED_DEVICE_FAMILY=1 \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-
-      - name: Make IPA
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
+          x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
+          echo "D=$D" >> $GITHUB_ENV; (xcrun simctl boot $D; xcrun simctl bootstatus $D) > /dev/null 2>&1 &
+          (which xcodegen || brew install -q xcodegen) > /dev/null
+          mkdir -p W/D W/T /tmp/sc; cp scripts/sc-test/D.swift W/D/; cp scripts/sc-test/T.swift W/T/; cp scripts/sc-test/project.yml W/
+          (cd W; xcodegen -q)
+          (cd ios/App; xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination "id=$D" -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 build > /tmp/b1.log 2>&1) || { grep "error:" /tmp/b1.log | sort -u | head -40; exit 1; }
+          (cd W; xcodebuild build-for-testing -project SC.xcodeproj -scheme SCUI -destination "id=$D" -derivedDataPath dd > /tmp/b2.log 2>&1) || { grep "error:" /tmp/b2.log | sort -u | head; exit 1; }
+          APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/App.app)
+          grep -o 'HibiOpen[A-Za-z]*Intent' -r "$APP/Metadata.appintents" -h | sort | uniq -c | sed 's/^/TEST meta /'
+          cp -R ios-assets/ja.lproj "$APP/" || true
+          codesign -f -s - "$APP"
+      - name: Run
         run: |
-          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/App.app"
-          test -d "$APP"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
-          # the home screen name in Japanese (Info.plist keeps the plain "Hibi" that AltStore can register with Apple)
-          cp -R ios-assets/ja.lproj "$APP/"
-          plutil -lint "$APP/ja.lproj/InfoPlist.strings"
-          # sign each part ad hoc with the App Group, so AltStore registers it (the app and the widget share 「今日の予定」 there)
-          test -d "$APP/PlugIns/HibiWidgets.appex"
-          for f in "$APP"/Frameworks/*; do codesign -f -s - "$f"; done
-          codesign -f -s - --entitlements ios-assets/hibi-widgets.entitlements "$APP/PlugIns/HibiWidgets.appex"
-          codesign -f -s - --entitlements ios-assets/hibi.entitlements "$APP"
-          codesign -d --entitlements - "$APP" | grep -c application-groups
-          rm -rf Payload hibi-unsigned.ipa
-          mkdir Payload
-          cp -R "$APP" Payload/
-          # ditto keeps the bundle as it is (symlinks, permissions); the result is a normal ZIP named .ipa
-          ditto -c -k --sequesterRsrc --keepParent Payload hibi-unsigned.ipa
-          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/Info.plist$'
-          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/Frameworks/llama.framework/llama$'
-          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/PlugIns/HibiWidgets.appex/HibiWidgets$'
-          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/ja.lproj/InfoPlist.strings$'
-          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/public/index.html$'
-          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/public/hibi2/ai/mainichi-ai.js$'
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :NSFaceIDUsageDescription' "$APP/Info.plist"
-          unzip -l hibi-unsigned.ipa | grep ' Payload/App.app/' | head -5
-          ls -lh hibi-unsigned.ipa
-
-      - uses: actions/upload-artifact@v5
-        with:
-          name: hibi-unsigned-ipa
-          path: hibi-unsigned.ipa
-          retention-days: 7
-          if-no-files-found: error
+          B=jp.weakestandstrongest.hibi; APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl spawn $D defaults write -g AppleLanguages -array ja; xcrun simctl spawn $D defaults write -g AppleLocale ja_JP
+          xcrun simctl shutdown $D; xcrun simctl boot $D; xcrun simctl bootstatus $D > /dev/null; xcrun simctl ui $D appearance dark
+          xcrun simctl install $D "$APP"
+          put() { xcrun simctl spawn $D defaults write $B hibi.intent $1; xcrun simctl spawn $D defaults write $B hibi.intent.at -float $(date +%s); }
+          put music; xcrun simctl launch $D $B; sleep 14; xcrun simctl io $D screenshot --type=jpeg /tmp/sc/x-cold-music.jpg
+          (cd W; perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -project SC.xcodeproj -scheme SCUI -destination "id=$D" -derivedDataPath dd 2>&1 | grep -E "^TEST|error:|passed|failed" | cut -c1-1500 || true)
+          for f in /tmp/sc/*.jpg; do sips -Z 900 "$f" > /dev/null; n=$(basename $f .jpg); echo "IMG $n BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG $n END"; done
