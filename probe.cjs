@@ -1,13 +1,12 @@
-const { webkit, devices } = require('playwright');
 (async () => {
-  const b = await webkit.launch(), c = await b.newContext({ ...devices['iPhone 15'], locale: 'ja-JP' }), p = await c.newPage(), seen = [];
-  p.on('response', async r => { const u = r.url(); if (/\.js(\?|$)|\/js\/|kevlar|mweb|player/.test(u) && /javascript/.test(r.headers()['content-type'] || '')) { try { seen.push([u, await r.text()]); } catch (e) {} } });
-  await p.goto('https://m.youtube.com/watch?v=FM1Vsa8A9kE', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(12000);
-  for (const [u, t] of seen) {
-    console.log('INFO', u.slice(0, 110), t.length); const done = [];
-    for (const k of ['presentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitPresentationMode', 'webkitSetPresentationMode', 'pictureInPictureElement', 'autoPictureInPicture', 'disablePictureInPicture', 'background_playback', 'backgroundability', 'pagehide', '"freeze"'])
-      for (let i = t.indexOf(k), n = 0; i >= 0 && n < 7; i = t.indexOf(k, i + 1)) { if (done.some(x => Math.abs(x - i) < 180)) continue; done.push(i); n++; console.log('INFO  [' + k + '] ' + t.slice(Math.max(0, i - 260), i + 260).replace(/\s+/g, ' ')); }
+  const t = await (await fetch('https://m.youtube.com/s/player/e03ac44d/player-plasma-es6-tcl-ja_JP.vflset/base.js')).text(); console.log('INFO len', t.length);
+  // 文字の表（{ 区切り）と、その名前・番号
+  const i0 = t.indexOf('webkitpresentationmodechanged{'), m = [...t.slice(0, i0).matchAll(/([\w$]+)=(["'`])/g)].pop(), q = m[2], s0 = m.index + m[0].length, e0 = t.indexOf(q + '.split("{")', s0); const tbl = t.slice(s0, e0 > 0 ? e0 : t.indexOf(q + '.split', s0)).split('{'), T = m[1];
+  console.log('INFO table', T, tbl.length); const esc = T.replace(/\$/g, '\\$');
+  const dec = s => s.replace(new RegExp('(?<![\\w$])' + esc + '\\[(\\d+)\\]', 'g'), (_, n) => JSON.stringify(tbl[n]));
+  const at = new Set(); const show = (i, why, a = 500, b = 900) => { for (const x of at) if (Math.abs(x - i) < 500) return; at.add(i); console.log('INFO [' + why + '] ' + dec(t.slice(Math.max(0, i - a), i + b)).replace(/\s+/g, ' ')); };
+  for (const k of ['uniplayer_block_pip', 'html5_block_pip_non_mse', 'html5_block_pip_with_events', 'html5_block_pip_safari_delay', 'html5_prevent_mobile_background_play', 'webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitPresentationMode', 'disablePictureInPicture']) {
+    const n = tbl.findIndex(x => x === k || x.startsWith(k)); if (n >= 0) for (const r of t.matchAll(new RegExp('(?<![\\w$])' + esc + '\\[' + n + '\\]', 'g'))) show(r.index, k + '#');
+    for (const r of t.matchAll(new RegExp('"' + k, 'g'))) show(r.index, k);
   }
-  console.log('INFO flags', JSON.stringify(await p.evaluate(() => { const f = (window.ytcfg && ytcfg.get('EXPERIMENT_FLAGS')) || {}, w = JSON.stringify(ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS') || {}); return { f: Object.keys(f).filter(k => /pip|picture|background/i.test(k)).map(k => k + '=' + f[k]), w: (decodeURIComponent(w).match(/[a-z_0-9]*(?:pip|picture_in|background)[a-z_0-9]*=[^&"]*/gi) || []).slice(0, 40) }; })));
-  await b.close();
 })();
