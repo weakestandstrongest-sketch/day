@@ -189,9 +189,14 @@ struct MuLogin: UIViewRepresentable {
 /// ひび手帳に重ねる画面
 @MainActor
 enum MuHost {
+    private static weak var player: MuPlayer?
+    static func stage(_ on: Bool) { player?.onStage = on }
+
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）
-        let h = UIHostingController(rootView: MuRoot(player: MuPlayer()))
+        let p = MuPlayer()
+        player = p
+        let h = UIHostingController(rootView: MuRoot(player: p))
         h.view.backgroundColor = .black
         h.overrideUserInterfaceStyle = .dark
         return h
