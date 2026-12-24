@@ -1,1 +1,1 @@
-55d46570ef91892cf967d924673e2345cbc1576d In the iPhone app: photos through the phone's own camera (behind the page), tap to focus, slide for brightness; falls back to the web camera
+289f7c677277b31ac0933bec954cf60ad5bc123f Native camera: keep the frame marks on their own layers
