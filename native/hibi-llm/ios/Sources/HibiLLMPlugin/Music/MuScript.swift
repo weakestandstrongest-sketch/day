@@ -48,6 +48,8 @@ enum MuScript {
       if (w && /^RD/.test(w.playlistId || '')) it.radio = w.playlistId;
     });
   }
+  // 動く映像のあるもの（ミュージックビデオなど）か。曲だけのものは、ジャケットの静止画が入っているだけ
+  function moving(w) { var t = ''; try { t = w.watchEndpointMusicSupportedConfigs.watchEndpointMusicConfig.musicVideoType || ''; } catch (e) {} return !!t && !/_ATV$/.test(t); }
   function blank() { return { kind: '', id: '', title: '', sub: '', artists: [], album: null, art: '', dur: 0, explicit: false, playlist: '', params: '', radio: '', wide: false }; }
   function explicit(badges) { return JSON.stringify(badges || []).indexOf('EXPLICIT') >= 0; }
 
@@ -65,7 +67,7 @@ enum MuScript {
     var play = r.overlay && r.overlay.musicItemThumbnailOverlayRenderer && r.overlay.musicItemThumbnailOverlayRenderer.content;
     play = play && play.musicPlayButtonRenderer && play.musicPlayButtonRenderer.playNavigationEndpoint;
     if (b && kindOf(b)) { it.kind = kindOf(b); it.id = b.browseId; it.params = b.params || ''; it.playlist = (play && play.watchPlaylistEndpoint && play.watchPlaylistEndpoint.playlistId) || ''; }
-    else { w = w || (play && play.watchEndpoint); if (!w || !w.videoId) return null; it.kind = 'song'; it.id = w.videoId; it.gone = r.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT'; }
+    else { w = w || (play && play.watchEndpoint); if (!w || !w.videoId) return null; it.kind = 'song'; it.id = w.videoId; it.video = moving(play && play.watchEndpoint) || moving(t0 && t0.navigationEndpoint && t0.navigationEndpoint.watchEndpoint) || moving(w); it.gone = r.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT'; }
     return it.title ? it : null;
   }
   function card(r) {
@@ -74,7 +76,7 @@ enum MuScript {
     it.art = art(r.thumbnailRenderer); it.explicit = explicit(r.subtitleBadges); fromMenu(r.menu, it);
     it.wide = r.aspectRatio === 'MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_RECTANGLE_16_9';
     var o = r.thumbnailOverlay && r.thumbnailOverlay.musicItemThumbnailOverlayRenderer, p = o && o.content && o.content.musicPlayButtonRenderer && o.content.musicPlayButtonRenderer.playNavigationEndpoint;
-    if (w && w.videoId) { it.kind = 'song'; it.id = w.videoId; }
+    if (w && w.videoId) { it.kind = 'song'; it.id = w.videoId; it.video = moving(w); }
     else if (b && kindOf(b)) { it.kind = kindOf(b); it.id = b.browseId; it.params = b.params || ''; it.playlist = (p && p.watchPlaylistEndpoint && p.watchPlaylistEndpoint.playlistId) || ''; }
     else if (nav.watchPlaylistEndpoint) { it.kind = 'mix'; it.id = nav.watchPlaylistEndpoint.playlistId; it.playlist = it.id; it.params = nav.watchPlaylistEndpoint.params || ''; }
     else return null;
@@ -87,9 +89,12 @@ enum MuScript {
     return it;
   }
   function panelVideo(x) {
-    var r = x.playlistPanelVideoRenderer || (x.playlistPanelVideoWrapperRenderer && x.playlistPanelVideoWrapperRenderer.primaryRenderer.playlistPanelVideoRenderer); if (!r || !r.videoId) return null;
+    var wrap = x.playlistPanelVideoWrapperRenderer, r = x.playlistPanelVideoRenderer || (wrap && wrap.primaryRenderer.playlistPanelVideoRenderer); if (!r || !r.videoId) return null;
     var it = blank(); it.kind = 'song'; it.id = r.videoId; it.title = text(r.title); it.sub = text(r.shortBylineText) || text(r.longBylineText); credits(runs(r.longBylineText), it);
-    it.dur = secs(text(r.lengthText)); it.art = art(r.thumbnail); it.explicit = explicit(r.badges); fromMenu(r.menu, it); return it;
+    it.dur = secs(text(r.lengthText)); it.art = art(r.thumbnail); it.explicit = explicit(r.badges); fromMenu(r.menu, it); it.video = moving(r.navigationEndpoint && r.navigationEndpoint.watchEndpoint);
+    // 同じ曲の、もう一方（曲なら動画、動画なら曲）
+    var o = arr(wrap && wrap.counterpart)[0], q = o && o.counterpartRenderer && panelVideo(o.counterpartRenderer); if (q && !q.video !== !it.video) it.pair = [q];
+    return it;
   }
   function item(x) {
     if (x.musicResponsiveListItemRenderer) return listItem(x.musicResponsiveListItemRenderer);
@@ -122,7 +127,7 @@ enum MuScript {
       else if (g) { var gl = items(g.items); out = { title: text(g.header && g.header.gridHeaderRenderer && g.header.gridHeaderRenderer.title), sub: '', items: gl, more: null, style: gl[0] && gl[0].kind === 'mood' ? 'moods' : 'grid', cont: cont(g) }; }
       else if (k) {
         var t = blank(), r0 = runs(k.title)[0] || {}, n = r0.navigationEndpoint || {}; t.title = text(k.title); t.sub = text(k.subtitle); credits(runs(k.subtitle), t); t.art = art(k.thumbnail); fromMenu(k.menu, t); t.explicit = explicit(k.subtitleBadges);
-        if (n.watchEndpoint) { t.kind = 'song'; t.id = n.watchEndpoint.videoId; } else if (n.browseEndpoint) { t.kind = kindOf(n.browseEndpoint); t.id = n.browseEndpoint.browseId; }
+        if (n.watchEndpoint) { t.kind = 'song'; t.id = n.watchEndpoint.videoId; t.video = moving(n.watchEndpoint); } else if (n.browseEndpoint) { t.kind = kindOf(n.browseEndpoint); t.id = n.browseEndpoint.browseId; }
         var kl = items(k.contents); if (t.kind === 'artist') kl.forEach(function (i) { if (i.kind === 'song' && !i.artists.some(function (a) { return a.name; })) i.artists = [{ name: t.title, id: t.id }]; });
         if (t.kind) page.shelves.push({ title: '', sub: '', items: [t].concat(kl), more: null, style: 'top' });
       } else if (d && !page.desc) page.desc = text(d.description);
@@ -250,6 +255,28 @@ enum MuScript {
   mu.pause = function () { var v = V(); if (v) v.pause(); };
   mu.resume = function () { var v = V(); if (v) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } };
   mu.seek = function (t) { var p = P(), v = V(); if (p && p.seekTo) p.seekTo(t, true); else if (v) v.currentTime = t; setTimeout(function () { tell('time'); }, 150); };
+  // 映像を、このページいっぱいに出す（ページは動画の置き場所に移されている）。上にある部品ごと押し広げる
+  var staged = false;
+  function stage() {
+    var v = V(); if (!v) return;
+    for (var e = v; e && e !== document.documentElement; e = e.parentElement) if (!e.hasAttribute('mu-up')) e.setAttribute('mu-up', '');
+  }
+  mu.stage = function (on) {
+    staged = on;
+    if (on && !document.getElementById('mu-up')) {
+      var s = document.createElement('style'); s.id = 'mu-up';
+      s.textContent = '[mu-up]{display:block!important;visibility:visible!important;opacity:1!important;transform:none!important;translate:none!important;scale:none!important;filter:none!important;contain:none!important;clip-path:none!important;perspective:none!important;will-change:auto!important;transition:none!important;animation:none!important;overflow:visible!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border-radius:0!important;z-index:2147483647!important;background:#000!important}video[mu-up]{object-fit:contain!important}';
+      document.documentElement.appendChild(s);
+    }
+    if (on) stage(); else document.querySelectorAll('[mu-up]').forEach(function (e) { e.removeAttribute('mu-up'); });
+    window.dispatchEvent(new Event('resize')); // 大きさに合った画質になるように
+  };
+  setInterval(function () { if (staged) stage(); }, 700);
+  // 全画面から戻ると iPhone が止めるので、鳴っていたなら続ける
+  var haltedAt = 0;
+  window.addEventListener('pause', function (e) { if (e.target === V()) haltedAt = Date.now(); }, true);
+  window.addEventListener('webkitendfullscreen', function () { [100, 500].forEach(function (t) { setTimeout(function () { var v = V(); if (v && v.paused && !v.ended && Date.now() - haltedAt < 1200) mu.resume(); }, t); }); }, true);
+  mu.full = function () { var v = V(); if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen(); };
   mu.rate = function (r) { rate = r; var v = V(); if (v) v.playbackRate = r; };
   mu.stop = function () { next = []; over = false; mu.pause(); want = null; };
   mu.state = function () { var v = V(); return JSON.stringify({ player: !!(P() && P().loadVideoById), id: mine(), want: want && want.id, t: v && v.currentTime, d: v && v.duration, paused: v && v.paused, muted: v && v.muted, status: P() && P().getPlayerResponse && (P().getPlayerResponse() || {}).playabilityStatus }); };

@@ -12,19 +12,23 @@ struct MuNowPlaying: View {
     /// 歌詞を読んでいるあいだ、下の操作を隠す
     @State private var quiet = false
     @State private var quietTask: Task<Void, Never>?
-    @State private var askTimer = false
+    @State private var filmTouched = false
     @Namespace private var space
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {
-                MuBackdrop(item: player.current, dim: face == .cover ? 0.38 : 0.58)
-                if face == .cover { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
+                let film = face == .cover && player.showsVideo
+                MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
+                if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
                 VStack(spacing: 0) {
                     grabber.padding(.top, insets.top + 4)
                     switch face {
-                    case .cover: Spacer(minLength: 0)
+                    case .cover:
+                        if player.hasVideo { kindSwitch.padding(.top, 10) }
+                        Spacer(minLength: 0)
+                        if film { screen(w); Spacer(minLength: 0) }
                     case .lyrics: smallHead; MuLyrics(touched: { wake() }).transition(.opacity)
                     case .queue: smallHead; MuQueueList().transition(.opacity)
                     }
@@ -37,6 +41,44 @@ struct MuNowPlaying: View {
         }
         .onAppear { player.loadLyrics() }
         .onChange(of: player.current?.id) { player.loadLyrics() }
+        .onChange(of: player.showPlayer) { if player.showPlayer { player.findPair() } }
+    }
+
+    /// 曲（ヘッドホン）と動画の切りかえ
+    private var kindSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach([false, true], id: \.self) { film in
+                let on = player.showsVideo == film
+                Button { guard !on else { return }; Haptic.tick(); withAnimation(MuLook.spring) { player.setVideo(film) } } label: {
+                    Image(systemName: film ? "play.rectangle.fill" : "headphones").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.55))
+                        .frame(width: 52, height: 34).background { if on { Capsule().fill(.white.opacity(0.22)).matchedGeometryEffect(id: "kind", in: space) } }.contentShape(Capsule())
+                }
+                .buttonStyle(.plain).accessibilityLabel(film ? "動画" : "曲だけ").accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3).background(.black.opacity(0.35), in: Capsule())
+    }
+
+    /// 動画。触ると、全画面にするボタンが出る
+    private func screen(_ w: CGFloat) -> some View {
+        ZStack {
+            Color.black
+            // 再生画面が出ているあいだだけ、映像のページをここに置く
+            if player.showPlayer, player.onStage { MuScreen(engine: player.engine) }
+            if player.waiting { ProgressView().controlSize(.large).tint(.white) }
+        }
+        .frame(width: w, height: w * 9 / 16)
+        .overlay {
+            Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation(.easeOut(duration: 0.2)) { filmTouched.toggle() } }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if filmTouched {
+                Button { Haptic.tap(); filmTouched = false; player.fullScreen() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40).background(.black.opacity(0.55), in: Circle()).padding(8) }
+                    .buttonStyle(MuPress()).accessibilityLabel("全画面").transition(.opacity)
+            }
+        }
+        .task(id: filmTouched) { if filmTouched { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { withAnimation { filmTouched = false } } } }
+        .accessibilityElement(children: .contain).accessibilityLabel("動画")
     }
 
     private func bigArt(_ w: CGFloat, _ h: CGFloat) -> some View {
@@ -165,6 +207,28 @@ struct MuNowPlaying: View {
         quietTask = Task { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled, face == .lyrics, player.playing, !player.lyrics.isEmpty { withAnimation(MuLook.spring) { quiet = true } } }
     }
     private func openArtist() { if let a = player.current?.artists.first(where: { !$0.id.isEmpty }) { close(); nav.go(.item(MuItem(kind: "artist", id: a.id, title: a.name))) } }
+}
+
+/// 映像の置き場所：音を鳴らしているページを、そのままここへ移す。片づけるときは、音が切れないよう先に元の場所へ戻す
+struct MuScreen: UIViewRepresentable {
+    let engine: MuEngine
+    func makeUIView(context: Context) -> Holder { Holder(engine) }
+    func updateUIView(_ v: Holder, context: Context) {}
+
+    final class Holder: UIView {
+        private let engine: MuEngine
+        init(_ engine: MuEngine) { self.engine = engine; super.init(frame: .zero); backgroundColor = .black; clipsToBounds = true; isUserInteractionEnabled = false }
+        required init?(coder: NSCoder) { nil }
+        override func didMoveToWindow() {
+            guard window != nil else { return }
+            engine.webView.scrollView.contentInsetAdjustmentBehavior = .never
+            engine.webView.frame = bounds
+            addSubview(engine.webView)
+            Task { [engine] in _ = try? await engine.run("__mu.stage(true)") }
+        }
+        override func layoutSubviews() { super.layoutSubviews(); if engine.webView.superview === self { engine.webView.frame = bounds } }
+        override func willMove(toWindow new: UIWindow?) { if new == nil, engine.webView.superview === self { engine.tuckAway(in: window) }; super.willMove(toWindow: new) }
+    }
 }
 
 /// 半透明の丸い地

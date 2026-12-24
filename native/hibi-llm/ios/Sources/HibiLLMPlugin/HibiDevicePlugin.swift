@@ -243,7 +243,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let web = self.bridge?.webView
             let open: Bool = MainActor.assumeIsolated {
                 let m = EdgeApps.music
-                if m.onChange == nil { m.onChange = { [weak self] open in self?.notifyListeners("music", data: ["open": open]) } }
+                if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
                 m.arm(call.getBool("on") ?? false, vc: vc, webView: web)
                 return m.isOpen
             }

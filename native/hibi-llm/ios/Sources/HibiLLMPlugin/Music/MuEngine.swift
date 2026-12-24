@@ -101,6 +101,14 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         return await waitForPlayer()
     }
 
+    /// 音だけのときの置き場所：ひび手帳の画面のうしろ
+    func tuckAway(in window: UIWindow?) {
+        guard let window = window ?? webView.window else { return }
+        webView.frame = window.bounds
+        window.insertSubview(webView, at: 0)
+        Task { _ = try? await run("__mu.stage(false)") }
+    }
+
     /// プレーヤーが出てくるまで待つ
     func waitForPlayer() async -> Bool {
         for _ in 0..<40 {
