@@ -376,7 +376,12 @@ html.nui [data-act="editEvent"],html.nui [data-act="editEntry"]{-webkit-touch-ca
 #camApp.on{visibility:visible}
 #camApp.open{--kp:1}
 #camApp.drag{transition:none}
-#camApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block}
+#camApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block;color-scheme:dark}
+/* アプリ版：映像は、このページのうしろに iPhone が映す。カメラが開ききっているあいだだけ、手前のものを透かす */
+html.cam-thru,html.cam-thru body{background:transparent!important}
+html.cam-thru body>*:not(#camApp):not(#pdApp):not(#alRing):not(#toast){opacity:0!important}
+html.cam-thru body::before,html.cam-thru body::after{display:none!important}
+html.cam-thru #camApp,html.cam-thru #camApp iframe{background:transparent;box-shadow:none}
 #camApp .cam-edge{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:2;touch-action:none}
 #camApp .cam-redge{position:absolute;right:0;top:0;bottom:0;width:22px;z-index:2;touch-action:none}
 
@@ -6720,6 +6725,23 @@ if (NATIVE) document.documentElement.classList.add('isapp');
 let kmEl = null, kmSw = null;
 const kmOpenNow = () => !!(kmEl && kmEl.classList.contains('open'));
 const kmTell = on => { try { kmEl.querySelector('iframe').contentWindow.postMessage({ type: 'hibi:visible', on }, location.origin); } catch (e) {} };
+// camera/ から使う、iPhone のカメラ（アプリ版だけ）。thru：映像が見えるように手前を透かす（開ききっていて、動かしていないとき）
+let kmLive = false, kmThruT = 0;
+function kmThru() {
+  clearTimeout(kmThruT);
+  const want = kmLive && kmOpenNow() && !kmEl.classList.contains('drag') && !document.documentElement.classList.contains('al-on');
+  const set = on => { if (document.documentElement.classList.contains('cam-thru') === on) return; document.documentElement.classList.toggle('cam-thru', on); DEVP().camThrough({ on }).catch(() => {}); try { kmEl.querySelector('iframe').contentWindow.postMessage({ type: 'hibi:cam-thru', on }, location.origin); } catch (e) {} };
+  if (want) kmThruT = setTimeout(() => set(true), Math.max(0, 460 - (Date.now() - kmOpenedAt))); else if (NATIVE) set(false);
+}
+let kmOpenedAt = 0;
+if (NATIVE) window.hibiCam = {
+  start: async o => { const D = DEVP(); if (!D || !D.camStart) throw new Error('none'); const r = await D.camStart(o); return r; },
+  live: on => { kmLive = on; kmThru(); },
+  stop: () => { kmLive = false; kmThru(); return DEVP().camStop().catch(() => {}); },
+  set: o => DEVP().camSet(o).catch(() => {}),
+  still: async () => { const r = await DEVP().camStill(); return r && r.data ? 'data:image/jpeg;base64,' + r.data : ''; },
+  shoot: () => DEVP().camShoot(),
+};
 function kmPane() {
   if (kmEl) return kmEl;
   kmEl = document.createElement('div'); kmEl.id = 'camApp'; kmEl.setAttribute('role', 'dialog'); kmEl.setAttribute('aria-label', 'カメラ');
@@ -6727,13 +6749,13 @@ function kmPane() {
   document.body.append(kmEl);
   // 右端から左へ：写真をPDFに（カメラの中は指の動きがひび手帳に届かないので、右端に受ける帯を置く）
   kmEl.querySelector('.cam-redge').addEventListener('touchstart', e => { if (!kmOpenNow() || pdOpenNow() || e.touches.length !== 1) return; pdSw = { x: e.touches[0].clientX, y: e.touches[0].clientY, close: false, on: false, dx: 0 }; }, { passive: true });
-  kmEl.querySelector('.cam-edge').addEventListener('touchstart', e => { if (!kmOpenNow()) return; kmSw = { x: e.touches[0].clientX, y: e.touches[0].clientY, close: true, on: false, dx: 0 }; }, { passive: true });
+  kmEl.querySelector('.cam-edge').addEventListener('touchstart', e => { if (!kmOpenNow()) return; kmSw = { x: e.touches[0].clientX, y: e.touches[0].clientY, close: true, on: false, dx: 0 }; if (kmLive) try { kmEl.querySelector('iframe').contentWindow.postMessage({ type: 'hibi:cam-still' }, location.origin); } catch (err) {} }, { passive: true });
   return kmEl;
 }
 function kmSettle(open) {
   const el = kmPane(); el.classList.remove('drag'); el.style.removeProperty('--kp');
-  if (open) { el.classList.add('on', 'open'); kmTell(true); haptic('light'); }
-  else { el.classList.remove('open'); kmTell(false); setTimeout(() => { if (!kmOpenNow()) el.classList.remove('on'); nbSync(); }, 440); }
+  if (open) { if (!kmOpenNow()) kmOpenedAt = Date.now(); el.classList.add('on', 'open'); kmTell(true); haptic('light'); if (kmLive) kmThru(); }
+  else { el.classList.remove('open'); if (kmLive) kmThru(); kmTell(false); setTimeout(() => { if (!kmOpenNow()) el.classList.remove('on'); nbSync(); }, 440); }
   nbSync();
 }
 document.addEventListener('touchstart', e => {
@@ -6746,7 +6768,7 @@ document.addEventListener('touchmove', e => {
   if (!kmSw.on) {
     if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { kmSw = null; return; }
     if (kmSw.close ? dx < 12 : dx > -12) return;
-    kmSw.on = true; const el = kmPane(); el.classList.add('on', 'drag'); if (!kmSw.close) kmTell(true); nbSync();
+    kmSw.on = true; const el = kmPane(); el.classList.add('on', 'drag'); if (!kmSw.close) kmTell(true); else if (kmLive) kmThru(); nbSync();
   }
   e.preventDefault(); kmSw.dx = dx; kmSw.v = (kmSw.v || 0) * 0.5 + (t.clientX - (kmSw.lx ?? t.clientX)) * 0.5; kmSw.lx = t.clientX;
   const p = kmSw.close ? 1 - dx / innerWidth : -dx / innerWidth;
