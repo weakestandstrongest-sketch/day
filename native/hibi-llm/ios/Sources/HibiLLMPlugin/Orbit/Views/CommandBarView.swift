@@ -9,6 +9,8 @@ struct CommandBarView: View {
     @FocusState private var focused: Bool
     /// 開いた直後だけ、入っている URL をまるごと選んでおく（そのまま打てば置きかわる）
     @State private var selectsURL = false
+    /// 欄に実際に入力できるようになった
+    @State private var began = false
     @State private var urlField: UITextField?
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -127,11 +129,22 @@ struct CommandBarView: View {
                 .padding(.bottom, 8)
             }
         }
+        .task {
+            // 出たとたんの focused = true は、画面が重いと効かないことがある。キーボードが出ていなければ、もう一度
+            for _ in 0..<4 {
+                try? await Task.sleep(for: .milliseconds(350))
+                if Task.isCancelled || began { return }
+                focused = false
+                await Task.yield()
+                focused = true
+            }
+        }
         .onAppear {
             if let url = app.tabs.current?.url { text = url.absoluteString; selectsURL = true }
             focused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            began = true
             guard selectsURL, let field = note.object as? UITextField else { return }
             selectsURL = false
             // 始まった瞬間はカーソルが末尾に置き直されるので、そのあとで選ぶ

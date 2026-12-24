@@ -1,11 +1,11 @@
-name: Music UI test
+name: Watch UI test
 on:
   push:
-    branches: [claude/music-test]
+    branches: [claude/watch-test]
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["test4Video", "test6Back"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testVideo", "testShort", "testSites"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -14,9 +14,9 @@ jobs:
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music
-          python3 scripts/music-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
-          cp scripts/music-test/App.swift W/src/; cp scripts/music-test/UITests.swift W/tests/; cp scripts/music-test/project.yml W/
+          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp -R $P/Watch W/src/Watch; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift W/src/
+          python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
+          cp scripts/watch-test/App.swift W/src/; cp scripts/watch-test/UITests.swift W/tests/; cp scripts/watch-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
@@ -24,7 +24,7 @@ jobs:
           x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
           echo "D=$D" >> $GITHUB_ENV
           xcodebuild build-for-testing -project MuUI.xcodeproj -scheme MuUI -destination "id=$D" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
-          grep -E "warning:.*Music/" build.log | sort -u | head -20 || true
+          grep -E "warning:.*(Music|Watch|Edge)" build.log | sort -u | head -20 || true
       - name: Run
         run: |
           cd W

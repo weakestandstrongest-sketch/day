@@ -1,0 +1,42 @@
+import XCTest
+
+final class MuUITests: XCTestCase {
+    let app = XCUIApplication()
+    static var n = 0
+    func shot(_ name: String) { Self.n += 1; try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/mu/\(String(format: "%02d", Self.n))-\(name).png")) }
+    func say(_ s: String) { let u = URL(fileURLWithPath: "/tmp/mu/log.txt"); let old = (try? String(contentsOf: u, encoding: .utf8)) ?? ""; try? (old + s + "\n").write(to: u, atomically: true, encoding: .utf8) }
+    func p(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    func drag(_ a: (CGFloat, CGFloat), _ b: (CGFloat, CGFloat)) { p(a.0, a.1).press(forDuration: 0.03, thenDragTo: p(b.0, b.1), withVelocity: 900, thenHoldForDuration: 0.02) }
+    func tell(_ s: String) { sleep(1); say("\(s) :: \((try? String(contentsOfFile: "/tmp/mu/state.txt", encoding: .utf8)) ?? "")") }
+    @discardableResult func tap(_ label: String) -> Bool {
+        let q = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        guard q.firstMatch.waitForExistence(timeout: 6) else { say("MISSING \(label)"); return false }
+        for i in 0..<min(q.count, 6) { let b = q.element(boundBy: i); if b.isHittable { b.tap(); return true } }
+        say("NOT HITTABLE \(label)"); return false
+    }
+    func start() { continueAfterFailure = true; app.launch(); sleep(6); tell("music"); drag((0.0, 0.45), (0.85, 0.45)); sleep(3); tell("opened by edge") }
+    override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
+
+    func testVideo() {
+        start(); sleep(12); tell("front"); shot("front"); app.swipeUp(); sleep(4); shot("front-down"); app.swipeUp(); app.swipeUp(); sleep(4); shot("front-more"); tell("rows")
+        p(0.5, 0.0).tap(); tap("野球"); sleep(5); shot("genre"); app.swipeUp(); sleep(2); shot("genre-down"); app.swipeUp(); app.swipeUp(); app.swipeUp(); sleep(4); tell("genre more"); tap("音楽"); sleep(4)
+        for _ in 0..<4 { drag((0.8, 0.1), (0.2, 0.1)) }
+        if tap("ジャンルを足す") { sleep(1); let f = app.alerts.textFields.firstMatch; if f.waitForExistence(timeout: 3) { f.typeText("ギター") }; app.alerts.buttons["足す"].tap(); sleep(6); shot("added"); tell("added") }
+        tap("再生"); sleep(9); tell("playing"); shot("player"); p(0.5, 0.15).tap(); sleep(1); shot("controls"); tap("一時停止"); tell("paused"); tap("再生"); tell("resumed"); tap("コメント"); sleep(5); shot("comments"); drag((0.5, 0.52), (0.5, 0.98)); sleep(2)
+        app.swipeUp(); sleep(2); shot("player-down"); app.swipeDown(); sleep(1)
+        drag((0.5, 0.18), (0.5, 0.75)); sleep(2); tell("mini"); shot("mini"); tap("ホーム"); sleep(3); shot("mini-home"); tap("動画"); sleep(1); tap("閉じる"); sleep(1); tell("closed"); shot("closed")
+        drag((1.0, 0.45), (0.1, 0.45)); sleep(2); tell("back to music"); shot("music")
+        drag((0.0, 0.45), (0.85, 0.45)); sleep(2); tell("again"); drag((1.0, 0.45), (0.1, 0.45)); sleep(2); drag((1.0, 0.45), (0.1, 0.45)); sleep(2); tell("all closed")
+    }
+
+    func testShort() {
+        start(); sleep(8); tap("短い動画"); sleep(12); tell("short"); shot("short"); app.swipeUp(); sleep(6); tell("short 2"); shot("short2"); app.swipeUp(); sleep(6); app.swipeUp(); sleep(6); tell("short 4"); sleep(12); tell("loops"); p(0.5, 0.4).tap(); tell("short paused"); shot("short-paused"); p(0.5, 0.4).tap(); tell("short resumed")
+        tap("コメント"); sleep(5); shot("short-comments"); drag((0.5, 0.52), (0.5, 0.98)); sleep(2); tap("リール"); sleep(9); tell("reels"); shot("reels"); tap("ショート"); sleep(4); tell("back to short")
+        tap("動画"); sleep(2); tell("left short")
+    }
+
+    func testSites() {
+        start(); tap("ホーム"); sleep(12); shot("instagram"); tap("X"); sleep(12); shot("x"); tap("Threads"); sleep(12); shot("threads"); tap("メニュー"); sleep(1); shot("menu"); p(0.5, 0.8).tap(); sleep(1); tap("メッセージ"); sleep(10); shot("dm")
+        tap("検索"); sleep(3); shot("search"); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap(); f.typeText("neko"); sleep(3); shot("suggest"); f.typeText("\n") }; sleep(6); tell("results"); shot("results"); tap("X で探す"); sleep(8); shot("x-search"); tell("end")
+    }
+}

@@ -212,21 +212,31 @@ struct MuNowPlaying: View {
 /// 映像の置き場所：音を鳴らしているページを、そのままここへ移す。片づけるときは、音が切れないよう先に元の場所へ戻す
 struct MuScreen: UIViewRepresentable {
     let engine: MuEngine
-    func makeUIView(context: Context) -> Holder { Holder(engine) }
+    /// ページの大きさを何倍にして縮めて見せるか（大きいほど、YouTube がきれいな画質を選ぶ）
+    var dense: CGFloat = 1
+    func makeUIView(context: Context) -> Holder { Holder(engine, dense) }
     func updateUIView(_ v: Holder, context: Context) {}
 
     final class Holder: UIView {
         private let engine: MuEngine
-        init(_ engine: MuEngine) { self.engine = engine; super.init(frame: .zero); backgroundColor = .black; clipsToBounds = true; isUserInteractionEnabled = false }
+        private let dense: CGFloat
+        init(_ engine: MuEngine, _ dense: CGFloat) { self.engine = engine; self.dense = dense; super.init(frame: .zero); backgroundColor = .black; clipsToBounds = true; isUserInteractionEnabled = false }
         required init?(coder: NSCoder) { nil }
         override func didMoveToWindow() {
             guard window != nil else { return }
             engine.webView.scrollView.contentInsetAdjustmentBehavior = .never
-            engine.webView.frame = bounds
+            fit()
             addSubview(engine.webView)
             Task { [engine] in _ = try? await engine.run("__mu.stage(true)") }
         }
-        override func layoutSubviews() { super.layoutSubviews(); if engine.webView.superview === self { engine.webView.frame = bounds } }
+        override func layoutSubviews() { super.layoutSubviews(); if engine.webView.superview === self { fit() } }
+        private func fit() {
+            let v = engine.webView
+            v.transform = .identity
+            v.bounds = CGRect(x: 0, y: 0, width: bounds.width * dense, height: bounds.height * dense)
+            v.center = CGPoint(x: bounds.midX, y: bounds.midY)
+            v.transform = CGAffineTransform(scaleX: 1 / dense, y: 1 / dense)
+        }
         override func willMove(toWindow new: UIWindow?) { if new == nil, engine.webView.superview === self { engine.tuckAway(in: window) }; super.willMove(toWindow: new) }
     }
 }

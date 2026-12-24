@@ -25,6 +25,7 @@ struct MuRoot: View {
         .environment(player).environment(nav)
         .tint(.white).preferredColorScheme(.dark)
         .onChange(of: nav.tab, initial: true) { seen.insert(nav.tab); nav.small = false }
+        .onChange(of: !(nav.paths[nav.tab] ?? []).isEmpty && !player.showPlayer, initial: true) { MuHost.deep = $1 }
         .sheet(isPresented: Bindable(nav).showAccount) { MuAccount().environment(player).preferredColorScheme(.dark) }
     }
 
@@ -175,12 +176,15 @@ struct MuAccount: View {
 }
 
 struct MuLogin: UIViewRepresentable {
+    var to = "https://music.youtube.com/"
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         let v = WKWebView(frame: .zero, configuration: config)
-        v.load(URLRequest(url: URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F")!))
+        var c = URLComponents(string: "https://accounts.google.com/ServiceLogin")!
+        c.queryItems = [.init(name: "service", value: "youtube"), .init(name: "continue", value: to)]
+        v.load(URLRequest(url: c.url!))
         return v
     }
     func updateUIView(_ v: WKWebView, context: Context) {}
@@ -191,6 +195,9 @@ struct MuLogin: UIViewRepresentable {
 enum MuHost {
     private static weak var player: MuPlayer?
     static func stage(_ on: Bool) { player?.onStage = on }
+    static func halt() { player?.halt() }
+    /// 奥の画面（アルバムなど）を開いているあいだは、左端からのスワイプは「戻る」に使う
+    static var deep = false
 
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）
