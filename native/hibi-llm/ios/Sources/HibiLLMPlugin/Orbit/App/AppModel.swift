@@ -88,6 +88,7 @@ final class AppModel {
         }
         Task { await DangerousSites.load() }
         tabs.downloads.onNotice = { [weak self] text, icon in self?.showToast(text, icon: icon, seconds: 2.4) }
+        tabs.onTabClosed = { [weak self] tab in if self?.media?.tab === tab { self?.media = nil } }
         tabs.configuration.mediaKeeper.onChange = { [weak self] webView, on, title, by in self?.mediaChanged(webView, on, title, by) }
         tabs.onSecurityNotice = { [weak self] text in self?.showToast(text, icon: "exclamationmark.shield.fill", seconds: 4) }
     }
