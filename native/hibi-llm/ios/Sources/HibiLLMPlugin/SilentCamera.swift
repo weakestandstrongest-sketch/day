@@ -24,6 +24,8 @@ final class SilentCamera: NSObject {
     private var look: [CGFloat] = [], ghost: AVCaptureVideoPreviewLayer?
     private(set) var view: CameraView?
     private var shots: [URL] = []
+    /// 何回はじめたか（画面の側）。止める片づけが、そのあとに始めた映像を消さないように
+    private var opened = 0
 
     // 色は見たままの数字で扱う（ページのフィルターと同じ計算になる）
     static let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -41,6 +43,7 @@ final class SilentCamera: NSObject {
         case .denied, .restricted: return done(.failure(.denied))
         default: break
         }
+        opened += 1
         let v = view ?? CameraView(context: ci); view = v
         v.blank()
         v.frame = web.bounds; v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -62,9 +65,10 @@ final class SilentCamera: NSObject {
     }
 
     func stop() {
+        let mark = opened
         q.async {
             self.run += 1; self.close(); self.answer(.failure(.failed))
-            DispatchQueue.main.async { if self.session == nil { self.view?.removeFromSuperview(); self.view?.blank(); self.ghost?.removeFromSuperlayer(); self.ghost = nil } }
+            DispatchQueue.main.async { if self.opened == mark { self.view?.removeFromSuperview(); self.view?.blank(); self.ghost?.removeFromSuperlayer(); self.ghost = nil } }
         }
     }
 

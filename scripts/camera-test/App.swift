@@ -78,15 +78,15 @@ func say(_ s: String) {
     @MainActor func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
     @MainActor func shot(_ n: String) async { say("SHOT \(n)"); await nap(3) }
     @MainActor func go() async {
-        for _ in 0..<60 { if await js("typeof window.__ev") == "function" { break }; await nap(1) }; await nap(4); say("page " + (await js("document.title+' '+document.readyState+' '+typeof window.__ev"))); let f = "document.querySelector('#camApp iframe').contentWindow.eval"
+        for _ in 0..<90 { if await js("typeof window.__ev") == "function" { break }; await nap(1) }; await nap(4); say("page " + (await js("document.title+' '+document.readyState+' '+typeof window.__ev"))); let f = "document.querySelector('#camApp iframe').contentWindow.eval"
         say("open " + (await js("__ev('kmSettle(true)');1"))); await nap(9)
         say("state " + (await js("\(f)(\"document.body.className+' | '+els.hudRes.textContent+' | '+els.message.hidden\")+' '+document.documentElement.className")))
         await shot("open")
-        _ = await js("\(f)(\"natFocus(150,300);setLook('dusk')\");1"); await nap(0.5); await shot("look")
-        _ = await js("\(f)(\"onShutter()\");1"); await nap(6)
+        _ = await js("\(f)(\"natFocus(150,300);setLook('dusk')\");1"); await nap(0.8); await shot("look")
+        _ = await js("\(f)(\"onShutter()\");1"); await nap(16)
         say("photo " + (await js("\(f)(\"items.length+' '+(items[0]&&items[0].width+'x'+items[0].height+' '+items[0].look+' '+items[0].blob.size+' '+items[0].saved)\")")))
         _ = await js("__ev(\"kmEl.classList.add('drag');kmEl.style.setProperty('--kp','.6');kmThru()\");1"); await nap(0.5); await shot("drag")
-        _ = await js("__ev('kmSettle(true)');1"); await nap(1.5); _ = await js("\(f)(\"setLook('none');flipCamera()\");1"); await nap(2.5); await shot("front")
+        _ = await js("__ev('kmSettle(true)');1"); await nap(1.5); _ = await js("\(f)(\"setLook('none');flipCamera()\");1"); await nap(4); await shot("front")
         _ = await js("\(f)(\"openGallery()\");1"); await nap(1); await shot("gallery"); _ = await js("\(f)(\"closeGallery()\");1")
         _ = await js("__ev('kmSettle(false)');1"); await nap(1.5); await shot("closed"); say("sub \(web.subviews.map { String(describing: type(of: $0)) })")
     }
