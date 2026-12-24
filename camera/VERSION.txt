@@ -1,1 +1,1 @@
-289f7c677277b31ac0933bec954cf60ad5bc123f Native camera: keep the frame marks on their own layers
+9c9742171888d5955a39146e3829265d85c3ba26 Native camera: the corner marks keep all four corners
