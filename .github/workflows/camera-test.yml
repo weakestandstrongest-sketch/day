@@ -1,0 +1,26 @@
+name: Camera test
+on: { push: { branches: [claude/camera-test] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set -uo pipefail; mkdir -p A.app/www /tmp/cam; P=native/hibi-llm/ios/Sources/HibiLLMPlugin
+          xcrun -sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios17.0-simulator -o A.app/A scripts/camera-test/App.swift $P/SilentCamera.swift 2>&1 | grep -E "error" ; test -f A.app/A || exit 1
+          echo "== iPhone 用にも通るか"; xcrun -sdk iphoneos swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios17.0 -typecheck $P/SilentCamera.swift $P/MetroKeeper.swift 2>&1 | grep -E "error|warning" | sed 's/^/TEST /'
+          cp -R index.html camera manifest* icons fonts vendor A.app/www/ 2>/dev/null
+          cat > A.app/Info.plist <<'X'
+          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>t.cam</string><key>CFBundleExecutable</key><string>A</string><key>CFBundleName</key><string>A</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1</string><key>CFBundleVersion</key><string>1</string><key>LSRequiresIPhoneOS</key><true/><key>MinimumOSVersion</key><string>17.0</string><key>UILaunchScreen</key><dict/><key>NSCameraUsageDescription</key><string>t</string></dict></plist>
+          X
+          codesign -f -s - A.app
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in d if 'iOS' in r for x in d[r] if 'iPhone' in x['name']][-1])")
+          xcrun simctl bootstatus $D -b > /dev/null; xcrun simctl install $D A.app; xcrun simctl privacy $D grant camera t.cam; touch /tmp/cam/log.txt; xcrun simctl launch $D t.cam
+          seen=0; for i in $(seq 1 240); do n=$(grep -c "^SHOT" /tmp/cam/log.txt); if [ $n -gt $seen ]; then seen=$n; xcrun simctl io $D screenshot --type=jpeg /tmp/cam/s$seen-$(grep "^SHOT" /tmp/cam/log.txt | tail -1 | cut -d' ' -f2).jpg 2>/dev/null; fi; grep -q "^DONE" /tmp/cam/log.txt && break; sleep 0.5; done
+          sed 's/^/TEST /' /tmp/cam/log.txt; ls /tmp/cam
+          for r in $(ls -t ~/Library/Logs/DiagnosticReports/A-*.ips 2>/dev/null | head -1); do head -c 3000 $r | sed 's/^/TEST crash /'; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: cam, path: /tmp/cam }
