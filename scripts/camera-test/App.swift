@@ -91,6 +91,9 @@ func say(_ s: String) {
         say("photo " + (await js("\(f)(\"items.length+' '+(items[0]&&items[0].width+'x'+items[0].height+' '+items[0].look+' '+items[0].blob.size+' '+items[0].saved)\")")))
         _ = await js("__ev(\"kmEl.classList.add('drag');kmEl.style.setProperty('--kp','.6');kmThru()\");1"); await nap(0.5); await shot("drag")
         _ = await js("__ev('kmSettle(true)');1"); await nap(1.5); _ = await js("\(f)(\"setLook('none');flipCamera()\");1"); await nap(4); await shot("front")
+        _ = await js("\(f)(\"natFocus(150,300)\");1"); await nap(2); _ = await js("\(f)(\"flipCamera()\");1"); await nap(4); await shot("back2")
+        _ = await js("\(f)(\"(()=>{const s=document.createElement('style');s.textContent='#frame>*{will-change:auto!important}';document.head.append(s)})()\");1")
+        for n in ["old1", "old2"] { _ = await js("\(f)(\"natFocus(150,300)\");1"); await nap(2); _ = await js("\(f)(\"flipCamera()\");1"); await nap(4); await shot(n) }
         _ = await js("\(f)(\"openGallery()\");1"); await nap(1); await shot("gallery"); _ = await js("\(f)(\"closeGallery()\");1")
         _ = await js("__ev('kmSettle(false)');1"); await nap(1.5); await shot("closed"); say("sub \(web.subviews.map { String(describing: type(of: $0)) })")
     }
