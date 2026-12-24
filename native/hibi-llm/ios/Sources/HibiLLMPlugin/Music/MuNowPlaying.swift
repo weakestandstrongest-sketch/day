@@ -5,6 +5,8 @@ struct MuNowPlaying: View {
     enum Face { case cover, lyrics, queue }
     @Environment(MuPlayer.self) private var player
     @Environment(MuNav.self) private var nav
+    /// 時計とホームバーの分（この画面は端まで広がるので、外から受け取る）
+    var insets = EdgeInsets()
     let close: () -> Void
     @State private var face = Face.cover
     /// 歌詞を読んでいるあいだ、下の操作を隠す
@@ -15,12 +17,12 @@ struct MuNowPlaying: View {
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, top = geo.safeAreaInsets.top
+            let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {
                 MuBackdrop(item: player.current, dim: face == .cover ? 0.28 : 0.5)
                 if face == .cover { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
                 VStack(spacing: 0) {
-                    grabber.padding(.top, top + 6)
+                    grabber.padding(.top, insets.top + 4)
                     switch face {
                     case .cover: Spacer(minLength: 0)
                     case .lyrics: smallHead; MuLyrics(touched: { wake() }).transition(.opacity)
@@ -28,11 +30,10 @@ struct MuNowPlaying: View {
                     }
                     if face == .cover { titleRow.padding(.bottom, 12); lyricLine.padding(.bottom, 10) }
                     if !(face == .lyrics && quiet) { controls(h).transition(.move(edge: .bottom).combined(with: .opacity)) }
-                    dock.padding(.bottom, max(geo.safeAreaInsets.bottom, 14))
+                    dock.padding(.bottom, max(insets.bottom, 14))
                 }
             }
             .frame(width: w, height: h)
-            .ignoresSafeArea()
         }
         .onAppear { player.loadLyrics() }
         .onChange(of: player.current?.id) { player.loadLyrics() }

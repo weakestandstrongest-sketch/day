@@ -1,3 +1,4 @@
+import CoreImage
 import SwiftUI
 import UIKit
 import AVKit
@@ -37,6 +38,24 @@ final class MuImages {
     private let cache = NSCache<NSURL, UIImage>()
     private var running: [URL: Task<UIImage?, Never>] = [:]
     init() { cache.countLimit = 260 }
+
+    /// 画面ににじませるための、先にぼかしておいた小さな絵（そのつどぼかすと重い）
+    private let softs = NSCache<NSURL, UIImage>()
+    func readySoft(_ url: URL?) -> UIImage? { url.flatMap { softs.object(forKey: $0 as NSURL) } }
+    func soft(_ url: URL) async -> UIImage? {
+        if let hit = readySoft(url) { return hit }
+        guard let image = await load(url) else { return nil }
+        let made = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            let box = CGRect(x: 0, y: 0, width: 120, height: 120)
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+            let small = UIGraphicsImageRenderer(size: box.size, format: format).image { _ in image.draw(in: box) }
+            guard let input = CIImage(image: small) else { return nil }
+            let out = input.clampedToExtent().applyingGaussianBlur(sigma: 14).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.5]).cropped(to: box)
+            return CIContext().createCGImage(out, from: box).map { UIImage(cgImage: $0) }
+        }.value
+        if let made { softs.setObject(made, forKey: url as NSURL) }
+        return made
+    }
 
     func ready(_ url: URL?) -> UIImage? { url.flatMap { cache.object(forKey: $0 as NSURL) } }
     func load(_ url: URL) async -> UIImage? {
@@ -85,19 +104,24 @@ struct MuArt: View {
 struct MuBackdrop: View {
     let item: MuItem?
     var dim = 0.42
+    @State private var image: UIImage?
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
                 Color.black
-                MuArt(url: item?.art(160), symbol: false)
-                    .frame(width: geo.size.width * 1.7, height: geo.size.height * 1.25)
-                    .blur(radius: 70, opaque: true)
-                    .saturation(1.5)
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                if let image {
+                    Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .id(image).transition(.opacity)
+                }
                 Color.black.opacity(dim)
             }
-            .animation(.easeInOut(duration: 0.8), value: item?.art)
+        }
+        .task(id: item?.art) {
+            guard let url = item?.art(160) else { return }
+            let got = await MuImages.shared.soft(url)
+            if !Task.isCancelled { withAnimation(image == nil ? .easeOut(duration: 0.25) : .easeInOut(duration: 0.8)) { image = got } }
         }
         .clipped()
         .ignoresSafeArea()

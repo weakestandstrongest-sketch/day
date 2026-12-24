@@ -18,11 +18,11 @@ struct MuRoot: View {
                 }
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).frame(height: 150).ignoresSafeArea().allowsHitTesting(false)
                 MuBar(open: open).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10)
-                MuNowPlaying(close: close)
+                MuNowPlaying(insets: geo.safeAreaInsets, close: close)
+                    .frame(width: geo.size.width, height: h)
                     .contentShape(Rectangle())
                     .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
-                    .offset(y: player.showPlayer ? pull : h + 20)
-                    .ignoresSafeArea()
+                    .offset(y: (player.showPlayer ? pull : h + 20) + geo.safeAreaInsets.bottom)
                     .gesture(drag(h), including: player.showPlayer ? .all : .none)
                     .allowsHitTesting(player.showPlayer)
                     .accessibilityHidden(!player.showPlayer)
@@ -31,6 +31,7 @@ struct MuRoot: View {
                         .padding(.horizontal, 30).padding(.bottom, player.showPlayer ? 60 : 140).transition(.opacity.combined(with: .scale(scale: 0.95))).allowsHitTesting(false)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .background(Color.black.ignoresSafeArea())

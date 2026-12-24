@@ -137,7 +137,7 @@ struct MuShelfView: View {
     private var moods: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
             ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
-                let c = Color(hex6: item.color ?? 0x555555)
+                let c = Color(hex6: item.color.flatMap { $0 == 0 ? nil : $0 } ?? 0x4A4A52)
                 Button { Haptic.tap(); nav.go(.page(id: item.id, params: item.params, title: item.title)) } label: {
                     Text(item.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, minHeight: 76, alignment: .bottomLeading).padding(12)

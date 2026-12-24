@@ -183,7 +183,14 @@ final class MuPlayer {
         return repeats == .all && !queue.isEmpty ? 0 : nil
     }
 
-    private var nextPayload: Any { sleepAfterSong ? NSNull() : following(auto: true).map { payload(queue[$0].item) } ?? NSNull() }
+    /// ページに預けておく、先の5曲
+    private var ahead: [[String: Any]] {
+        guard !sleepAfterSong, let song = current else { return [] }
+        if repeats == .one { return Array(repeating: payload(song), count: 5) }
+        var list = Array(queue.dropFirst(index + 1).prefix(5))
+        if repeats == .all { while list.count < 5, !queue.isEmpty { list += queue.prefix(5 - list.count) } }
+        return list.map { payload($0.item) }
+    }
 
     private func start(at time: Double = 0) {
         guard let song = current else { return }
@@ -197,7 +204,7 @@ final class MuPlayer {
                 guard await engine.readyPlayer(for: song.id) else { throw MuEngine.Problem.page("プレーヤーを開けませんでした") }
                 guard mark == session, current?.id == song.id else { return }
                 loadedID = song.id
-                try await engine.run("return __mu.play(song, after, at)", ["song": payload(song), "after": nextPayload, "at": time])
+                try await engine.run("return __mu.play(song, after, at)", ["song": payload(song), "after": ahead, "at": time])
                 if rate != 1 { try await engine.run("__mu.rate(r)", ["r": rate]) }
             } catch { if mark == session { playing = false; waiting = false; say(error.localizedDescription) } }
         }
@@ -299,9 +306,9 @@ final class MuPlayer {
     private func queueChanged() { saveQueue(); syncNext(); topUp() }
 
     private func syncNext() {
-        guard loadedID != nil else { return }
-        let after = nextPayload
-        Task { try? await engine.run("__mu.next(after)", ["after": after]) }
+        guard let now = loadedID, now == current?.id else { return }
+        let list = ahead
+        Task { try? await engine.run("__mu.next(list, now)", ["list": list, "now": now]) }
     }
 
     /// 残りが少なくなったら、似た曲を足しておく
@@ -333,7 +340,7 @@ final class MuPlayer {
             index = i; loadedID = id; settle(on: queue[i].item); syncNext(); topUp()
         case "ended":
             if sleepAfterSong { sleepAfterSong = false; playing = false; waiting = false; return }
-            if following(auto: true) == nil { playing = false; waiting = false; if autoplay { next() } }
+            if following(auto: true) == nil { playing = false; waiting = false; if autoplay { topUp() } }
         case "next": next()
         case "previous": previous()
         case "lost": loadedID = nil; playing = false; waiting = false
@@ -413,8 +420,10 @@ final class MuPlayer {
         guard let (data, _) = try? await URLSession.shared.data(for: request), let hits = try? JSONDecoder().decode([Hit].self, from: data) else { return [] }
         // 長さが合うもの（別の版の歌詞だとずれる）
         let near = hits.filter { song.dur == 0 || abs(($0.duration ?? 0) - song.dur) < 4 }.sorted { abs(($0.duration ?? 0) - song.dur) < abs(($1.duration ?? 0) - song.dur) }
-        if let text = near.first(where: { !($0.syncedLyrics ?? "").isEmpty })?.syncedLyrics { return lrc(text) }
-        return plain(hits.compactMap(\.plainLyrics).first ?? "")
+        // 同じ曲にローマ字のものと日本語のものがあれば、日本語のほう
+        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(/[ぁ-んァ-ヶ]/) } ?? l.first }
+        if let text = best(near.compactMap(\.syncedLyrics)) { return lrc(text) }
+        return plain(best(hits.compactMap(\.plainLyrics)) ?? "")
     }
 
     static func lrc(_ text: String) -> [MuLine] {
