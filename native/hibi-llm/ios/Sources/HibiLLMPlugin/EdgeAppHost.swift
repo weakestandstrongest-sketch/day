@@ -329,7 +329,11 @@ enum EdgeApps {
     }()
 
     /// ミュージック（Music/）：ふりかえりの左端から。閉じても鳴り続ける
-    static let music = EdgeAppHost { MuHost.make() }
+    static let music: EdgeAppHost = {
+        let h = EdgeAppHost { MuHost.make() }
+        h.onShow = { MuHost.stage(true) }
+        return h
+    }()
 
     /// Jam（リポジトリ communication のウェブアプリ）
     static let jam = withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam)

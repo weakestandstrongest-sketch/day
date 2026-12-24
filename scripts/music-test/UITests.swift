@@ -47,4 +47,21 @@ final class MuUITests: XCTestCase {
         tap("検索"); sleep(2); tap("アルバム"); sleep(4); shot("albums"); p(0.4, 0.36).tap(); sleep(6); shot("album"); tap("お気に入り"); tap("再生"); sleep(6); tell("album play"); shot("album-playing"); app.swipeUp(); sleep(2); shot("album-down")
         app.swipeDown(); sleep(1); drag((0.01, 0.5), (0.8, 0.5)); sleep(2); shot("back"); tap("ライブラリ"); sleep(2); shot("library-kept"); tap("履歴"); sleep(2); shot("history")
     }
+
+    func openMini() { let m = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "再生画面を開く")).firstMatch; if m.waitForExistence(timeout: 5) { m.tap() } else { say("MISSING mini") }; sleep(2) }
+    func firstRow() { let rows = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "のメニュー")); if rows.count > 0 { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: rows.element(boundBy: 0).frame.midY)).tap() } else { say("MISSING rows") }; sleep(6) }
+
+    func test4Video() {
+        go(["mock"]); search("indigo la End"); tap("動画"); sleep(4); firstRow(); tell("video started"); openMini(); shot("film"); tell("film")
+        app.otherElements["動画"].firstMatch.tap(); sleep(1); shot("film-touched"); tap("全画面"); sleep(3); shot("full"); tell("full")
+        for l in ["Close", "Done", "閉じる", "完了"] where app.buttons[l].firstMatch.exists { app.buttons[l].firstMatch.tap(); break }
+        sleep(3); shot("full-back"); tell("back from full")
+        tap("曲だけ"); sleep(4); shot("audio"); tell("audio only"); tap("動画"); sleep(4); shot("film-again"); tell("film again")
+        tap("歌詞"); sleep(2); shot("film-lyrics"); tell("lyrics"); tap("歌詞"); sleep(2); tell("back to film"); tap("次の曲"); sleep(4); shot("film-next"); tell("next")
+        drag((0.5, 0.12), (0.5, 0.8)); sleep(2); shot("film-closed"); tell("closed"); sleep(3); tell("closed later")
+        let e = state(); XCUIDevice.shared.press(.home); sleep(20); app.activate(); sleep(1); tell("after background (was \(e.count > 5 ? e[5] : "?"))"); app.terminate()
+    }
+    func test5Pair() {
+        go(["mock"]); search("indigo la End 夏夜のマジック"); tap("曲"); sleep(4); firstRow(); openMini(); sleep(4); tell("song"); shot("song-pair"); tap("動画"); sleep(4); tell("to video"); shot("pair-film"); tap("曲だけ"); sleep(4); tell("to song"); app.terminate()
+    }
 }

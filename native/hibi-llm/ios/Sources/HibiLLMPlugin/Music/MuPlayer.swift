@@ -26,6 +26,14 @@ final class MuPlayer {
     private(set) var repeats = MuRepeat.off
     var autoplay = true { didSet { store.set(autoplay, forKey: "mu.autoplay"); if autoplay { topUp() } } }
     private(set) var rate = 1.0
+    /// 動画のある曲で、映像を見るか（ヘッドホンの印を選ぶとジャケットになる）
+    private(set) var wantsVideo = true
+    /// ひび手帳の上に出ているあいだだけ、映像を再生画面に置く（閉じたら、鳴らすだけに戻す）
+    var onStage = true
+    @ObservationIgnored private var paired: Set<String> = []
+    var showsVideo: Bool { wantsVideo && current?.isVideo == true }
+    /// 「曲／動画」の切りかえを出すか
+    var hasVideo: Bool { current?.isVideo == true || current?.pair?.first?.isVideo == true }
     @ObservationIgnored private var plain: [MuEntry] = []
     @ObservationIgnored private var moreQueue = ""
     @ObservationIgnored private var failures = 0
@@ -64,6 +72,7 @@ final class MuPlayer {
         history = read("mu.history", [MuItem].self) ?? []
         searches = store.stringArray(forKey: "mu.searches") ?? []
         autoplay = store.object(forKey: "mu.autoplay") as? Bool ?? true
+        wantsVideo = store.object(forKey: "mu.video") as? Bool ?? true
         // 前に聴いていたところ（鳴らしはしない）
         if let saved = read("mu.queue", [MuItem].self), !saved.isEmpty {
             queue = saved.map { MuEntry(item: $0) }
@@ -165,6 +174,8 @@ final class MuPlayer {
         guard let other, let i = queue.firstIndex(where: { $0.item.id == id }) else { return }
         if queue[i].item.album?.name.isEmpty ?? true { queue[i].item.album = other.album ?? queue[i].item.album }
         if queue[i].item.dur == 0 { queue[i].item.dur = other.dur }
+        if queue[i].item.video != true { queue[i].item.video = other.video }
+        if queue[i].item.pair == nil { queue[i].item.pair = other.pair }
         if queue[i].item.artists.allSatisfy(\.name.isEmpty) { queue[i].item.artists = other.artists }
     }
 
@@ -204,6 +215,7 @@ final class MuPlayer {
                 guard await engine.readyPlayer(for: song.id) else { throw MuEngine.Problem.page("プレーヤーを開けませんでした") }
                 guard mark == session, current?.id == song.id else { return }
                 loadedID = song.id
+                if engine.webView.superview is MuScreen.Holder { try await engine.run("__mu.stage(true)") } // ページを開き直していたとき
                 try await engine.run("return __mu.play(song, after, at)", ["song": payload(song), "after": ahead, "at": time])
                 if rate != 1 { try await engine.run("__mu.rate(r)", ["r": rate]) }
             } catch { if mark == session { playing = false; waiting = false; say(error.localizedDescription) } }
@@ -216,7 +228,7 @@ final class MuPlayer {
         position = 0; heardAt = Date(); duration = song.dur
         history = Array(([song] + history.filter { $0.id != song.id }).prefix(200))
         save(history, "mu.history"); saveQueue()
-        if showPlayer { loadLyrics() } else { lyrics = []; lyricsFor = "" }
+        if showPlayer { loadLyrics(); findPair() } else { lyrics = []; lyricsFor = "" }
     }
 
     /// 音を出すページは、ひび手帳の画面のうしろに置いておく（閉じても鳴り続けるように）
@@ -225,6 +237,34 @@ final class MuPlayer {
         engine.webView.frame = window.bounds
         window.insertSubview(engine.webView, at: 0)
     }
+
+    // MARK: 曲と動画
+
+    /// 同じ曲のもう一方（動画・曲）があるかを聞いておく。一覧から選んだ曲には付いていないことがある
+    func findPair() {
+        guard let song = current, song.pair == nil, paired.insert(song.id).inserted else { return }
+        Task {
+            guard let found = try? await queuePage(video: song.id, list: "RDAMVM" + song.id) else { paired.remove(song.id); return }
+            fill(song.id, from: found.items.first { $0.id == song.id })
+        }
+    }
+
+    func setVideo(_ on: Bool) {
+        wantsVideo = on; store.set(on, forKey: "mu.video")
+        guard var song = current, song.isVideo != on, var other = song.pair?.first, queue.indices.contains(index) else { return }
+        // もう一方に入れかえて、同じところから続ける
+        let at = other.dur > 0 && position > other.dur - 5 ? 0 : position
+        song.pair = nil
+        other.pair = [song]
+        if other.artists.allSatisfy(\.name.isEmpty) { other.artists = song.artists }
+        if other.album == nil { other.album = song.album }
+        history.removeAll { $0.id == song.id }
+        if let i = plain.firstIndex(where: { $0.id == queue[index].id }) { plain[i].item = other }
+        queue[index].item = other
+        start(at: at)
+    }
+
+    func fullScreen() { engine.webView.evaluateJavaScript("__mu.full()", in: nil, in: .page) }
 
     // MARK: 操作
 
@@ -413,7 +453,9 @@ final class MuPlayer {
     private static func synced(_ song: MuItem) async -> [MuLine] {
         struct Hit: Decodable { var duration: Double?; var syncedLyrics: String?; var plainLyrics: String? }
         guard var c = URLComponents(string: "https://lrclib.net/api/search") else { return [] }
-        c.queryItems = [.init(name: "track_name", value: song.title), .init(name: "artist_name", value: song.artists.first?.name ?? song.artist)]
+        // 動画の題名には飾りが多いので、曲のほうの名前があればそれで探す
+        let named = song.isVideo ? song.pair?.first ?? song : song
+        c.queryItems = [.init(name: "track_name", value: named.title), .init(name: "artist_name", value: named.artists.first?.name ?? named.artist)]
         guard let url = c.url else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("music-player", forHTTPHeaderField: "User-Agent")
@@ -421,7 +463,7 @@ final class MuPlayer {
         // 長さが合うもの（別の版の歌詞だとずれる）
         let near = hits.filter { song.dur == 0 || abs(($0.duration ?? 0) - song.dur) < 4 }.sorted { abs(($0.duration ?? 0) - song.dur) < abs(($1.duration ?? 0) - song.dur) }
         // 同じ曲にローマ字のものと日本語のものがあれば、日本語のほう
-        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(/[ぁ-んァ-ヶ]/) } ?? l.first }
+        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(#/[ぁ-んァ-ヶ]/#) } ?? l.first }
         if let text = best(near.compactMap(\.syncedLyrics)) { return lrc(text) }
         return plain(best(hits.compactMap(\.plainLyrics)) ?? "")
     }
@@ -430,7 +472,7 @@ final class MuPlayer {
         var out: [(Double, String)] = []
         for line in text.components(separatedBy: .newlines) {
             var rest = Substring(line), times: [Double] = []
-            while let m = rest.firstMatch(of: /^\[(\d+):(\d+(?:\.\d+)?)\]/) { times.append((Double(m.1) ?? 0) * 60 + (Double(m.2) ?? 0)); rest = rest[m.range.upperBound...] }
+            while let m = rest.firstMatch(of: #/^\[(\d+):(\d+(?:\.\d+)?)\]/#) { times.append((Double(m.1) ?? 0) * 60 + (Double(m.2) ?? 0)); rest = rest[m.range.upperBound...] }
             for t in times { out.append((t, rest.trimmingCharacters(in: .whitespaces))) }
         }
         return out.sorted { $0.0 < $1.0 }.enumerated().map { MuLine(id: $0.offset, t: $0.element.0, text: $0.element.1) }

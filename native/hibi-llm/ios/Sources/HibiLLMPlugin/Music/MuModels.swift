@@ -19,6 +19,11 @@ struct MuItem: Codable, Hashable, Identifiable {
     var wide = false
     var color: Int?
     var gone: Bool?
+    /// 動く映像がある（ミュージックビデオなど）
+    var video: Bool?
+    /// 同じ曲の、もう一方（曲なら動画、動画なら曲）。入っていても1つだけ
+    var pair: [MuItem]?
+    var isVideo: Bool { video == true }
 
     var artist: String {
         let names = artists.map(\.name).filter { !$0.isEmpty }
