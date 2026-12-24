@@ -2,6 +2,7 @@ import SwiftUI
 
 /// タブの写真（まだないものは、サイトの印と名前）
 struct TabPicture: View {
+    @Environment(AppModel.self) private var app
     let tab: BrowserTab
 
     var body: some View {
@@ -9,8 +10,8 @@ struct TabPicture: View {
             ZStack {
                 Color(.systemBackground)
                 if tab.isBlank {
-                    AuroraBackground(theme: .dawn, muted: tab.isPrivate)
-                    YoiIcon(size: 110)
+                    HomePicture(space: app.tabs.currentSpace)
+                        .padding(.bottom, 34)
                 } else if let image = tab.thumbnail {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .top)

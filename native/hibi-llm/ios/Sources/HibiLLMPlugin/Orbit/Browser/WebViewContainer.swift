@@ -14,14 +14,15 @@ struct PageGestures {
 /// Hosts an existing WKWebView (owned by a BrowserTab) inside SwiftUI.
 struct WebViewContainer: UIViewRepresentable {
     let webView: WKWebView
-    /// 下に浮かぶバーの分。ページの最後や、ページの下に固定されたボタンが隠れないように空ける
+    /// 下に浮かぶバーの分（ホームバーの上から）。ページの最後や、ページの下に固定されたメニューが隠れないように空ける
     var bottomInset: CGFloat = 0
     var gestures = PageGestures()
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+        let container = PageHost()
+        container.onLayout = { [weak c = context.coordinator] in c?.updateInsets() }
         container.backgroundColor = .systemBackground
         container.clipsToBounds = true
         context.coordinator.install(on: container)
@@ -36,15 +37,20 @@ struct WebViewContainer: UIViewRepresentable {
     private func attach(to container: UIView, _ coordinator: Coordinator) {
         coordinator.gestures = gestures
         coordinator.webView = webView
-        if webView.scrollView.contentInset.bottom != bottomInset {
-            webView.scrollView.contentInset.bottom = bottomInset
-            webView.scrollView.verticalScrollIndicatorInsets.bottom = bottomInset
-        }
-        guard webView.superview !== container else { return }
+        coordinator.bar = bottomInset
+        guard webView.superview !== container else { coordinator.updateInsets(); return }
         for view in container.subviews where view is WKWebView { view.removeFromSuperview() }
         webView.frame = container.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.insertSubview(webView, at: 0)
+        coordinator.watchInsets()
+    }
+
+    /// 大きさや安全な範囲が変わったら知らせる
+    private final class PageHost: UIView {
+        var onLayout: (() -> Void)?
+        override func layoutSubviews() { super.layoutSubviews(); onLayout?() }
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); onLayout?() }
     }
 
     @MainActor
@@ -57,6 +63,36 @@ struct WebViewContainer: UIViewRepresentable {
         private var pan: UIPanGestureRecognizer!
         private var pinch: UIPinchGestureRecognizer!
         private var back = true
+        var bar: CGFloat = 0
+        private var insetWatch: NSKeyValueObservation?
+        private var applied: [CGFloat] = []
+
+        func watchInsets() {
+            applied = []
+            // ページによって（viewport-fit=cover かどうかで）上の余白のつき方が変わるので、そのたびに合わせ直す
+            insetWatch = webView?.scrollView.observe(\.contentOffset, options: []) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.updateInsets() }
+            }
+            updateInsets()
+        }
+
+        /// 下のバーで隠れる分を WebKit に伝える。ページの下に固定されたメニューは、バーの上へよける（iOS 26 から）
+        func updateInsets() {
+            guard let webView, let view = container, view.window != nil else { return }
+            let scroll = webView.scrollView, safe = view.safeAreaInsets
+            // 画面の端まで使うページでは、iPhone が足す余白はない
+            let covers = scroll.adjustedContentInset.top - scroll.contentInset.top < 1
+            let bottom = bar > 0 ? bar + safe.bottom : 0
+            let next = [covers ? 1 : 0, safe.top, safe.bottom, bottom]
+            guard next != applied else { return }
+            applied = next
+            let extra = max(0, bottom - (covers ? 0 : safe.bottom))
+            scroll.contentInset.bottom = extra
+            scroll.verticalScrollIndicatorInsets.bottom = extra
+            if #available(iOS 26.0, *) {
+                webView.obscuredContentInsets = UIEdgeInsets(top: covers ? 0 : safe.top, left: 0, bottom: bottom, right: 0)
+            }
+        }
         private var ready = false
         private static let size: CGFloat = 46
         private static let distance: CGFloat = 84

@@ -24,7 +24,7 @@ final class OrbitUITests: XCTestCase {
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func test1Scroll() {
-        for mode in ["early tab", "tab", "early full", "full"] {
+        for mode in ["full"] {
             for way in ["swipe", "drag", "slow", "side"] {
                 app.launchArguments = mode.split(separator: " ").map(String.init) + [way]; app.launch(); sleep(13)
                 switch way {
@@ -45,7 +45,7 @@ final class OrbitUITests: XCTestCase {
         start()
         drag((0.5, 0.935), (0.95, 0.935)); sleep(2); shot("prev-tab")
         drag((0.5, 0.935), (0.05, 0.935)); sleep(1); drag((0.5, 0.935), (0.05, 0.935)); sleep(2); shot("shelf")
-        say("shelf gear=\(has("設定"))")
+        say("shelf plus=\(has("ブックマークを追加"))")
         p(0.07, 0.5).tap(); sleep(1)
         say("shelf closed=\(has("メニュー"))")
     }
@@ -94,6 +94,43 @@ final class OrbitUITests: XCTestCase {
         tap("メニュー"); sleep(2); app.swipeUp(); sleep(1); row("設定"); sleep(2); shot("settings")
         app.swipeUp(); sleep(1); shot("settings2")
         tap("完了"); sleep(1)
+    }
+
+    func go(_ args: [String], _ wait: UInt32 = 12) { app.launchArguments = args; app.launch(); sleep(wait) }
+    var searching: Bool { app.textFields.firstMatch.exists }
+
+    func test7Fixed() {
+        for m in ["contain", "cover", "youtube", "x"] {
+            go([m]); shot("fixed-\(m)")
+            app.swipeUp(); sleep(2); shot("fixed-\(m)-scrolled")
+            if m == "contain" || m == "cover" { for _ in 0..<5 { app.swipeUp(velocity: .fast) }; sleep(2); shot("fixed-\(m)-end") }
+            app.terminate()
+        }
+    }
+
+    func test8Slide() {
+        for (n, dx, v) in [("tiny", 0.06, 60.0), ("short", 0.12, 150.0), ("slow", 0.2, 120.0), ("up", 0.0, 120.0)] as [(String, CGFloat, Double)] {
+            for dir in [CGFloat(1), -1] {
+                go([], 8)
+                let up: CGFloat = n == "up" ? 0.05 : 0
+                p(0.5, 0.935).press(forDuration: 0.05, thenDragTo: p(0.5 + dx * dir, 0.935 - up), withVelocity: XCUIGestureVelocity(CGFloat(v)), thenHoldForDuration: 0.05)
+                sleep(1); say("slide \(n) \(dir) search opened=\(searching)")
+                app.terminate()
+            }
+        }
+        go([], 8); p(0.5, 0.935).tap(); sleep(2); say("tap search opened=\(searching)"); app.terminate()
+        go([], 8); tap("メニュー"); sleep(2); say("tap menu opened=\(app.staticTexts["リーダーで読む"].exists || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "リーダーで読む")).firstMatch.exists)"); app.terminate()
+    }
+
+    func test9Home() {
+        go(["blank"]); shot("home")
+        p(0.5, 0.4).tap(); sleep(2); say("home tap search opened=\(searching)"); shot("home-search"); app.terminate()
+        go(["blank"]); drag((0.5, 0.935), (0.05, 0.935)); sleep(3); shot("bookmarks")
+        tap("ブックマークを追加"); sleep(1); shot("bookmarks-add"); p(0.5, 0.3).tap(); sleep(1); app.terminate()
+        go(["blank"]); drag((0.005, 0.5), (0.7, 0.5)); sleep(2); shot("space-1")
+        tap("仕事"); sleep(2); shot("space-2"); tap("プライベート"); sleep(2); shot("space-3")
+        p(0.95, 0.5).tap(); sleep(2); shot("home-private"); app.terminate()
+        go(["blank", "light"]); shot("home-light"); app.terminate()
     }
 
     func testIntro() {

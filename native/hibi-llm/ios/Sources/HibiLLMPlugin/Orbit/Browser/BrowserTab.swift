@@ -241,7 +241,10 @@ final class BrowserTab: Identifiable {
     fileprivate func didFinishNavigation() {
         syncFromWebView()
         onNavigationCommitted?()
-        if let url, !isPrivate { onPageFinished?(url, displayTitle) }
+        if let url, !isPrivate {
+            onPageFinished?(url, displayTitle)
+            Task { if let icon = try? await runJS(SiteIcons.script), webView.url?.host == url.host { SiteIcons.record(icon, for: url) } }
+        }
     }
 }
 

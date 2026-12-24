@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// 画面全体。ページが画面いっぱいに広がり、下に小さなガラスのバーが浮かぶ。
-/// バーを左右に送ると隣のタブ、上に送るとタブの一覧。左端からはサイドバー、最後のタブの先には本棚。
+/// バーを左右に送ると隣のタブ、上に送るとタブの一覧。左端からはサイドバー、最後のタブの先にはブックマーク。
 struct BrowserView: View {
     @Environment(AppModel.self) private var app
     /// サイドバーを引いている量
@@ -11,6 +11,9 @@ struct BrowserView: View {
     @State private var slide: CGFloat = 0
     /// バーを上に送っている量（0…1。タブの一覧へ）
     @State private var lift: CGFloat = 0
+
+    /// 最後にバーを送ったとき（送ったのを、押したと取りちがえないように）
+    @State private var slid = SlideStamp()
 
     static let spring = Animation.spring(response: 0.38, dampingFraction: 0.86)
 
@@ -128,6 +131,8 @@ struct BrowserView: View {
                 page(geo)
                     // 画面の端（時計やホームバーの下）まで含めて切り抜く
                     .mask { RoundedRectangle(cornerRadius: corner(progress, k), style: .continuous).ignoresSafeArea() }
+                    // 黒い地の上でも、ページの端がわかるように
+                    .overlay { RoundedRectangle(cornerRadius: 44, style: .continuous).strokeBorder(Color.primary.opacity(0.16), lineWidth: 1).opacity(corner(progress, k) > 0 ? 1 : 0).ignoresSafeArea().allowsHitTesting(false) }
                     .shadow(color: .black.opacity(app.showShelf || slide != 0 || progress > 0 ? 0.35 : 0), radius: 18)
                     .scaleEffect(1 - (1 - TabDeckView.scale) * k)
                     .offset(x: slide + shelf)
@@ -166,7 +171,7 @@ struct BrowserView: View {
         let tab = app.tabs.current
         return ZStack {
             if let tab, !tab.isBlank {
-                WebViewContainer(webView: tab.webView, bottomInset: 62, gestures: pageGestures(tab))
+                WebViewContainer(webView: tab.webView, bottomInset: 58, gestures: pageGestures(tab))
                     .id(tab.id)
                     .ignoresSafeArea()
                     .overlay(alignment: .top) {
@@ -233,7 +238,7 @@ struct BrowserView: View {
     }
 
     private func bar(_ width: CGFloat) -> some View {
-        FloatingBar(openDeck: openDeck)
+        FloatingBar(openDeck: openDeck, slid: slid)
             .background(GeometryReader { g in
                 let f = g.frame(in: .global)
                 Color.clear
@@ -244,12 +249,14 @@ struct BrowserView: View {
             .offset(y: app.barTucked || app.introCover ? 160 : 0)
             .opacity(app.barTucked || app.introCover ? 0 : 1)
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: app.barTucked || app.introCover)
-            .simultaneousGesture(barDrag(width), including: app.settings.tabGestures && app.tabs.pickingTabID == nil ? .all : .subviews)
+            // 送り始めたら、下のボタンは押したことにしない
+            .highPriorityGesture(barDrag(width), including: app.settings.tabGestures && app.tabs.pickingTabID == nil ? .all : .subviews)
     }
 
     private func barDrag(_ width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
+                slid.at = Date()
                 guard !app.showDeck, !app.showShelf else { return }
                 let x = value.translation.width, y = value.translation.height
                 if lift == 0, slide != 0 || abs(x) > abs(y) {
@@ -260,6 +267,7 @@ struct BrowserView: View {
                 }
             }
             .onEnded { value in
+                slid.at = Date()
                 guard !app.showDeck, !app.showShelf else { return }
                 if lift > 0 {
                     if lift > 0.22 || value.predictedEndTranslation.height < -170 { openDeck() } else { withAnimation(Self.spring) { lift = 0 } }
@@ -271,7 +279,7 @@ struct BrowserView: View {
             }
     }
 
-    /// 隣のタブへ送りきる（最後のタブの先は本棚）
+    /// 隣のタブへ送りきる（最後のタブの先はブックマーク）
     private func finishSlide(_ step: Int, _ width: CGFloat) {
         if step == 1, isLast {
             Haptic.tap()
@@ -290,7 +298,7 @@ struct BrowserView: View {
         }
     }
 
-    /// 本棚を出しているあいだの、左に残ったページ（押すか右へ送ると戻る）
+    /// ブックマークを出しているあいだの、左に残ったページ（押すか右へ送ると戻る）
     private func shelfHandle(_ width: CGFloat) -> some View {
         HStack {
             Color.black.opacity(0.001)
@@ -302,7 +310,7 @@ struct BrowserView: View {
         }
         .gesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onEnded { if $0.translation.width > 40 { app.showShelf = false } })
         .accessibilityElement()
-        .accessibilityLabel("本棚を閉じる")
+        .accessibilityLabel("ブックマークを閉じる")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -392,17 +400,32 @@ struct BrowserView: View {
 }
 
 /// 下に浮かぶガラスのバー：戻る・タブ・検索・メニュー。
-/// タブの一覧と本棚では、アーカイブ・検索・新しいタブ・設定に入れかわる。
+/// ホームではアーカイブ・検索・設定、タブの一覧では新しいタブも。ブックマークでは右下の＋だけ。
 struct FloatingBar: View {
     @Environment(AppModel.self) private var app
     let openDeck: () -> Void
+    let slid: SlideStamp
+    @State private var adding = false
+    @State private var importing = false
 
     var body: some View {
         let tab = app.tabs.current
         Group {
             if app.tabs.pickingTabID != nil {
                 PickerBar()
-            } else if app.showDeck || app.showShelf {
+            } else if app.showShelf {
+                HStack { Spacer(); addBookmark(tab) }
+                    .padding(.horizontal, 24)
+            } else if !app.showDeck, tab?.isBlank ?? true, app.settings.tabGestures {
+                HStack {
+                    round("archivebox", "アーカイブ") { app.showArchive = true }
+                    Spacer()
+                    pill(nil)
+                    Spacer()
+                    round("gearshape", "設定") { app.showSettings = true }
+                }
+                .padding(.horizontal, 24)
+            } else if app.showDeck {
                 HStack(spacing: 10) {
                     round("archivebox", "アーカイブ") { app.showArchive = true }
                     pill(nil)
@@ -429,10 +452,28 @@ struct FloatingBar: View {
             }
         }
         .sheet(isPresented: Binding(get: { app.showArchive }, set: { app.showArchive = $0 })) { ArchiveView().environment(app) }
+        .sheet(isPresented: $adding) { FavoriteEditor().environment(app) }
+        .sheet(isPresented: $importing) { BookmarkImportView().environment(app) }
+    }
+
+    private func addBookmark(_ tab: BrowserTab?) -> some View {
+        Menu {
+            Button { importing = true } label: { Label("ファイルから読み込む", systemImage: "square.and.arrow.down") }
+            Button { adding = true } label: { Label("URL を入れて追加", systemImage: "link") }
+            if let tab, !tab.isBlank, !app.history.isFavorite(tab.url) {
+                Button { app.toggleFavoriteForCurrentPage() } label: { Label("いまのページを追加", systemImage: "bookmark") }
+            }
+        } label: {
+            Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Color.primary)
+                .frame(width: 50, height: 50).contentShape(Circle())
+                .glass(Circle(), interactive: true)
+        }
+        .accessibilityLabel("ブックマークを追加")
     }
 
     private func round(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button {
+            guard !slid.recent else { return }
             Haptic.tap()
             action()
         } label: {
@@ -450,6 +491,7 @@ struct FloatingBar: View {
     /// 真ん中の長いボタン。小さくなったときはサイトの名前を出す
     private func pill(_ tab: BrowserTab?, small: Bool = false) -> some View {
         Button {
+            guard !slid.recent else { return }
             if small { app.tabs.chromeCollapsed = false } else { Haptic.tap(); app.showCommandBar = true }
         } label: {
             ZStack {
@@ -464,14 +506,14 @@ struct FloatingBar: View {
                     Image(systemName: app.tabs.isPrivate ? "eyeglasses" : "magnifyingglass").font(.system(size: 19, weight: .medium))
                 }
             }
-            .foregroundStyle(small ? Color.primary : Color.white)
+            .foregroundStyle(.primary)
             .frame(minWidth: small ? 90 : 128, maxWidth: small ? 210 : 128)
             .fixedSize(horizontal: small, vertical: false)
             .frame(height: small ? 30 : 50)
             .overlay(alignment: .bottomLeading) {
                 if let tab, tab.isLoading {
                     GeometryReader { g in
-                        Capsule().fill(small ? Theme.accent : .white)
+                        Capsule().fill(Theme.accent)
                             .frame(width: max(8, g.size.width * tab.progress), height: 2.5)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
@@ -483,7 +525,7 @@ struct FloatingBar: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .modifier(PillSurface(colored: !small))
+        .glass(Capsule(), interactive: true)
         .overlay { if app.assistant.isRunning { GlowBorder(shape: Capsule(), lineWidth: 2) } }
         .contextMenu {
             if let url = tab?.url {
@@ -498,20 +540,11 @@ struct FloatingBar: View {
     }
 }
 
-/// 検索のボタンの面：ふだんは「あけぼの」の色ガラス、小さくなったら透明なガラス
-private struct PillSurface: ViewModifier {
-    let colored: Bool
-
-    func body(content: Content) -> some View {
-        if colored {
-            content
-                .background(Theme.gradient, in: Capsule())
-                .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: Theme.dawn[1].opacity(0.45), radius: 10, y: 5)
-        } else {
-            content.glass(Capsule(), interactive: true)
-        }
-    }
+/// バーを送ったときの時刻
+@MainActor
+final class SlideStamp {
+    var at = Date.distantPast
+    var recent: Bool { Date().timeIntervalSince(at) < 0.3 }
 }
 
 /// 「要素を隠す」で項目を選んでいるあいだのバー

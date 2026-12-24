@@ -34,7 +34,7 @@ final class AppModel {
     var showPageMenu = false
     /// タブのカードの一覧
     var showDeck = false
-    /// 本棚（最後のタブの先）
+    /// ブックマーク（最後のタブの先）
     var showShelf = false
     var showArchive = false
     var showDownloads = false
@@ -51,9 +51,6 @@ final class AppModel {
     var introCover = true
     /// アニメーションを始める（ひび手帳の中では yoi が出きってから。単独のアプリでは画面が出たらすぐ）
     var introGo = false
-    /// 始まりのページのロゴの位置（画面全体の座標）。始まりのページが出ていないときは .zero
-    var wordmarkFrame: CGRect = .zero
-
     /// 下のバー（FloatingBar）を下にしまっている（ひび手帳の中で、出入りするとき。ひび手帳のバーと入れかわる）
     var barTucked = false
     /// 下のバーのガラスの形の位置（画面全体の座標）と角の丸み。しまうときに、この形だけを写真にして下へ動かす
@@ -159,10 +156,10 @@ final class AppModel {
         guard let tab = tabs.current, let url = tab.url else { return }
         let added = history.toggleFavorite(title: tab.displayTitle, url: url)
         Haptic.tap()
-        showToast(added ? "本棚に入れました" : "本棚から外しました", icon: added ? "bookmark.fill" : "bookmark.slash")
+        showToast(added ? "ブックマークに入れました" : "ブックマークから外しました", icon: added ? "bookmark.fill" : "bookmark.slash")
     }
 
-    // MARK: タブ・本棚・リーダー
+    // MARK: タブ・ブックマーク・リーダー
 
     func openBlankTab() {
         showDeck = false
@@ -171,7 +168,7 @@ final class AppModel {
         if let blank = tabs.currentSpaceTabs.first(where: \.isBlank) { tabs.select(blank) } else { tabs.newTab() }
     }
 
-    /// 本棚から開く：空のタブならそこで、そうでなければ新しいタブで
+    /// ブックマークから開く：空のタブならそこで、そうでなければ新しいタブで
     func openFromShelf(_ url: URL) {
         if tabs.current?.isBlank ?? true { tabs.open(url) } else { tabs.newTab(url: url) }
         showShelf = false

@@ -9,7 +9,8 @@ enum Theme {
     static let rainbow: [Color] = [dawn[0], dawn[1], dawn[2], dawn[1]]
     static let gradient = LinearGradient(colors: dawn, startPoint: .topLeading, endPoint: .bottomTrailing)
     static let paper = hex(0xF6F4FD)
-    static let ink = hex(0x14111F)
+    /// 暗い画面の地（ほぼ黒）
+    static let black = hex(0x080809)
     /// 夜の地（アイコンと、開いたときの幕）
     static let night = LinearGradient(colors: [hex(0x15122A), hex(0x33254F)], startPoint: .top, endPoint: .bottom)
 
@@ -108,22 +109,10 @@ struct YoiIcon: View {
     static let markScale: CGFloat = 94.0 / 120
 }
 
-/// 始まりのページの真ん中：アイコンと名前
-struct YoiLogo: View {
-    var text = "yoi"
-    var animating = false
+/// 開いたときのアニメーションの、アイコンと文字の大きさ
+enum YoiLogo {
     static let icon: CGFloat = 92
     static let word: CGFloat = 38
-
-    var body: some View {
-        VStack(spacing: 12) {
-            YoiIcon(size: Self.icon, animating: animating)
-            YoiWord(text: text)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
-        .accessibilityAddTraits(.isHeader)
-    }
 }
 
 struct YoiWord: View {
@@ -159,25 +148,28 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// スペースの色がにじむ背景。AI が動いている間はゆっくり揺れる。
+/// 黒い地に、スペースの色がほんの少しだけにじむ背景。AI が動いている間はゆっくり揺れる。
+/// ホームには細かい点を並べる。
 struct AuroraBackground: View {
     let theme: SpaceTheme
     var active = false
     var muted = false
+    var dots = false
     @Environment(\.colorScheme) private var scheme
     @State private var drift = false
 
     var body: some View {
-        let k: Double = muted ? 0.14 : (scheme == .dark ? 0.44 : 0.72)
+        let k: Double = scheme == .dark ? (muted ? 0.05 : active ? 0.3 : 0.11) : (muted ? 0.1 : 0.3)
         let colors = theme.colors
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
             ZStack {
-                scheme == .dark ? Theme.ink : Theme.paper
+                scheme == .dark ? Theme.black : Theme.paper
                 blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
                 blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
                 blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
+                if dots { DotField().foregroundStyle(scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.12)) }
             }
         }
         .ignoresSafeArea()
@@ -199,6 +191,25 @@ private extension AuroraBackground {
             .frame(width: size * 1.44, height: size * 1.44)
             .offset(x: x, y: y)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// 等間隔に並ぶ小さな点
+struct DotField: View {
+    var body: some View {
+        Canvas { context, size in
+            let step: CGFloat = 20, r: CGFloat = 1.1
+            var path = Path()
+            var y = step / 2
+            while y < size.height {
+                var x = (size.width.truncatingRemainder(dividingBy: step)) / 2 + step / 2
+                while x < size.width { path.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)); x += step }
+                y += step
+            }
+            context.fill(path, with: .foreground)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

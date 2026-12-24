@@ -74,7 +74,7 @@ struct PageMenuSheet: View {
             }
             Button { if let tab { app.tabs.togglePin(tab) }; Haptic.tap(); dismiss() } label: { tile(pinned ? "pin.fill" : "pin", pinned ? "外す" : "ピン留め") }
                 .buttonStyle(.plain).disabled(!hasPage).opacity(hasPage ? 1 : 0.35)
-            Button { dismiss(); app.toggleFavoriteForCurrentPage() } label: { tile(saved ? "bookmark.fill" : "bookmark", saved ? "本棚から外す" : "本棚へ") }
+            Button { dismiss(); app.toggleFavoriteForCurrentPage() } label: { tile(saved ? "bookmark.fill" : "bookmark", saved ? "外す" : "ブックマーク") }
                 .buttonStyle(.plain).disabled(!hasPage).opacity(hasPage ? 1 : 0.35)
             Button { close { tab?.findInPage() } } label: { tile("text.magnifyingglass", "ページ内") }
                 .buttonStyle(.plain).disabled(!hasPage).opacity(hasPage ? 1 : 0.35)

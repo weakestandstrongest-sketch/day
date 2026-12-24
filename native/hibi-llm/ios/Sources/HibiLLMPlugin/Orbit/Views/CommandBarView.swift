@@ -111,10 +111,7 @@ struct CommandBarView: View {
                 .padding(.horizontal, 16)
                 .frame(height: 54)
                 .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.gradient, lineWidth: 1.2))
-                .background {
-                    Capsule().fill(Theme.gradient).padding(.horizontal, 26).blur(radius: 16).opacity(0.55).offset(y: 8)
-                }
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
             }
