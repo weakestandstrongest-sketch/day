@@ -1,22 +1,13 @@
-const { webkit, devices } = require('playwright'), zlib = require('zlib');
-function out(n, o) { const s = zlib.gzipSync(JSON.stringify(o)).toString('base64'); console.log('JSONBEGIN ' + n); for (let i = 0; i < s.length; i += 4000) console.log('JSONDATA ' + s.slice(i, i + 4000)); console.log('JSONEND'); }
+const { webkit, devices } = require('playwright');
 (async () => {
-  const b = await webkit.launch(), c = await b.newContext({ ...devices['iPhone 15'], locale: 'ja-JP' }), p = await c.newPage();
-  await p.goto('https://m.youtube.com/', { waitUntil: 'domcontentloaded' });
-  for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if (await p.evaluate(() => !!(window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT'))).catch(() => false)) break; }
-  console.log('INFO', p.url(), await p.title());
-  console.log('INFO', JSON.stringify(await p.evaluate(() => ({ c: ytcfg.get('INNERTUBE_CONTEXT').client.clientName, v: ytcfg.get('INNERTUBE_CONTEXT').client.clientVersion, gl: ytcfg.get('INNERTUBE_CONTEXT').client.gl, li: ytcfg.get('LOGGED_IN'), mp: !!document.getElementById('movie_player') }))));
-  const call = (path, body) => p.evaluate(async ([path, body]) => { const ctx = JSON.parse(JSON.stringify(ytcfg.get('INNERTUBE_CONTEXT'))); ctx.client.hl = 'ja'; ctx.client.gl = 'JP'; const h = { 'Content-Type': 'application/json' }; if (ytcfg.get('VISITOR_DATA')) h['X-Goog-Visitor-Id'] = ytcfg.get('VISITOR_DATA'); const r = await fetch('/youtubei/v1/' + path + '?prettyPrint=false', { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ context: ctx }, body)) }); const t = await r.text(); try { return Object.assign({ __s: r.status }, JSON.parse(t)); } catch (e) { return { __s: r.status, t: t.slice(0, 300) }; } }, [path, body]);
-  const go = async (n, path, body) => { try { const j = await call(path, body); delete j.responseContext; delete j.frameworkUpdates; console.log('INFO', n, j.__s, Object.keys(j).join(',')); out(n, j); return j; } catch (e) { console.log('INFO', n, 'ERR', String(e).slice(0, 200)); } };
-  const T0 = Date.now(), fs = require('fs'); const inject = async () => { await p.evaluate(fs.readFileSync('mu.js', 'utf8')); await p.evaluate(fs.readFileSync('wa.js', 'utf8')); };
-  await inject();
-  const W = async (n, js) => { try { const r = JSON.parse(await p.evaluate('(async()=>' + js + ')()')); out(n, r); console.log('INFO', n, r.items && r.items.length, JSON.stringify(r).slice(0, 420)); return r; } catch (e) { console.log('INFO', n, 'ERR', String(e).slice(0, 300)); } };
-  const s = await W('wsearch', "__wa.search('野球')"); await W('wmore', '__wa.more("search",' + JSON.stringify(s.cont) + ')');
-  const d = await W('wwatch', '__wa.watch("' + s.items[0].id + '")'); await W('wcomments', '__wa.comments(' + JSON.stringify(d.comments) + ')'); await W('wrelated', '__wa.more("next",' + JSON.stringify(d.cont) + ')');
-  const h = await W('wshorts', '__wa.shorts("")'); await W('wshorts2', '__wa.shorts(' + JSON.stringify(h.cont) + ')'); const o = await W('wshort', '__wa.short("' + h.items[1].id + '")'); await go('scom', 'browse', { continuation: o.comments }); await go('scom2', 'next', { continuation: o.comments });
-  await go('shsearch', 'search', { query: 'ねこ ショート' });
-  await p.goto('https://m.youtube.com/watch?v=' + s.items[0].id, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(9000);
-  console.log('INFO q', JSON.stringify(await p.evaluate(() => { const m = document.getElementById('movie_player'), v = document.querySelector('#movie_player video'); return { st: m.getPlayerResponse().playabilityStatus.status, l: m.getAvailableQualityLevels(), t: v && v.currentTime, w: v && v.videoWidth }; })));
-  await p.goto('https://m.youtube.com/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3000); await go('home2', 'browse', { browseId: 'FEwhat_to_watch' });
+  const b = await webkit.launch(), c = await b.newContext({ ...devices['iPhone 15'], locale: 'ja-JP' }), p = await c.newPage(), seen = [];
+  p.on('response', async r => { const u = r.url(); if (/\.js(\?|$)|\/js\/|kevlar|mweb|player/.test(u) && /javascript/.test(r.headers()['content-type'] || '')) { try { seen.push([u, await r.text()]); } catch (e) {} } });
+  await p.goto('https://m.youtube.com/watch?v=FM1Vsa8A9kE', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(12000);
+  for (const [u, t] of seen) {
+    console.log('INFO', u.slice(0, 110), t.length); const done = [];
+    for (const k of ['presentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitPresentationMode', 'webkitSetPresentationMode', 'pictureInPictureElement', 'autoPictureInPicture', 'disablePictureInPicture', 'background_playback', 'backgroundability', 'pagehide', '"freeze"'])
+      for (let i = t.indexOf(k), n = 0; i >= 0 && n < 7; i = t.indexOf(k, i + 1)) { if (done.some(x => Math.abs(x - i) < 180)) continue; done.push(i); n++; console.log('INFO  [' + k + '] ' + t.slice(Math.max(0, i - 260), i + 260).replace(/\s+/g, ' ')); }
+  }
+  console.log('INFO flags', JSON.stringify(await p.evaluate(() => { const f = (window.ytcfg && ytcfg.get('EXPERIMENT_FLAGS')) || {}, w = JSON.stringify(ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS') || {}); return { f: Object.keys(f).filter(k => /pip|picture|background/i.test(k)).map(k => k + '=' + f[k]), w: (decodeURIComponent(w).match(/[a-z_0-9]*(?:pip|picture_in|background)[a-z_0-9]*=[^&"]*/gi) || []).slice(0, 40) }; })));
   await b.close();
 })();
