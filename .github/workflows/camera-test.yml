@@ -18,9 +18,8 @@ jobs:
           codesign -f -s - A.app
           D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in d if 'iOS' in r for x in d[r] if 'iPhone' in x['name']][-1])")
           xcrun simctl bootstatus $D -b > /dev/null; xcrun simctl install $D A.app; xcrun simctl privacy $D grant camera t.cam; touch /tmp/cam/log.txt; xcrun simctl launch $D t.cam
-          seen=0; for i in $(seq 1 240); do n=$(grep -c "^SHOT" /tmp/cam/log.txt); if [ $n -gt $seen ]; then seen=$n; xcrun simctl io $D screenshot --type=jpeg /tmp/cam/s$seen-$(grep "^SHOT" /tmp/cam/log.txt | tail -1 | cut -d' ' -f2).jpg 2>/dev/null; fi; grep -q "^DONE" /tmp/cam/log.txt && break; sleep 0.5; done
+          seen=0; for i in $(seq 1 400); do n=$(grep -c "^SHOT" /tmp/cam/log.txt); if [ $n -gt $seen ]; then seen=$n; xcrun simctl io $D screenshot --type=jpeg /tmp/cam/s$seen-$(grep "^SHOT" /tmp/cam/log.txt | tail -1 | cut -d' ' -f2).jpg 2>/dev/null; fi; grep -q "^DONE" /tmp/cam/log.txt && break; sleep 0.5; done
           sed 's/^/TEST /' /tmp/cam/log.txt; ls /tmp/cam
           for r in $(ls -t ~/Library/Logs/DiagnosticReports/A-*.ips 2>/dev/null | head -1); do head -c 3000 $r | sed 's/^/TEST crash /'; done
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: cam, path: /tmp/cam }
+          cd /tmp/cam; for f in one0.25 merge0.25; do sips -c 700 500 $f.jpg --out c-$f.jpg >/dev/null; rm $f.jpg; done; rm -f one* merge*
+          for f in *.jpg; do case $f in s*) sips -s format jpeg -s formatOptions 60 --resampleWidth 420 $f >/dev/null;; esac; echo "IMG ${f%.jpg} BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done

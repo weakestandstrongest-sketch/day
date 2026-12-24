@@ -76,8 +76,8 @@ func say(_ s: String) {
     @MainActor func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
     @MainActor func shot(_ n: String) async { say("SHOT \(n)"); await nap(3) }
     @MainActor func go() async {
-        await nap(5); let f = "document.querySelector('#camApp iframe').contentWindow.eval"
-        _ = await js("__ev('kmSettle(true)');1"); await nap(6)
+        for _ in 0..<60 { if await js("typeof window.__ev") == "function" { break }; await nap(1) }; await nap(4); say("page " + (await js("document.title+' '+document.readyState+' '+typeof window.__ev"))); let f = "document.querySelector('#camApp iframe').contentWindow.eval"
+        say("open " + (await js("__ev('kmSettle(true)');1"))); await nap(9)
         say("state " + (await js("\(f)(\"document.body.className+' | '+els.hudRes.textContent+' | '+els.message.hidden\")+' '+document.documentElement.className")))
         await shot("open")
         _ = await js("\(f)(\"natFocus(150,300);setLook('dusk')\");1"); await nap(0.5); await shot("look")
