@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 統合コマンドバー。入力欄は親指の届く下にあり、候補はその上に積み上がる。
 /// URL・検索・AI への質問・Web 調べもの・ブラウザ操作・スキル・タブ・履歴を1か所で。
@@ -6,6 +7,9 @@ struct CommandBarView: View {
     @Environment(AppModel.self) private var app
     @State private var text = ""
     @FocusState private var focused: Bool
+    /// 開いた直後だけ、入っている URL をまるごと選んでおく（そのまま打てば置きかわる）
+    @State private var selectsURL = false
+    @State private var urlField: UITextField?
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isCurrentURL: Bool { app.tabs.current?.url?.absoluteString == trimmed }
@@ -97,6 +101,13 @@ struct CommandBarView: View {
                         .keyboardType(.webSearch)
                         .submitLabel(.go)
                         .onSubmit(submit)
+                        // まるごと選ばれているときに触ったら、選択を外してそこにカーソルを置く（長い URL は触った所が選択の上なので、ふつうは外れない）
+                        .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                            guard let field = urlField, let range = field.selectedTextRange, !range.isEmpty,
+                                  range.start == field.beginningOfDocument, range.end == field.endOfDocument,
+                                  let spot = field.closestPosition(to: tap.location) else { return }
+                            DispatchQueue.main.async { field.selectedTextRange = field.textRange(from: spot, to: spot) }
+                        })
                     if !text.isEmpty {
                         Button {
                             text = ""
@@ -117,8 +128,15 @@ struct CommandBarView: View {
             }
         }
         .onAppear {
-            if let url = app.tabs.current?.url { text = url.absoluteString }
+            if let url = app.tabs.current?.url { text = url.absoluteString; selectsURL = true }
             focused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard selectsURL, let field = note.object as? UITextField else { return }
+            selectsURL = false
+            // 始まった瞬間はカーソルが末尾に置き直されるので、そのあとで選ぶ
+            DispatchQueue.main.async { field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) }
+            urlField = field
         }
     }
 

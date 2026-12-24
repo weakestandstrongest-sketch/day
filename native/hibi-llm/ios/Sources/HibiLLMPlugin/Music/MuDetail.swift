@@ -43,12 +43,12 @@ struct MuDetail: View {
             ZStack(alignment: .top) {
                 Color.black
                 // ジャケットの色が、上からうっすらにじむ
-                MuBackdrop(item: MuItem(art: art), dim: 0.45).frame(height: 620).mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                MuBackdrop(item: MuItem(art: art), dim: artist ? 0.66 : 0.5).frame(height: 620).mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
             }
             .ignoresSafeArea()
         }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Menu { MuMenu(item: full) } label: { Image(systemName: "ellipsis") }.accessibilityLabel("メニュー") } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Menu { MuMenu(item: full) } label: { Image(systemName: "ellipsis").foregroundStyle(Color.primary) }.accessibilityLabel("メニュー") } }
         .task { await load(false) }
     }
 
@@ -61,6 +61,7 @@ struct MuDetail: View {
             MuArt(url: MuItem.art(art, 1080), round: true)
                 .frame(width: geo.size.width, height: geo.size.height + pull)
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom).frame(height: 170) } // 白い写真でも、時計と上のボタンが見えるように
                 .offset(y: -pull)
         }
         .frame(height: 460)

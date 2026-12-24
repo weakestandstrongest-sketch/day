@@ -11,34 +11,42 @@ struct MuRoot: View {
 
     var body: some View {
         GeometryReader { geo in
-            let h = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
             ZStack(alignment: .bottom) {
                 ForEach(MuNav.Tab.allCases, id: \.self) { tab in
                     if seen.contains(tab) { stack(tab).opacity(nav.tab == tab ? 1 : 0).allowsHitTesting(nav.tab == tab).accessibilityHidden(nav.tab != tab) }
                 }
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).frame(height: 150).ignoresSafeArea().allowsHitTesting(false)
                 MuBar(open: open).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10)
-                MuNowPlaying(insets: geo.safeAreaInsets, close: close)
-                    .frame(width: geo.size.width, height: h)
-                    .contentShape(Rectangle())
-                    .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
-                    .offset(y: (player.showPlayer ? pull : h + 20) + geo.safeAreaInsets.bottom)
-                    .gesture(drag(h), including: player.showPlayer ? .all : .none)
-                    .allowsHitTesting(player.showPlayer)
-                    .accessibilityHidden(!player.showPlayer)
-                if let toast = player.toast {
-                    Text(toast).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12).glass(Capsule())
-                        .padding(.horizontal, 30).padding(.bottom, player.showPlayer ? 60 : 140).transition(.opacity.combined(with: .scale(scale: 0.95))).allowsHitTesting(false)
-                }
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
         }
+        .overlay { above }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .background(Color.black.ignoresSafeArea())
         .environment(player).environment(nav)
         .tint(.white).preferredColorScheme(.dark)
         .onChange(of: nav.tab, initial: true) { seen.insert(nav.tab); nav.small = false }
         .sheet(isPresented: Bindable(nav).showAccount) { MuAccount().environment(player).preferredColorScheme(.dark) }
+    }
+
+    /// 再生画面とお知らせ。画面の端まで使うので、下の画面の並びに影響しないよう別の層に置く
+    private var above: some View {
+        GeometryReader { geo in
+            let i = geo.safeAreaInsets, h = geo.size.height + i.top + i.bottom
+            MuNowPlaying(insets: i, close: close)
+                .frame(width: geo.size.width, height: h)
+                .contentShape(Rectangle())
+                .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
+                .offset(y: (player.showPlayer ? pull : h + 20) - i.top)
+                .gesture(drag(h), including: player.showPlayer ? .all : .none)
+                .allowsHitTesting(player.showPlayer)
+                .accessibilityHidden(!player.showPlayer)
+            if let toast = player.toast {
+                Text(toast).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12).glass(Capsule())
+                    .padding(.horizontal, 30).padding(.bottom, player.showPlayer ? 60 : 140)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95))).allowsHitTesting(false)
+            }
+        }
     }
 
     private func stack(_ tab: MuNav.Tab) -> some View {
