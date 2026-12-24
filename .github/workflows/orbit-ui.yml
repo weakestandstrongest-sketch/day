@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ["testURL"]
+        tests: ["testLoad", "test8Slide", "testURL"]
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -32,7 +32,7 @@ jobs:
           grep -E "warning:.*Orbit/" build.log | sort -u | head -20 || true
       - name: Run
         run: |
-          mkdir -p /tmp/orbit-shots; cd W
+          mkdir -p /tmp/orbit-shots; (python3 scripts/orbit-test/ui/slow.py > /dev/null 2>&1 &) ; cd W
           xcodebuild test-without-building -project OrbitUI.xcodeproj -scheme OrbitUI -destination "id=$D" -derivedDataPath dd $(for t in ${{ matrix.tests }}; do echo -only-testing:OrbitUITests/OrbitUITests/$t; done) > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/orbit-shots/log.txt || true

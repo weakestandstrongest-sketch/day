@@ -17,6 +17,7 @@ struct UITestHost: App {
             let html = "<meta name=viewport content='width=device-width\(flagged("cover") ? ",viewport-fit=cover" : "")'><body style='margin:0;background:#dfe8ff;font:16px sans-serif'><div style='height:3000px;padding:env(safe-area-inset-top) 0 0'>TOP LINE \(flagged("cover") ? "cover" : "contain")</div><p style='margin:0 0 50px'>END OF PAGE</p><div id=b style='position:fixed;left:0;right:0;bottom:0;height:50px;background:#c22;color:#fff;padding-bottom:env(safe-area-inset-bottom)'>x</div><script>setInterval(function(){var r=b.getBoundingClientRect();b.textContent='bar bottom '+Math.round(r.bottom)+' h '+Math.round(r.height)+' inner '+innerHeight+' y '+scrollY},300)</script>"
             m.tabs.newTab(url: URL(string: "data:text/html;charset=utf-8," + html.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)!)
         } else if flagged("youtube") { m.tabs.newTab(url: URL(string: "https://m.youtube.com/")!)
+        } else if flagged("slowpage") { m.tabs.newTab(url: URL(string: "http://127.0.0.1:8123/")!)
         } else if flagged("x") { m.tabs.newTab(url: URL(string: "https://x.com/")!)
         } else if flagged("blank") { m.tabs.newTab()
         } else { m.tabs.newTab(url: URL(string: "https://www.apple.com/jp/")!) }

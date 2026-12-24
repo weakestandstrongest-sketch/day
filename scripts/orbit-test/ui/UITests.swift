@@ -175,4 +175,14 @@ final class OrbitUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// ローカルの遅いページ（10秒かけて届く）と、本物の YouTube
+    func testLoad() {
+        go(["slowpage"], 3)
+        let b = app.descendants(matching: .any)["読み込み中"].firstMatch
+        for i in 0..<6 { say("slow bar=\(b.exists) \(b.exists ? "\(b.value ?? "") \(b.frame)" : "")"); if i < 4 { shot("slow") }; usleep(600_000) }
+        sleep(9); say("after bar=\(b.exists)"); shot("slow-done"); app.terminate()
+        go(["youtube"], 2); for _ in 0..<3 { shot("yt"); usleep(200_000) }; sleep(6); say("yt after bar=\(b.exists)"); shot("yt-done"); app.terminate()
+        go(["slowpage", "light"], 5); shot("slow-light"); app.terminate()
+    }
 }

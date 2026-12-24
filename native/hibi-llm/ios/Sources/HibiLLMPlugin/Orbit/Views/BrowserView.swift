@@ -189,6 +189,7 @@ struct BrowserView: View {
                             .ignoresSafeArea()
                             .allowsHitTesting(false)
                     }
+                    .overlay(alignment: .top) { LoadBar(tab: tab).id(tab.id).padding(.top, -2) }
             } else {
                 StartPageView()
             }
@@ -517,18 +518,6 @@ struct FloatingBar: View {
             .frame(minWidth: small ? 90 : 128, maxWidth: small ? 210 : 128)
             .fixedSize(horizontal: small, vertical: false)
             .frame(height: small ? 30 : 50)
-            .overlay(alignment: .bottomLeading) {
-                if let tab, tab.isLoading {
-                    GeometryReader { g in
-                        Capsule().fill(Theme.accent)
-                            .frame(width: max(8, g.size.width * tab.progress), height: 2.5)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                    }
-                    .padding(.horizontal, small ? 12 : 22)
-                    .padding(.bottom, small ? 2 : 5)
-                    .allowsHitTesting(false)
-                }
-            }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
