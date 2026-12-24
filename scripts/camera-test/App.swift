@@ -21,8 +21,9 @@ func say(_ s: String) {
         """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let vc = UIViewController(); web = WKWebView(frame: UIScreen.main.bounds, configuration: c); vc.view = web; web.scrollView.contentInsetAdjustmentBehavior = .never
         window = UIWindow(frame: UIScreen.main.bounds); window!.rootViewController = vc; window!.overrideUserInterfaceStyle = .dark; window!.makeKeyAndVisible()
+        web.navigationDelegate = self
         web.load(URLRequest(url: URL(string: "app://localhost/index.html")!))
-        Task { @MainActor in self.quality(); await self.go() }
+        Task { @MainActor in await self.go(); await Task.detached { self.quality() }.value; say("DONE") }
         return true
     }
     func webView(_ w: WKWebView, start t: WKURLSchemeTask) {
@@ -30,6 +31,7 @@ func say(_ s: String) {
         var d = FileManager.default.contents(atPath: path)
         if u.path == "/index.html", let s = d.flatMap({ String(data: $0, encoding: .utf8) }), let r = s.range(of: "})();\n</script>", options: .backwards) { d = (s[..<r.lowerBound] + "\nwindow.__ev = c => eval(c);\n" + s[r.lowerBound...]).data(using: .utf8) }
         let m = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png", "jpg": "image/jpeg", "json": "application/json"][(path as NSString).pathExtension] ?? "application/octet-stream"
+        if u.path == "/index.html" { say("serve \(path) \(d?.count ?? -1)") }
         t.didReceive(HTTPURLResponse(url: u, statusCode: d == nil ? 404 : 200, httpVersion: nil, headerFields: ["Content-Type": m])!); t.didReceive(d ?? Data()); t.didFinish()
     }
     func webView(_ w: WKWebView, stop t: WKURLSchemeTask) {}
@@ -56,7 +58,7 @@ func say(_ s: String) {
     }
 
     /// 重ね合わせで、もとの景色にどれだけ近づくか（動く丸のある帯はべつに見る）
-    func quality() {
+    nonisolated func quality() {
         let ci = CIContext(options: [.workingColorSpace: SilentCamera.space, .workingFormat: CIFormat.RGBAh])
         let box = CGRect(x: 0, y: 0, width: 1512, height: 2016)
         func bytes(_ i: CIImage) -> [UInt8] { var o = [UInt8](repeating: 0, count: 1512 * 2016 * 4); ci.render(i, toBitmap: &o, rowBytes: 1512 * 4, bounds: box, format: .RGBA8, colorSpace: SilentCamera.space); return o }
@@ -86,6 +88,12 @@ func say(_ s: String) {
         _ = await js("__ev(\"kmEl.classList.add('drag');kmEl.style.setProperty('--kp','.6');kmThru()\");1"); await nap(0.5); await shot("drag")
         _ = await js("__ev('kmSettle(true)');1"); await nap(1.5); _ = await js("\(f)(\"setLook('none');flipCamera()\");1"); await nap(2.5); await shot("front")
         _ = await js("\(f)(\"openGallery()\");1"); await nap(1); await shot("gallery"); _ = await js("\(f)(\"closeGallery()\");1")
-        _ = await js("__ev('kmSettle(false)');1"); await nap(1.5); await shot("closed"); say("sub \(web.subviews.map { String(describing: type(of: $0)) })"); say("DONE")
+        _ = await js("__ev('kmSettle(false)');1"); await nap(1.5); await shot("closed"); say("sub \(web.subviews.map { String(describing: type(of: $0)) })")
     }
+}
+extension D: WKNavigationDelegate {
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { say("nav ok \(w.url?.absoluteString ?? "")") }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { say("nav fail \(e)") }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { say("nav pfail \(e)") }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { say("web process died"); w.reload() }
 }
