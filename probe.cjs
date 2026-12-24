@@ -16,7 +16,7 @@ function out(n, o) { const s = zlib.gzipSync(JSON.stringify(o)).toString('base64
   const h = await W('wshorts', '__wa.shorts("")'); await W('wshorts2', '__wa.shorts(' + JSON.stringify(h.cont) + ')'); const o = await W('wshort', '__wa.short("' + h.items[1].id + '")'); await go('scom', 'browse', { continuation: o.comments }); await go('scom2', 'next', { continuation: o.comments });
   await go('shsearch', 'search', { query: 'ねこ ショート' });
   await p.goto('https://m.youtube.com/watch?v=' + s.items[0].id, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(9000);
-  console.log('INFO q', JSON.stringify(await p.evaluate(() => { const m = document.getElementById('movie_player'), v = document.querySelector('#movie_player video'); return { st: m.getPlayerResponse().playabilityStatus.status, l: m.getAvailableQualityLevels(), t: v && v.currentTime, w: v && v.videoWidth }; }))));
+  console.log('INFO q', JSON.stringify(await p.evaluate(() => { const m = document.getElementById('movie_player'), v = document.querySelector('#movie_player video'); return { st: m.getPlayerResponse().playabilityStatus.status, l: m.getAvailableQualityLevels(), t: v && v.currentTime, w: v && v.videoWidth }; })));
   await p.goto('https://m.youtube.com/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3000); await go('home2', 'browse', { browseId: 'FEwhat_to_watch' });
   await b.close();
 })();

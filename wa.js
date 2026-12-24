@@ -73,11 +73,12 @@
     more: async function (path, token) { return give(read(await call(path, { continuation: token }))); },
     watch: async function (id) { return give(wa.detail(await call('next', { videoId: id }))); },
     detail: function (j) {
-      var v = find(j, 'videoMetadataViewModel', 0) || {}, s = find(v, 'videoSubtitleViewModel', 0) || {}, main = find(j.contents, 'results', 0), p = read(j.contents), o = find(j, 'slimOwnerRenderer', 0), d = find(j.engagementPanels, 'expandableVideoDescriptionBodyRenderer', 0), like = find(main, 'likeButtonViewModel', 0), bar = JSON.stringify(main || '');
-      var subs = bar.match(/"((?:チャンネル登録者数 )?[\d.]+[万億]?人)"/);
-      return { title: text(v.title), views: text(s.viewCount), when: text(s.date), desc: d ? text(d.attributedDescriptionBodyText) || text(d.descriptionBodyText) : '', byId: channelId(o) || channelId(find(main, 'slimVideoMetadataSectionRenderer', 0)), subs: subs ? clean(subs[1]) : '', likes: like ? ((JSON.stringify(like).match(/"title":"([^"]*\d[^"]*)"/) || [])[1] || '') : '', liked: /"likeStatus":"LIKE"/.test(bar), subbed: /"subscribed":true/.test(bar), comments: commentToken(j), items: p.items, cont: p.cont };
+      var v = find(j, 'videoMetadataViewModel', 0) || {}, s = find(v, 'videoSubtitleViewModel', 0) || {}, main = find(j.contents, 'results', 0), p = read(j.contents), o = find(j, 'slimOwnerRenderer', 0), d = find(j.engagementPanels, 'expandableVideoDescriptionBodyRenderer', 0), bar = JSON.stringify(main || '');
+      var subs = find(j.engagementPanels, 'videoDescriptionInfocardsSectionRenderer', 0), count = find(find(j.engagementPanels, 'sentimentFactoidRenderer', 0), 'value', 0);
+      return { title: text(v.title), views: text(s.viewCount), when: text(s.date), desc: d ? text(d.attributedDescriptionBodyText) || text(d.descriptionBodyText) : '', byId: channelId(o) || channelId(find(main, 'slimVideoMetadataSectionRenderer', 0)), subs: subs ? clean(text(subs.sectionSubtitle)) : '', likes: text(count), liked: /"likeStatus":"LIKE"/.test(bar), subbed: /"subscribed":true/.test(bar), comments: commentToken(j), items: p.items, cont: p.cont };
     },
-    comments: async function (token) { return give(comments(await call('next', { continuation: token }))); },
+    // ショートのコメントだけは窓口が違う（印のはじめの文字で見分ける）
+    comments: async function (token) { return give(comments(await call(/^4qmFsg/.test(token) ? 'browse' : 'next', { continuation: token }))); },
     // ショート：おすすめの並び。最初は種をもらい、あとは続きをもらう
     shorts: async function (token) {
       var j, items = [];
