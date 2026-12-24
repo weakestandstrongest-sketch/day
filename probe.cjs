@@ -1,11 +1,11 @@
-const { webkit, devices } = require('playwright'), fs = require('fs');
+const { webkit, devices } = require('playwright');
 (async () => {
-  const b = await webkit.launch();
-  await Promise.all([false, true].map(async on => {
-    const c = await b.newContext({ ...devices['iPhone 15'], locale: 'ja-JP' }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 120)));
-    if (on) await p.addInitScript(fs.readFileSync('pip.js', 'utf8'));
-    await p.goto('https://m.youtube.com/watch?v=FM1Vsa8A9kE', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(9000);
-    console.log('INFO fix=' + on, JSON.stringify(await p.evaluate(() => { const w = decodeURIComponent(JSON.stringify(ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS') || {})), m = document.getElementById('movie_player'), v = document.querySelector('video'); return { flags: [...new Set(w.match(/[a-z0-9_]*(?:block_pip|picture_blocking|background_play)[a-z0-9_]*=[^&"]*/g) || [])], player: !!(m && m.loadVideoById), video: !!v, inPage: /webkitPresentationMode/.test('' + Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'webkitPresentationMode')), mode: v && v.webkitPresentationMode, title: document.title.slice(0, 30), related: document.querySelectorAll('ytm-video-with-context-renderer').length }; })), 'errors', errs.length, errs.slice(0, 3));
-  }));
+  const b = await webkit.launch(), c = await b.newContext({ ...devices['iPhone 15'], locale: 'ja-JP' }), p = await c.newPage();
+  await p.goto('https://m.youtube.com/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
+  for (const id of ['TD7rfiDvTy0', 'FM1Vsa8A9kE']) {
+    const l = await p.evaluate(async id => { const j = await (await fetch('/youtubei/v1/next?key=' + ytcfg.get('INNERTUBE_API_KEY'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT'), videoId: id }) })).json(), out = [];
+      (function go(o, path) { if (!o || typeof o !== 'object') return; for (const k in o) { const q = path + '.' + k; if (/subscribed|subscriptionState|subscribeButton|isSubscribed/i.test(k)) out.push(q.slice(-230) + ' = ' + JSON.stringify(o[k]).slice(0, 160)); if (k === 'likeStatus') out.push(q.slice(-160) + ' = ' + JSON.stringify(o[k])); go(o[k], q); } })(j, ''); return out.slice(0, 40); }, id);
+    l.forEach(x => console.log('INFO', id, x));
+  }
   await b.close();
 })();
