@@ -35,6 +35,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bgLocTrail", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "locNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camStill", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camShoot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -139,6 +145,66 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude, "accuracy": l.horizontalAccuracy])
             }
         }
+    }
+
+    // MARK: - 無音カメラ（映像はウェブ画面のうしろに出す）
+
+    @objc func camStart(_ call: CAPPluginCall) {
+        let front = call.getBool("front") ?? false
+        DispatchQueue.main.async {
+            guard let web = self.bridge?.webView else { return call.reject("no view", "failed") }
+            SilentCamera.shared.start(front: front, under: web) { r in
+                switch r {
+                case .success(let i): call.resolve(["w": i.w, "h": i.h, "zoomMin": i.zoomMin, "zoomMax": i.zoomMax, "torch": i.torch, "front": i.front])
+                case .failure(let t): call.reject("camera \(t.rawValue)", t.rawValue)
+                }
+            }
+            self.camPlace(call)
+        }
+    }
+
+    @objc func camStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.through(false); SilentCamera.shared.stop(); call.resolve() }
+    }
+
+    @objc func camSet(_ call: CAPPluginCall) {
+        let look = (call.getArray("look") as? [NSNumber])?.map(\.doubleValue)
+        let f = call.getObject("focus"), p = f.flatMap { o -> CGPoint? in
+            guard let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue else { return nil }
+            return CGPoint(x: x, y: y)
+        }
+        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), look: look, focus: p, ev: call.getDouble("ev"))
+        DispatchQueue.main.async { self.camPlace(call); call.resolve() }
+    }
+
+    /// 映像の枠（ページの中の位置）
+    private func camPlace(_ call: CAPPluginCall) {
+        guard let o = call.getObject("rect"), let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue, let w = (o["w"] as? NSNumber)?.doubleValue, let h = (o["h"] as? NSNumber)?.doubleValue else { return }
+        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0)
+    }
+
+    @objc func camStill(_ call: CAPPluginCall) {
+        SilentCamera.shared.still { d in call.resolve(["data": d?.base64EncodedString() ?? ""]) }
+    }
+
+    @objc func camShoot(_ call: CAPPluginCall) {
+        SilentCamera.shared.shoot { url, w, h, n in
+            guard let url, let u = self.bridge?.portablePath(fromLocalURL: url) else { return call.reject("no picture", "failed") }
+            call.resolve(["url": u.absoluteString, "w": w, "h": h, "frames": n])
+        }
+    }
+
+    /// ウェブ画面の地を透かして、うしろの映像を見せる
+    @objc func camThrough(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { self.through(on); call.resolve() }
+    }
+
+    private func through(_ on: Bool) {
+        guard let web = bridge?.webView, web.isOpaque == on else { return }
+        web.isOpaque = !on
+        web.backgroundColor = on ? .clear : .black
+        web.scrollView.backgroundColor = on ? .clear : .black
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
