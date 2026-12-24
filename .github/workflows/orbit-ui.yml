@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ["testLoad"]
+        tests: ["testLoad", "testURL"]
     runs-on: macos-26
     timeout-minutes: 40
     steps:
