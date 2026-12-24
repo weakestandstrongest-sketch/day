@@ -190,7 +190,7 @@ enum MuScript {
   function contArgs(c) { var t = encodeURIComponent(c.slice(2)); return c[0] === 'q' ? [{}, '&ctoken=' + t + '&continuation=' + t + '&type=next'] : [{ continuation: c.slice(2) }, '']; }
 
   var mu = {
-    parse: parse,
+    parse: parse, call: call, find: find,
     ready: function () { return !!(window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')); },
     loggedIn: function () { return !!(window.ytcfg && ytcfg.get('LOGGED_IN')); },
     page: async function (id, params) { var b = { browseId: id }; if (params) b.params = params; return JSON.stringify(parse(await call('browse', b))); },

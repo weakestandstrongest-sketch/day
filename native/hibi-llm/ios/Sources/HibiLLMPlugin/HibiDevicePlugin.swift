@@ -255,8 +255,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target: EdgeAppHost? = app == "yoi" ? EdgeApps.orbit : app == "music" ? EdgeApps.music : nil
-                if let t = target, t.isOpen { return true }
-                for h in [EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
+                if let t = target, t.isOpen { EdgeApps.watch.close(); return true }
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
                 guard let t = target, !wait else { return false }
                 t.open(vc: vc)
                 return true
@@ -660,7 +660,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }

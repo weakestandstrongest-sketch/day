@@ -276,6 +276,13 @@ final class MuPlayer {
         Task { try? await engine.run(on ? "__mu.resume()" : "__mu.pause()") }
     }
 
+    /// ほかの音（動画など）を鳴らすので止める
+    func halt() {
+        guard playing || waiting else { return }
+        playing = false; waiting = false
+        Task { try? await engine.run("window.__mu && __mu.pause()") }
+    }
+
     func next() {
         guard let i = following(auto: false) else {
             if autoplay, current != nil { Task { await fetchMore(); if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }

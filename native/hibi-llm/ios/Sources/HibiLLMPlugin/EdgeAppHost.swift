@@ -24,6 +24,10 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     /// どれかのアプリが上に出はじめた（true）／すべて閉じきった（false）：ひび手帳のバーを沈める・戻す
     static var coverChanged: (@MainActor (Bool) -> Void)?
 
+    /// ほかの重ねるアプリの上に開くとき：下になるアプリと、いま開いてよいか（動画：ミュージックの左端から）
+    var under: EdgeAppHost?
+    var canOpen: (@MainActor () -> Bool)?
+
     /// どちらの端から出てくるか
     let fromRight: Bool
     /// 出てくる側の符号（左から：-1、右から：+1）。閉じている位置は この符号 × 画面の幅
@@ -94,6 +98,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private var openPan: UIScreenEdgePanGestureRecognizer?
     private var closePan: UIScreenEdgePanGestureRecognizer?
     private weak var vc: UIViewController?
+    var controller: UIViewController? { vc }
     private(set) var isOpen = false
     /// 開いた・閉じた（ひび手帳の JS へ知らせる）
     var onChange: ((Bool) -> Void)?
@@ -110,6 +115,9 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         }
         openPan?.isEnabled = on && !isOpen
     }
+
+    /// 中の画面（この上に重ねるアプリの、端のスワイプを付けるところ）
+    var surface: UIView? { host?.view }
 
     func open(vc: UIViewController) {
         self.vc = vc
@@ -286,7 +294,11 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     /// 別のアプリが出ている・動いているあいだは、ひび手帳の端のスワイプで開かない
     /// （ひび手帳の WebView の上に重ねているので、重ねたアプリの上のスワイプも、ひび手帳の WebView に届いてしまう）
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if g === openPan { return !EdgeAppHost.anyBusy }
+        if g === openPan {
+            guard canOpen?() ?? true else { return false }
+            guard let under else { return !EdgeAppHost.anyBusy }
+            return under.isOpen && !under.moving && !EdgeAppHost.all.contains { $0 !== under && ($0.isOpen || $0.moving) }
+        }
         return true
     }
 
@@ -332,6 +344,20 @@ enum EdgeApps {
     static let music: EdgeAppHost = {
         let h = EdgeAppHost { MuHost.make() }
         h.onShow = { MuHost.stage(true) }
+        // 開いているあいだだけ、もう一度の左端からのスワイプで動画のアプリが開く
+        h.onOpened = { if let vc = h.controller, let v = h.surface { watch.arm(true, vc: vc, webView: v) } }
+        return h
+    }()
+
+    /// 動画（Watch/）：ミュージックの左端から。右端から左へでミュージックに戻る
+    static let watch: EdgeAppHost = {
+        let h = EdgeAppHost { WaHost.make() }
+        h.under = music
+        h.canOpen = { !MuHost.deep }
+        h.onChange = { open in
+            MuHost.stage(!open && music.isOpen)
+            if open { WaHost.model?.opened() } else { WaHost.model?.closed() }
+        }
         return h
     }()
 

@@ -3,14 +3,16 @@ import WebKit
 
 /// 裏で開いている YouTube Music のページ。曲を鳴らすのも、一覧を取ってくるのも、このページがする。
 /// yoi と同じ場所にログインを覚えるので、yoi で YouTube にログインしていれば、そのまま使える。
+/// 動画のアプリ（Watch/）も、開くページと足すスクリプトを変えて、同じものを使う。
 @MainActor
 final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-    static let home = URL(string: "https://music.youtube.com/")!
+    /// 開くページ
+    var home: URL
     enum Problem: LocalizedError {
         case offline, page(String)
         var errorDescription: String? {
             switch self {
-            case .offline: return "YouTube Music につながりませんでした"
+            case .offline: return "YouTube につながりませんでした"
             case .page(let why): return why
             }
         }
@@ -25,7 +27,8 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private(set) var signedIn = false
     private var opening: Task<Void, Error>?
 
-    override init() {
+    init(home: URL = URL(string: "https://music.youtube.com/")!, scripts: [String] = []) {
+        self.home = home
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
@@ -35,6 +38,7 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let controller = config.userContentController
         // 自分のスクリプトを先に入れる：曲が終わったことを、ページより先に受け取るため
         controller.addUserScript(WKUserScript(source: MuScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        for s in scripts { controller.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
         MediaKeeper.install(on: controller)
         YouTubeAds.install(on: controller)
         controller.add(keeper, contentWorld: .defaultClient, name: "orbitMedia")
@@ -47,7 +51,7 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "music.youtube.com", let info = message.body as? [String: Any] else { return }
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == home.host(), let info = message.body as? [String: Any] else { return }
         onEvent?(info)
     }
 
@@ -68,10 +72,10 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     func reopen() async throws { opening = nil; try await open() }
 
     private func load() async throws {
-        webView.load(URLRequest(url: Self.home, timeoutInterval: 20))
+        webView.load(URLRequest(url: home, timeoutInterval: 20))
         for _ in 0..<80 {
             try await Task.sleep(for: .milliseconds(250))
-            guard webView.url?.host == "music.youtube.com" else { continue }
+            guard webView.url?.host() == home.host() else { continue }
             if (try? await run("return !!window.__mu && __mu.ready()")) as? Bool == true {
                 signedIn = (try? await run("return __mu.loggedIn()")) as? Bool ?? false
                 onReady?(signedIn)
@@ -95,7 +99,7 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// プレーヤーを用意する。最初の画面で出てこなければ、曲のページを直接開く
     func readyPlayer(for id: String) async -> Bool {
         if await waitForPlayer() { return true }
-        guard let url = URL(string: "https://music.youtube.com/watch?v=\(id)") else { return false }
+        guard let url = URL(string: "https://\(home.host() ?? "")/watch?v=\(id)") else { return false }
         webView.load(URLRequest(url: url, timeoutInterval: 20))
         try? await Task.sleep(for: .seconds(1))
         return await waitForPlayer()
@@ -104,6 +108,7 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// 音だけのときの置き場所：ひび手帳の画面のうしろ
     func tuckAway(in window: UIWindow?) {
         guard let window = window ?? webView.window else { return }
+        webView.transform = .identity
         webView.frame = window.bounds
         window.insertSubview(webView, at: 0)
         Task { _ = try? await run("__mu.stage(false)") }
