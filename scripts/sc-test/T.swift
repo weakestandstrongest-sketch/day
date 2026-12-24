@@ -4,7 +4,7 @@ final class SC: XCTestCase {
     func shot(_ n: String) { try? XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.5)?.write(to: URL(fileURLWithPath: "/tmp/sc/\(n).jpg")) }
     func say(_ s: String) { print("TEST \(s)") }
     func labels(_ a: XCUIApplication) -> String { (a.buttons.allElementsBoundByIndex.prefix(40).map(\.label) + a.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label)).joined(separator: "|") }
-    func testRun() {
+    func testShortcuts() {
         continueAfterFailure = true
         for (i, name) in ["音楽アプリを開く", "yoiを開く", "音楽アプリを開く"].enumerated() {
             sc.activate(); sleep(4)
