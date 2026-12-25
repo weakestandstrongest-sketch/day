@@ -65,7 +65,7 @@ final class MuUITests: XCTestCase {
     func test7Lyr() { continueAfterFailure = true; app.launchArguments = ["lyr", "mock"]; app.launch(); for _ in 0..<110 { sleep(2); if ((try? String(contentsOfFile: "/tmp/mu/log.txt", encoding: .utf8)) ?? "").contains("DONE") { break } } }
     func test8Fix() {
         go(["mock"]); search("アイドル YOASOBI"); tap("曲"); sleep(4); firstRow(); openMini(); sleep(4); tap("歌詞"); sleep(3); shot("lyrics")
-        tap("メニュー"); sleep(2); shot("menu"); tap("歌詞がちがうとき"); sleep(5); shot("fix")
-        tap("この曲では歌詞を出さない"); sleep(2); shot("none"); tap("自分で探す"); sleep(5); app.swipeUp(); sleep(1); shot("fix-list"); p(0.4, 0.5).tap(); sleep(2); shot("picked")
+        tap("メニュー"); sleep(2); shot("menu"); tap("歌詞がちがうとき"); sleep(5); shot("fix"); sleep(14)
+        tap("この曲では歌詞を出さない"); sleep(8); shot("next-kept"); tap("前の曲"); sleep(5); shot("none"); tap("前の曲"); sleep(5); shot("none2"); tap("自分で探す"); sleep(5); app.swipeUp(); sleep(1); shot("fix-list"); p(0.4, 0.5).tap(); sleep(2); shot("picked")
     }
 }
