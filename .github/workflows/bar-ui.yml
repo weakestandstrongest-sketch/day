@@ -1,0 +1,40 @@
+name: Bar UI test
+on:
+  push:
+    branches: [claude/bar-test]
+permissions: { contents: read }
+jobs:
+  ui:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          set -euo pipefail
+          which xcodegen || brew install -q xcodegen
+          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin
+          for f in $(cat scripts/bar-test/files.txt 2>/dev/null); do cp $P/$f W/src/; done
+          cp scripts/bar-test/App.swift W/src/; cp scripts/bar-test/UITests.swift W/tests/; cp scripts/bar-test/project.yml W/
+          cd W; xcodegen -q
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
+          x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
+          echo "D=$D" >> $GITHUB_ENV
+          xcrun simctl boot $D || true
+          xcodebuild build-for-testing -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
+      - name: Run
+        run: |
+          cd W
+          ( for i in $(seq 100 400); do xcrun simctl io $D screenshot --type=jpeg /tmp/mu/r$i.jpg >/dev/null 2>&1 || true; sleep 0.15; done ) & L=$!
+          xcodebuild test-without-building -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
+          kill $L || true
+          grep -E "error:|Test Case|crash|Fatal" test.log | head -30
+          sed 's/^/TEST /' /tmp/mu/log.txt || true
+          python3 ../scripts/bar-test/pick.py
+          for f in /tmp/mu/a-*.png /tmp/mu/z-*.png /tmp/mu/k*.jpg; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 630 "$f" --out s.jpg >/dev/null
+            echo "IMG $(basename ${f%.*}) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
+          done
