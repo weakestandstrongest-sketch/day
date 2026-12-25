@@ -67,8 +67,10 @@ final class LensBox: UIView, UITabBarDelegate {
             if item.badgeValue != badge { item.badgeValue = badge }
             item.accessibilityLabel = t.label.isEmpty ? t.title : t.label
         }
+        let moved = wanted != selected
         wanted = selected
-        sync()
+        // 押した直後（アプリの返事を待っているあいだ）は、ほかの知らせで元へ戻さない
+        if moved || changed || fix == nil { sync() }
     }
 
     /// 大きさが決まる前に入れたか（決まったら入れなおす）
