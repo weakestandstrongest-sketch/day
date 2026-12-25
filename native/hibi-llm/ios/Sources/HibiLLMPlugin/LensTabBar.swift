@@ -131,8 +131,15 @@ final class LensBox: UIView, UITabBarDelegate {
         guard tabs.indices.contains(item.tag) else { return }
         onPick?(tabs[item.tag].id)
         // 押しても画面が切りかわらなかったとき（シートを開くだけのタブなど）は、元のところへ戻す
+        settle()
+    }
+    private func settle() {
         fix?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.sync() }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // また指がのっていたら、はなれるまで待つ
+            if finger.on { settle() } else { sync() }
+        }
         fix = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: w)
     }
