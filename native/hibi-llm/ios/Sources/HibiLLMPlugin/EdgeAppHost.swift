@@ -349,7 +349,11 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             self.openPan?.isEnabled = !open
             if open { UIAccessibility.post(notification: .screenChanged, argument: real) }
             if changed { self.onChange?(open) }
-            if open { self.tuckBar?(false, true) } // アプリのバーが下から出てくる（閉じかけて戻したときも）
+            if open {
+                HibiNav.shared.front() // 本物を手前に出し直したので、3つのボタンをもう一度その上へ
+                HibiNav.shared.setCovered(true, dark: self.dark)
+                self.tuckBar?(false, true) // アプリのバーが下から出てくる（閉じかけて戻したときも）
+            }
             else {
                 EdgeAppHost.coverChanged?(EdgeAppHost.anyBusy) // すべて閉じきったら、ひび手帳のバーが下から出てくる
                 let under = EdgeAppHost.top
