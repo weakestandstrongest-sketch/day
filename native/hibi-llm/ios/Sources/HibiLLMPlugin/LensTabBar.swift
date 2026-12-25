@@ -27,7 +27,7 @@ struct LensTabs: UIViewRepresentable {
 
     func updateUIView(_ v: LensBox, context: Context) {
         v.onPick = onPick
-        v.show(tabs, selected, UIColor(tint), animated: !context.transaction.disablesAnimations && v.window != nil)
+        v.show(tabs, selected, UIColor(tint))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: LensBox, context: Context) -> CGSize? {
@@ -53,22 +53,31 @@ final class LensBox: UIView, UITabBarDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ list: [LensTab], _ selected: String?, _ tint: UIColor, animated: Bool) {
+    func show(_ list: [LensTab], _ selected: String?, _ tint: UIColor, refill: Bool = false) {
         if bar.tintColor != tint { bar.tintColor = tint }
-        if list.map(\.id) != tabs.map(\.id) || bar.items == nil {
-            bar.setItems(list.enumerated().map { UITabBarItem(title: nil, image: nil, tag: $0.offset) }, animated: false)
-            tabs = []
-        }
-        for (i, t) in list.enumerated() where i >= tabs.count || tabs[i] != t {
+        // 名前や絵が変わったら、中身の入ったものに丸ごと入れかえる
+        // （空のタブを先に置いて、あとから名前を入れると、選んでいないタブの文字が下にずれて切れた）
+        let same = list.count == tabs.count && zip(list, tabs).allSatisfy { $0.id == $1.id && $0.title == $1.title && $0.symbol == $1.symbol && $0.image === $1.image }
+        let changed = refill || !same || bar.items == nil
+        tabs = list
+        if changed { fill() }
+        for (i, t) in list.enumerated() {
             guard let item = bar.items?[i] else { continue }
-            item.title = t.title.isEmpty ? nil : t.title
-            item.image = t.image ?? UIImage(systemName: t.symbol)
-            item.badgeValue = t.badge > 0 ? "\(min(t.badge, 99))" : nil
+            let badge = t.badge > 0 ? "\(min(t.badge, 99))" : nil
+            if item.badgeValue != badge { item.badgeValue = badge }
             item.accessibilityLabel = t.label.isEmpty ? t.title : t.label
         }
-        tabs = list
         wanted = selected
         sync()
+    }
+
+    /// 大きさが決まる前に入れたか（決まったら入れなおす）
+    private var early = false
+    private func fill() {
+        early = bounds.width < 1
+        bar.setItems(tabs.enumerated().map { i, t in
+            UITabBarItem(title: t.title.isEmpty ? nil : t.title, image: t.image ?? UIImage(systemName: t.symbol), tag: i)
+        }, animated: false)
     }
 
     /// 選んでいるものを、アプリの状態に合わせる
@@ -81,6 +90,7 @@ final class LensBox: UIView, UITabBarDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         place()
+        if early, bounds.width >= 1, !tabs.isEmpty { show(tabs, wanted, bar.tintColor, refill: true) }
         bar.layoutIfNeeded()
         // iPhone の種類や iOS の版で、あきが違っても合うように、板の場所を測って直す
         if let plate = bar.subviews.filter({ $0.frame.width > bar.bounds.width * 0.5 && $0.frame.height > 40 && $0.frame.height < 90 }).max(by: { $0.frame.width < $1.frame.width }),
