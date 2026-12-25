@@ -79,8 +79,9 @@ enum MuLyricsFinder {
 
     /// 全角・大文字・記号・空白の違いをなくす
     static func plain(_ s: String) -> String {
-        // 濁点は残す（「が」と「か」は別の字）
-        let folded = s.precomposedStringWithCompatibilityMapping.lowercased()
+        // かなの濁点は残す（「が」と「か」は別の字）
+        var folded = s.precomposedStringWithCompatibilityMapping.lowercased()
+        if !hasKana(folded) { folded = folded.folding(options: .diacriticInsensitive, locale: nil) } // é と e は同じ
         return String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "ー" }))
     }
     /// かっこの中（feat. など）と「 - 2019 Mix」のような付け足しを除く
