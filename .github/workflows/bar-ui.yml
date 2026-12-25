@@ -5,6 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
+    strategy: { fail-fast: false, matrix: { t: [test1Light, test2Dark, test3Hide, test4Yoi, test5Link, test6Music] } }
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -14,7 +15,8 @@ jobs:
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
           mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin
-          for f in $(cat scripts/bar-test/files.txt 2>/dev/null); do cp $P/$f W/src/; done
+          cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift W/src/
+          python3 scripts/bar-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
           cp scripts/bar-test/App.swift W/src/; cp scripts/bar-test/UITests.swift W/tests/; cp scripts/bar-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
@@ -26,15 +28,19 @@ jobs:
           xcodebuild build-for-testing -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
       - name: Run
         run: |
-          cd W
-          ( for i in $(seq 100 400); do xcrun simctl io $D screenshot --type=jpeg /tmp/mu/r$i.jpg >/dev/null 2>&1 || true; sleep 0.15; done ) & L=$!
-          xcodebuild test-without-building -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
-          kill $L || true
+          pip3 install --break-system-packages -q pillow || pip3 install -q pillow
+          cd W; mkdir -p fr; T=${{ matrix.t }}
+          xcrun simctl io $D recordVideo --codec=h264 --force v.mov > rec.log 2>&1 & R=$!
+          sleep 2
+          xcodebuild test-without-building -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd -only-testing:BarUITests/BarUITests/$T > test.log 2>&1 || true
+          kill -INT $R; wait $R || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
-          sed 's/^/TEST /' /tmp/mu/log.txt || true
-          python3 ../scripts/bar-test/pick.py
-          for f in /tmp/mu/a-*.png /tmp/mu/z-*.png /tmp/mu/k*.jpg; do
+          for f in ~/Library/Logs/DiagnosticReports/BarUI*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
+          swift ../scripts/bar-test/frames.swift v.mov fr
+          M=full; case $T in test1*|test2*|test3*) M=bar;; esac
+          python3 ../scripts/bar-test/sheet.py fr /tmp/mu/v-$T.jpg $M
+          for f in /tmp/mu/s-*.png /tmp/mu/v-*.jpg; do
             [ -f "$f" ] || continue
-            sips -s format jpeg -s formatOptions 60 --resampleWidth 630 "$f" --out s.jpg >/dev/null
+            cp "$f" s.jpg; case $f in *.png) sips -s format jpeg -s formatOptions 60 --resampleWidth 630 "$f" --out s.jpg >/dev/null;; esac
             echo "IMG $(basename ${f%.*}) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
           done

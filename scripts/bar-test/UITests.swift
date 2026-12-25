@@ -3,13 +3,14 @@ import XCTest
 final class BarUITests: XCTestCase {
     let app = XCUIApplication()
     func p(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
-    func test1() {
-        continueAfterFailure = true; app.launch(); sleep(5)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/mu/a-rest.png"))
-        for y in [CGFloat(131), 261, 471] {
-            p(150, y).press(forDuration: 0.6, thenDragTo: p(270, y), withVelocity: 60, thenHoldForDuration: 0.8); sleep(1)
-        }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/mu/z-end.png"))
-        app.terminate()
-    }
+    func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/mu/s-\(n).png")) }
+    func go(_ a: [String], _ t: UInt32) { continueAfterFailure = true; app.launchArguments = a; app.launch(); sleep(t) }
+    func slide(_ a: CGFloat, _ b: CGFloat, _ y: CGFloat, _ v: CGFloat = 90) { p(a, y).press(forDuration: 0.5, thenDragTo: p(b, y), withVelocity: XCUIGestureVelocity(v), thenHoldForDuration: 0.5) }
+    let y: CGFloat = 837
+    func test1Light() { go(["light"], 3); shot("light"); slide(55, 290, y); sleep(1); p(212, y).tap(); sleep(1); p(135, y).tap(); sleep(2); shot("light-back"); app.terminate() }
+    func test2Dark() { go(["dark"], 3); shot("dark"); slide(55, 290, y); sleep(1); app.terminate() }
+    func test3Hide() { go(["light", "hide"], 11); shot("two"); slide(160, 260, y); sleep(1); app.terminate() }
+    func test4Yoi() { go(["dark", "yoi"], 9); shot("yoi"); p(120, 300).press(forDuration: 0.4, thenDragTo: p(300, 620), withVelocity: 260, thenHoldForDuration: 0.5); sleep(1); p(210, 400).tap(); sleep(3); shot("yoi-after"); app.terminate() }
+    func test5Link() { go(["dark", "link"], 10); shot("link"); app.terminate(); go(["dark", "link2"], 16); shot("link2"); app.terminate() }
+    func test6Music() { go(["dark", "music"], 9); shot("music"); slide(60, 260, 847); sleep(2); shot("music-tab"); p(1, 400).press(forDuration: 0.03, thenDragTo: p(380, 400), withVelocity: 900, thenHoldForDuration: 0.02); sleep(5); shot("watch"); slide(60, 250, 847); sleep(1); shot("watch-tab"); app.terminate() }
 }

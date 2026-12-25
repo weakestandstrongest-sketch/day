@@ -1,40 +1,32 @@
 import SwiftUI
 import UIKit
 
-func note(_ s: String) {
-    let u = URL(fileURLWithPath: "/tmp/mu/log.txt"), l = s + "\n"
-    if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(l.data(using: .utf8)!); try? h.close() } else { try? l.write(to: u, atomically: true, encoding: .utf8) }
-}
-@main struct BarApp: App { var body: some Scene { WindowGroup { Raw().ignoresSafeArea() } } }
+func flagged(_ f: String) -> Bool { CommandLine.arguments.contains(f) }
 
-struct Raw: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> RawVC { RawVC() }
-    func updateUIViewController(_ v: RawVC, context: Context) {}
+@main final class Delegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let w = UIWindow(frame: UIScreen.main.bounds); w.rootViewController = Base(); w.overrideUserInterfaceStyle = flagged("dark") ? .dark : .light; w.makeKeyAndVisible(); window = w; return true
+    }
 }
-final class RawVC: UIViewController, UITabBarDelegate {
-    var bars: [UITabBar] = []
+/// ひび手帳のかわりの画面
+final class Base: UIViewController {
     override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .white
-        for i in 0..<30 {
-            let l = UILabel(frame: CGRect(x: 10, y: CGFloat(60 + i * 28), width: 400, height: 26)); l.text = "2026年 予定 \(i) 大阪 冬休み セブンイレブン 比叡山坂本"; l.textColor = .black
-            l.backgroundColor = i % 3 == 0 ? UIColor(red: 0.96, green: 0.8, blue: 0.78, alpha: 1) : i % 3 == 1 ? .white : UIColor(red: 0.8, green: 0.86, blue: 0.95, alpha: 1); view.addSubview(l)
+        super.viewDidLoad(); let dark = flagged("dark"); view.backgroundColor = dark ? .black : .white
+        for i in 0..<31 {
+            let l = UILabel(frame: CGRect(x: 10, y: CGFloat(60 + i * 28), width: 400, height: 26)); l.text = "2026年 予定 \(i) 大阪 冬休み セブンイレブン 比叡山坂本"; l.textColor = dark ? .white : .black
+            l.backgroundColor = i % 3 == 0 ? UIColor(red: 0.88, green: 0.5, blue: 0.47, alpha: 0.35) : i % 3 == 1 ? .clear : UIColor(red: 0.36, green: 0.55, blue: 0.94, alpha: 0.3); view.addSubview(l)
         }
-        let frames = [CGRect(x: 0, y: 100, width: 420, height: 83), CGRect(x: 12, y: 230, width: 324, height: 62), CGRect(x: 12, y: 340, width: 324, height: 49), CGRect(x: 110, y: 440, width: 200, height: 62), CGRect(x: 0, y: 912 - 83, width: 420, height: 83)]
-        for (k, f) in frames.enumerated() {
-            let b = UITabBar(frame: f); b.delegate = self
-            let names = k == 3 ? [("今日", "house"), ("予定", "calendar")] : [("カレンダー", "calendar"), ("タイムライン", "list.bullet"), ("日記", "book"), ("ふりかえり", "waveform")]
-            b.items = names.enumerated().map { UITabBarItem(title: $1.0, image: UIImage(systemName: $1.1), tag: $0) }
-            b.selectedItem = b.items?[0]; b.tintColor = UIColor(red: 0.88, green: 0.5, blue: 0.47, alpha: 1)
-            view.addSubview(b); bars.append(b)
-        }
+        let b = HibiTabBar.shared; b.install(on: self)
+        b.state.tabs = [HibiTab(id: "a", title: "カレンダー", symbol: "calendar"), HibiTab(id: "b", title: "タイムライン", symbol: "list.bullet"), HibiTab(id: "c", title: "日記", symbol: "book"), HibiTab(id: "d", title: "ふりかえり", symbol: "waveform")]
+        b.state.selected = "a"
+        b.onTab = { k in if k != "b" { b.state.selected = k } } // b は切りかわらないタブ（元に戻るか）
+        EdgeAppHost.coverChanged = { b.setCovered($0) }
+        let after: (Double, @escaping @MainActor () -> Void) -> Void = { t, f in Task { @MainActor in try? await Task.sleep(for: .seconds(t)); f() } }
+        if flagged("hide") { after(4) { b.setJSHidden(true) }; after(6) { b.setJSHidden(false) }; after(8) { b.state.maxWidth = 200; b.state.fabShown = false; b.state.tabs = [HibiTab(id: "a", title: "今日", symbol: "house"), HibiTab(id: "c", title: "予定", symbol: "calendar")] } }
+        if flagged("yoi") { after(1) { EdgeApps.orbit.open(vc: self) } }
+        if flagged("link") { after(1) { EdgeApps.openInYoi(URL(string: "https://example.com/?from=nagi")!, vc: self) } }
+        if flagged("link2") { after(1) { EdgeApps.orbit.open(vc: self) }; after(8) { EdgeApps.openInYoi(URL(string: "https://example.com/?from=nagi")!, vc: self) } }
+        if flagged("music") { after(1) { EdgeApps.music.open(vc: self) } }
     }
-    override func viewDidAppear(_ a: Bool) {
-        super.viewDidAppear(a)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            for (k, b) in self.bars.enumerated() { note("BAR \(k) frame=\(b.frame) fits=\(b.sizeThatFits(CGSize(width: 420, height: 100))) intrinsic=\(b.intrinsicContentSize) margins=\(b.layoutMargins) safe=\(b.safeAreaInsets)"); if k < 4 { self.dump(b, 1) } }
-        }
-    }
-    func dump(_ v: UIView, _ d: Int) { for s in v.subviews { note(String(repeating: "  ", count: d) + "\(type(of: s)) \(s.frame) a=\(s.alpha) h=\(s.isHidden) clip=\(s.clipsToBounds) r=\(s.layer.cornerRadius) ui=\(s.isUserInteractionEnabled) g=\(s.gestureRecognizers?.map { "\(type(of: $0))" } ?? [])"); if d < 6 { dump(s, d + 1) } } }
-    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) { note("PICK bar=\(bars.firstIndex(of: tabBar) ?? -1) \(item.tag)") }
 }
