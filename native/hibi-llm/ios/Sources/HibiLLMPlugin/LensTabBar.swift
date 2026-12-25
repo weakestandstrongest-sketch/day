@@ -41,6 +41,7 @@ final class LensBox: UIView, UITabBarDelegate {
     private let bar = UITabBar()
     private var tabs: [LensTab] = []
     private var wanted: String?
+    private var color: UIColor?
     private var side: CGFloat = 21, top: CGFloat = 0
     private var fix: DispatchWorkItem?
     var onPick: ((String) -> Void)?
@@ -50,11 +51,28 @@ final class LensBox: UIView, UITabBarDelegate {
         backgroundColor = .clear
         bar.delegate = self
         addSubview(bar)
+        finger.changed = { [weak self] on in if !on { self?.catchUp() } }
+        addGestureRecognizer(finger)
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// 指がのっているあいだに届いた知らせ（途中で中身をさわると、すべらせている動きが切れるので、はなしてから当てる）
+    private let finger = FingerWatch()
+    private var later: ([LensTab], String?, UIColor)?
+    private func catchUp() {
+        // 選び終わりの知らせ（didSelect）が先に届くように、ひと呼吸おく
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !finger.on, let l = later else { return }
+            later = nil
+            show(l.0, l.1, l.2)
+        }
+    }
+
     func show(_ list: [LensTab], _ selected: String?, _ tint: UIColor, refill: Bool = false) {
-        if bar.tintColor != tint { bar.tintColor = tint }
+        if finger.on, !refill { later = (list, selected, tint); return }
+        later = nil
+        if !refill, list == tabs, selected == wanted, tint == color { return }
+        if color != tint { color = tint; bar.tintColor = tint }
         // 名前や絵が変わったら、中身の入ったものに丸ごと入れかえる
         // （空のタブを先に置いて、あとから名前を入れると、選んでいないタブの文字が下にずれて切れた）
         let same = list.count == tabs.count && zip(list, tabs).allSatisfy { $0.id == $1.id && $0.title == $1.title && $0.symbol == $1.symbol && $0.image === $1.image }
@@ -92,7 +110,7 @@ final class LensBox: UIView, UITabBarDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         place()
-        if early, bounds.width >= 1, !tabs.isEmpty { show(tabs, wanted, bar.tintColor, refill: true) }
+        if early, bounds.width >= 1, !tabs.isEmpty { show(tabs, wanted, color ?? bar.tintColor, refill: true) }
         bar.layoutIfNeeded()
         // iPhone の種類や iOS の版で、あきが違っても合うように、板の場所を測って直す
         if let plate = bar.subviews.filter({ $0.frame.width > bar.bounds.width * 0.5 && $0.frame.height > 40 && $0.frame.height < 90 }).max(by: { $0.frame.width < $1.frame.width }),
@@ -118,4 +136,20 @@ final class LensBox: UIView, UITabBarDelegate {
         fix = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: w)
     }
+}
+
+/// 指がのっているかを見ているだけの係（ほかの動きのじゃまはしない）
+private final class FingerWatch: UIGestureRecognizer {
+    private(set) var on = false { didSet { if on != oldValue { changed?(on) } } }
+    var changed: ((Bool) -> Void)?
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false; delaysTouchesBegan = false; delaysTouchesEnded = false
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { on = true }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { if numberOfTouches <= touches.count { state = .failed } }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+    override func reset() { super.reset(); on = false }
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 }
