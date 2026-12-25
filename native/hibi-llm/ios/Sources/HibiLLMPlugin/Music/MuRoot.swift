@@ -98,14 +98,28 @@ struct MuBar: View {
                     MuCircle(symbol: nav.tab.symbol, label: "バーを広げる", size: 52) { withAnimation(MuLook.spring) { nav.small = false } }
                     mini(true).matchedGeometryEffect(id: "mini", in: space)
                 } else {
-                    HStack(spacing: 0) { ForEach([MuNav.Tab.home, .explore, .library], id: \.self) { tab in button(tab) } }
-                        .padding(4).glass(Capsule(), interactive: true)
+                    tabs
                 }
                 MuCircle(symbol: "magnifyingglass", label: "検索", size: small ? 52 : 60, on: nav.tab == .search) { pick(.search) }
             }
         }
         .padding(.horizontal, 18)
         .animation(MuLook.spring, value: player.current == nil)
+    }
+
+    @ViewBuilder private var tabs: some View {
+        let list: [MuNav.Tab] = [.home, .explore, .library]
+        if #available(iOS 26.0, *) {
+            LensTabs(tabs: list.map { LensTab(id: $0.label, title: $0.label, symbol: $0.symbol) }, selected: nav.tab.label, tint: MuLook.accent) { id in
+                guard let tab = list.first(where: { $0.label == id }) else { return }
+                Haptic.tick()
+                withAnimation(MuLook.spring) { pick(tab) }
+            }
+            .frame(height: LensTabs.height)
+        } else {
+            HStack(spacing: 0) { ForEach(list, id: \.self) { tab in button(tab) } }
+                .padding(4).glass(Capsule(), interactive: true)
+        }
     }
 
     private func pick(_ tab: MuNav.Tab) { if nav.tab == tab { nav.paths[tab] = [] } else { nav.tab = tab } }

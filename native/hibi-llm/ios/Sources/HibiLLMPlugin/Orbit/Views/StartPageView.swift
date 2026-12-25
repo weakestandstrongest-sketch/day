@@ -6,16 +6,30 @@ struct StartPageView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ripples: [Ripple] = []
+    @State private var finger = FingerDots()
+    /// 指が触れているか（ほかの動きに取られて途切れたときも、false に戻る）
+    @GestureState private var touching = false
+
+    @State private var began: Date?
 
     var body: some View {
         GeometryReader { geo in
-            HomePicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.playerAtBottom, ripples: ripples)
+            HomePicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.playerAtBottom, ripples: ripples, finger: finger)
                 .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .global) { point in
-                    // 「タップして検索 ↓」のあたり
-                    let words = CGRect(x: geo.size.width / 2 - 110, y: geo.frame(in: .global).maxY - 160, width: 220, height: 160)
-                    if words.contains(point), !app.playerAtBottom { Haptic.tap(); app.showCommandBar = true } else { ripple(at: point) }
-                }
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        .updating($touching) { _, on, _ in on = true }
+                        .onChanged { finger.touch($0.location) }
+                        .onEnded { value in
+                            finger.lift()
+                            // 動かさずにはなした：タップ
+                            guard hypot(value.translation.width, value.translation.height) < 10, value.time.timeIntervalSince(began ?? value.time) < 0.5 else { return }
+                            // 「タップして検索 ↓」のあたり
+                            let words = CGRect(x: geo.size.width / 2 - 110, y: geo.frame(in: .global).maxY - 160, width: 220, height: 160)
+                            if words.contains(value.location), !app.playerAtBottom { Haptic.tap(); app.showCommandBar = true } else { ripple(at: value.location) }
+                        }
+                )
+                .onChange(of: touching) { if touching { began = Date() } else { finger.lift() } }
                 .accessibilityElement()
                 .accessibilityLabel("タップして検索")
                 .accessibilityAddTraits(.isButton)
@@ -41,10 +55,11 @@ struct HomePicture: View {
     var active = false
     var hint = true
     var ripples: [Ripple] = []
+    var finger: FingerDots?
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AuroraBackground(theme: space.theme, active: active, muted: space.isPrivate, dots: true, ripples: ripples)
+            AuroraBackground(theme: space.theme, active: active, muted: space.isPrivate, dots: true, ripples: ripples, finger: finger)
             VStack(spacing: 12) {
                 if space.isPrivate { Image(systemName: "eyeglasses").font(.title3) }
                 Text(space.isPrivate ? "タップして検索（履歴を残しません）" : "タップして検索").font(.subheadline)
