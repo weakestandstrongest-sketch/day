@@ -156,6 +156,7 @@ struct AuroraBackground: View {
     var muted = false
     var dots = false
     var ripples: [Ripple] = []
+    var finger: FingerDots?
     @Environment(\.colorScheme) private var scheme
     @State private var drift = false
 
@@ -170,7 +171,7 @@ struct AuroraBackground: View {
                 blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
                 blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
                 blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
-                if dots { DotField(ripples: ripples) }
+                if dots { DotField(ripples: ripples, finger: finger) }
             }
         }
         .ignoresSafeArea()
@@ -214,26 +215,78 @@ struct Ripple: Identifiable {
     }
 }
 
-/// 等間隔に並ぶ小さな点。波紋が通ると、大きく明るくなる
+/// ホームで、指を置いたまま動かしているあいだ：指のまわりの点がふくらみ、少し遅れてついてくる
+@MainActor
+@Observable
+final class FingerDots {
+    /// 描きつづけるか（指をはなして、しぼみきるまで）
+    private(set) var live = false
+    /// 画面全体の座標
+    @ObservationIgnored private var target: CGPoint = .zero
+    @ObservationIgnored private var spot: CGPoint = .zero
+    @ObservationIgnored private var speed: CGVector = .zero
+    @ObservationIgnored private var level = 0.0
+    @ObservationIgnored private var down = false
+    @ObservationIgnored private var last: Date?
+
+    func touch(_ p: CGPoint) {
+        if !down {
+            down = true
+            // 消えかけを触りなおしたときは、いまの場所からついてくる
+            if level < 0.05 { spot = p; speed = .zero }
+            if !live { last = nil; live = true }
+        }
+        target = p
+    }
+
+    func lift() { down = false }
+
+    /// 1コマ進めて、いまの場所とふくらみ（0…1）を返す
+    func step(_ now: Date) -> (CGPoint, Double)? {
+        guard live else { return nil }
+        let dt = min(1.0 / 20, max(0, now.timeIntervalSince(last ?? now)))
+        last = now
+        // ばね（はね返らない）：固さ 190、ブレーキ 27
+        let n = max(1, Int((dt / 0.008).rounded(.up))), h = dt / Double(n)
+        for _ in 0..<n {
+            speed.dx += (190 * (target.x - spot.x) - 27 * speed.dx) * h
+            speed.dy += (190 * (target.y - spot.y) - 27 * speed.dy) * h
+            spot.x += speed.dx * h
+            spot.y += speed.dy * h
+        }
+        level += ((down ? 1 : 0) - level) * (1 - exp(-dt * (down ? 11 : 6)))
+        if !down, level < 0.015 {
+            level = 0
+            // 描いている最中には変えない
+            Task { @MainActor in if !self.down { self.live = false } }
+        }
+        return (spot, level)
+    }
+}
+
+/// 等間隔に並ぶ小さな点。波紋が通ると、大きく明るくなる。指を置くと、そのまわりがふくらむ
 struct DotField: View {
     var ripples: [Ripple] = []
+    var finger: FingerDots?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         GeometryReader { geo in
             let origin = geo.frame(in: .global).origin
-            TimelineView(.animation(paused: ripples.isEmpty)) { time in
-                Canvas { context, size in draw(context, size, origin, time.date) }
+            TimelineView(.animation(paused: ripples.isEmpty && !(finger?.live ?? false))) { time in
+                let touch = finger?.step(time.date)
+                Canvas { context, size in draw(context, size, origin, time.date, touch) }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func draw(_ context: GraphicsContext, _ size: CGSize, _ origin: CGPoint, _ now: Date) {
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ origin: CGPoint, _ now: Date, _ touch: (CGPoint, Double)?) {
         let step: CGFloat = 20, r: CGFloat = 1.1
         let color = scheme == .dark ? Color(red: 0.86, green: 0.88, blue: 0.96) : Color.black
         let rest = scheme == .dark ? 0.17 : 0.12
+        let reach: CGFloat = 128 // 指のまわりの、ふくらむ範囲
         var still = Path()
         var y = step / 2
         while y < size.height {
@@ -241,7 +294,16 @@ struct DotField: View {
             while x < size.width {
                 let p = CGPoint(x: x + origin.x, y: y + origin.y)
                 let up = ripples.reduce(0.0) { max($0, $1.lift(at: p, now: now)) }
-                if up < 0.02 {
+                var near = 0.0
+                if let (spot, level) = touch {
+                    let d = hypot(p.x - spot.x, p.y - spot.y) / reach
+                    if d < 1 { let k = 1 - d * d; near = k * k * level }
+                }
+                if near > 0.02, near >= up {
+                    // まん中ほど大きく、やわらかい青みの灰色に
+                    let big = r + 3.7 * near
+                    context.fill(Path(ellipseIn: CGRect(x: x - big, y: y - big, width: big * 2, height: big * 2)), with: .color(color.opacity(rest + 0.37 * min(1, near * 1.6))))
+                } else if up < 0.02 {
                     still.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
                 } else {
                     let big = r + 2.1 * up
