@@ -7,8 +7,8 @@ for f in sorted(glob.glob(src+'/f*.jpg')):
     im=Image.open(f).convert('RGB'); W,H=im.size
     im=im.crop((0,int(H*.86),W,int(H*.975))) if mode=='bar' else im
     if last is None or im.size!=last.size or ImageStat.Stat(ImageChops.difference(im,last)).mean[0]>(0.35 if mode=='bar' else 0.12): keep.append(im); last=im
-keep=keep[-90:]
-m=36 if mode=='bar' else 18; step=max(1,len(keep)/m); pick=[keep[int(i*step)] for i in range(min(m,len(keep)))]
+keep=keep[-150:]
+m=36 if mode=='bar' else 36; step=max(1,len(keep)/m); pick=[keep[int(i*step)] for i in range(min(m,len(keep)))]
 print('kept',len(keep),'shown',len(pick))
 if mode=='bar': cols,w=3,560
 else: cols,w=6,280

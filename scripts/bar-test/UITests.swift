@@ -12,5 +12,6 @@ final class BarUITests: XCTestCase {
     func test3Hide() { go(["light", "hide"], 11); shot("two"); slide(160, 260, y); sleep(1); app.terminate() }
     func test4Yoi() { go(["dark", "yoi"], 9); shot("yoi"); p(120, 300).press(forDuration: 0.4, thenDragTo: p(300, 620), withVelocity: 260, thenHoldForDuration: 0.5); sleep(1); p(210, 400).tap(); sleep(3); shot("yoi-after"); app.terminate() }
     func test5Link() { go(["dark", "link"], 24); shot("link"); app.terminate(); go(["dark", "link2"], 16); shot("link2"); app.terminate() }
-    func test6Music() { go(["dark", "music"], 9); shot("music"); slide(60, 260, 847); sleep(2); shot("music-tab"); p(1, 400).press(forDuration: 0.03, thenDragTo: p(380, 400), withVelocity: 900, thenHoldForDuration: 0.02); sleep(5); shot("watch"); slide(60, 250, 847); sleep(1); shot("watch-tab"); app.terminate() }
+    func music() { go(["dark", "music"], 9); slide(60, 260, 847); sleep(2); shot("music-tab"); p(1, 400).press(forDuration: 0.03, thenDragTo: p(380, 400), withVelocity: 900, thenHoldForDuration: 0.02) }
+    func test6Music() { music(); sleep(2); slide(60, 200, 847); sleep(2); shot("w1-short"); slide(230, 60, 847); sleep(3); shot("w2-home"); slide(60, 130, 847); sleep(2); shot("w3-video"); slide(130, 215, 847); sleep(2); shot("w4-short"); slide(215, 130, 847); sleep(2); shot("w5-video"); p(290, 847).tap(); sleep(3); shot("w6-dm"); app.terminate() }
 }
