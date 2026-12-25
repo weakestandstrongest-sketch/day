@@ -38,8 +38,16 @@ final class Base: UIViewController {
                 EdgeAppHost.top?.close(to: k == "recents" ? CGRect(x: 84, y: 270, width: 252, height: 252) : at)
             }
             after(0.5) { n.set(on: true, light: !dark, height: self.view.safeAreaInsets.bottom + 22, in: self.view); b.setJSHidden(true) }
-            let names = CommandLine.arguments.filter { $0.hasPrefix("app:") }.map { String($0.dropFirst(4)) }
-            for (i, a) in names.enumerated() { after(2 + Double(i) * 12) { if a == "search" { EdgeApps.searchInYoi(vc: self, from: at) } else if a == "page" { EdgeApps.openInYoi(URL(string: "https://example.com/")!, vc: self, from: at) } else { EdgeApps.host(a)?.open(vc: self, from: at) } } }
+            var names = CommandLine.arguments.filter { $0.hasPrefix("app:") }.map { String($0.dropFirst(4)) }
+            let next = { [weak self] in
+                guard let self, !names.isEmpty else { return }
+                let a = names.removeFirst()
+                if a == "search" { EdgeApps.searchInYoi(vc: self, from: at) } else if a == "page" { EdgeApps.openInYoi(URL(string: "https://example.com/")!, vc: self, from: at) } else { EdgeApps.host(a)?.open(vc: self, from: at) }
+            }
+            let tap = n.onTap
+            // しまったあと 4 秒で、次のアプリを開く
+            n.onTap = { k, shot in tap?(k, shot); if k != "back" { after(4) { next() } } }
+            after(2) { next() }
         }
         if flagged("music") { after(1) { EdgeApps.music.open(vc: self) } }
     }

@@ -17,7 +17,11 @@ final class BarUITests: XCTestCase {
     func pull(_ y: CGFloat, _ v: CGFloat = 420) { p(200, 260).press(forDuration: 0.05, thenDragTo: p(200, y), withVelocity: XCUIGestureVelocity(v), thenHoldForDuration: 0.6) }
     func test7Pull() { go(["light", "pull"], 22); shot("p1-before"); pull(360); sleep(1); pull(720); sleep(3); shot("p1-after"); app.terminate() }
     func test8Pull() { go(["light", "pull2"], 16); shot("p2-before"); pull(380); sleep(1); pull(740); sleep(3); shot("p2-after"); app.terminate() }
-    func nav(_ k: String) { app.buttons["hibinav-\(k)"].tap() }
-    func test9Home() { go(["dark", "home", "app:page", "app:page"], 9); shot("h1-page"); nav("home"); sleep(3); shot("h2-base"); sleep(6); shot("h3-again"); nav("back"); sleep(2); shot("h4-back"); app.terminate() }
-    func testAHome() { go(["light", "home", "app:music", "app:watch", "app:gyoukai", "app:search"], 9); shot("m1-music"); nav("recents"); sleep(2); shot("m2-base"); sleep(9); shot("m3-watch"); nav("home"); sleep(12); shot("m4-gyoukai"); nav("home"); sleep(12); shot("m5-search"); nav("home"); sleep(1); shot("m6-end"); app.terminate() }
+    func nav(_ k: String) {
+        let b = app.buttons["hibinav-\(k)"]
+        XCTAssertTrue(b.exists && b.isHittable, "hibinav-\(k) is covered")
+        b.tap()
+    }
+    func test9Home() { continueAfterFailure = true; go(["dark", "home", "app:page", "app:jam"], 9); shot("h1-page"); nav("back"); shot("h2-back"); nav("home"); sleep(2); shot("h3-base"); sleep(7); shot("h4-jam"); nav("home"); sleep(2); shot("h5-end"); app.terminate() }
+    func testAHome() { continueAfterFailure = true; go(["light", "home", "app:music", "app:watch", "app:search"], 9); shot("m1-music"); nav("recents"); sleep(2); shot("m2-base"); sleep(7); shot("m3-watch"); nav("home"); sleep(12); shot("m4-search"); nav("back"); sleep(2); shot("m5-back"); nav("home"); sleep(2); shot("m6-end"); app.terminate() }
 }
