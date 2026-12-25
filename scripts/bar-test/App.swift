@@ -29,6 +29,18 @@ final class Base: UIViewController {
         if flagged("link2") { after(1) { EdgeApps.orbit.open(vc: self) }; after(8) { EdgeApps.openInYoi(URL(string: "https://example.com/?from=nagi")!, vc: self) } }
         if flagged("pull") { after(1) { EdgeApps.openInYoi(URL(string: "https://example.com/")!, vc: self) } }
         if flagged("pull2") { after(1) { EdgeApps.openInYoi(URL(string: "data:text/html;charset=utf-8,%3Cmeta%20name=viewport%20content='width=device-width'%3E%3Cbody%20style='margin:0;background:%23b9006e'%3E%3Cp%20style='color:white;text-align:center'%3Etop%3C/p%3E%3Cdiv%20style='background:white;height:2400px'%3E%3Ch1%3Epage%3C/h1%3E%3Cscript%3Edocument.write(Date.now())%3C/script%3E%3C/div%3E")!, vc: self) } }
+        if flagged("home") {
+            let at = CGRect(x: 30, y: 725, width: 60, height: 60), pic = UIImageView(frame: CGRect(x: 280, y: 420, width: 120, height: 250)); view.addSubview(pic)
+            let n = HibiNav.shared
+            n.onTap = { k, shot in
+                if let shot, let d = Data(base64Encoded: shot) { pic.image = UIImage(data: d) }
+                if k == "back", EdgeAppHost.top?.back?() == true { return }
+                EdgeAppHost.top?.close(to: k == "recents" ? CGRect(x: 84, y: 270, width: 252, height: 252) : at)
+            }
+            after(0.5) { n.set(on: true, light: !dark, height: self.view.safeAreaInsets.bottom + 22, in: self.view); b.setJSHidden(true) }
+            let names = CommandLine.arguments.filter { $0.hasPrefix("app:") }.map { String($0.dropFirst(4)) }
+            for (i, a) in names.enumerated() { after(2 + Double(i) * 12) { if a == "search" { EdgeApps.searchInYoi(vc: self, from: at) } else if a == "page" { EdgeApps.openInYoi(URL(string: "https://example.com/")!, vc: self, from: at) } else { EdgeApps.host(a)?.open(vc: self, from: at) } } }
+        }
         if flagged("music") { after(1) { EdgeApps.music.open(vc: self) } }
     }
 }

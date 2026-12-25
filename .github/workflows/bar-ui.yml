@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { t: ["test8Pull"] } }
+    strategy: { fail-fast: false, matrix: { t: ["test9Home", "testAHome"] } }
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -15,7 +15,7 @@ jobs:
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
           mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin
-          cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift W/src/
+          cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift $P/HibiNav.swift W/src/
           python3 scripts/bar-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
           cp scripts/bar-test/App.swift W/src/; cp scripts/bar-test/UITests.swift W/tests/; cp scripts/bar-test/project.yml W/
           cd W; xcodegen -q
