@@ -74,20 +74,22 @@ struct PullDrop: View {
             let x = g.size.width / 2
             ZStack(alignment: .topLeading) {
                 if pull.amount > 0, !pull.armed {
-                    DropShape(root: root, hang: hang).fill(.black)
-                    PullSpokes(count: min(1, max(0, (pull.amount / PagePull.limit - 0.25) / 0.6))).foregroundStyle(.white).position(x: x, y: root + hang)
+                    DropShape(root: root, hang: hang).fill(.black).transition(.identity)
+                    PullSpokes(count: min(1, max(0, (pull.amount / PagePull.limit - 0.25) / 0.6))).foregroundStyle(.white).position(x: x, y: root + hang).transition(.identity)
                 }
                 if pull.armed {
                     // ちぎれたあと、根もとに残った分が引っこむ
                     NubShape(root: root, length: 0).fill(.black)
                         .transition(.asymmetric(insertion: .modifier(active: NubStep(root: root, length: 15), identity: NubStep(root: root, length: 0)), removal: .identity))
                     let away = pull.flying
-                    PullSpokes(count: 1).foregroundStyle(.primary).opacity(away ? 0 : 0.85)
+                    Color.clear
                         .frame(width: away ? 14 : 50, height: away ? LoadBar.height : 50)
                         .background(pull.tint ?? Color.primary.opacity(0.24), in: Capsule())
                         .glass(Capsule())
+                        // 線はガラスの外に置く（中に置くと、ガラスが地の色に合わせて白黒を入れかえてしまう）
+                        .overlay { PullSpokes(count: 1).foregroundStyle(pull.tint == nil ? Color.primary : .black).scaleEffect(away ? 0.2 : 1).opacity(away ? 0 : 0.75) }
                         .position(x: x, y: away ? top - 2 + LoadBar.height / 2 : root + 58)
-                        .transition(.asymmetric(insertion: .modifier(active: BallStep(scale: 0.86, y: -9), identity: BallStep(scale: 1, y: 0)), removal: .opacity))
+                        .transition(.asymmetric(insertion: .offset(y: -11), removal: .opacity))
                 }
             }
         }
@@ -95,11 +97,6 @@ struct PullDrop: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-}
-
-private struct BallStep: ViewModifier {
-    let scale: CGFloat, y: CGFloat
-    func body(content: Content) -> some View { content.offset(y: y).scaleEffect(scale, anchor: .top) }
 }
 
 private struct NubStep: ViewModifier {
