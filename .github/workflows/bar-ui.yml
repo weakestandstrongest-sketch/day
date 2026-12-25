@@ -5,9 +5,9 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { t: [test1Light, test2Dark, test3Hide, test4Yoi, test5Link, test6Music] } }
+    strategy: { fail-fast: false, matrix: { t: ["test1Light test2Dark test3Hide", "test4Yoi test6Music test5Link"] } }
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - name: Build
@@ -29,7 +29,8 @@ jobs:
       - name: Run
         run: |
           pip3 install --break-system-packages -q pillow || pip3 install -q pillow
-          cd W; mkdir -p fr; T=${{ matrix.t }}
+          cd W
+          for T in ${{ matrix.t }}; do rm -rf fr; mkdir -p fr
           xcrun simctl io $D recordVideo --codec=h264 --force v.mov > rec.log 2>&1 & R=$!
           sleep 2
           xcodebuild test-without-building -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd -only-testing:BarUITests/BarUITests/$T > test.log 2>&1 || true
@@ -39,6 +40,7 @@ jobs:
           swift ../scripts/bar-test/frames.swift v.mov fr
           M=full; case $T in test1*|test2*|test3*) M=bar;; esac
           python3 ../scripts/bar-test/sheet.py fr /tmp/mu/v-$T.jpg $M
+          done
           for f in /tmp/mu/s-*.png /tmp/mu/v-*.jpg; do
             [ -f "$f" ] || continue
             cp "$f" s.jpg; case $f in *.png) sips -s format jpeg -s formatOptions 60 --resampleWidth 630 "$f" --out s.jpg >/dev/null;; esac
