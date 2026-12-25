@@ -79,8 +79,9 @@ enum MuLyricsFinder {
 
     /// 全角・大文字・記号・空白の違いをなくす
     static func plain(_ s: String) -> String {
-        // 濁点は残す（「が」と「か」は別の字）
-        let folded = s.precomposedStringWithCompatibilityMapping.lowercased()
+        // かなの濁点は残す（「が」と「か」は別の字）
+        var folded = s.precomposedStringWithCompatibilityMapping.lowercased()
+        if !hasKana(folded) { folded = folded.folding(options: .diacriticInsensitive, locale: nil) } // é と e は同じ
         return String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "ー" }))
     }
     /// かっこの中（feat. など）と「 - 2019 Mix」のような付け足しを除く
@@ -152,6 +153,12 @@ enum MuLyricsFinder {
 struct MuLyricsFix: View {
     @Environment(MuPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
+    /// 開いたときの曲。えらんでいるあいだに次の曲へ進んでも、変わらない
+    @State private var song = ""
+    @State private var title = ""
+    @State private var dur = 0.0
+    @State private var official = ""
+    @State private var choice = "auto"
     @State private var words = ""
     @State private var hits: [MuLyricsFinder.Hit] = []
     @State private var state = ""
@@ -159,17 +166,17 @@ struct MuLyricsFix: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    row("自動でえらぶ", on: player.lyricsChoice == "auto") { player.choose(nil) }
-                    if !player.officialLyrics.isEmpty { row("YouTube Music の歌詞", on: player.lyricsChoice == "official") { player.choose(.init(id: "official", text: player.officialLyrics, timed: false)) } }
-                    row("この曲では歌詞を出さない", on: player.lyricsChoice == "none") { player.choose(.init(id: "none", text: "", timed: false)) }
+                Section(title) {
+                    row("自動でえらぶ", on: choice == "auto") { player.choose(nil, for: song) }
+                    if !official.isEmpty { row("YouTube Music の歌詞", on: choice == "official") { player.choose(.init(id: "official", text: official, timed: false), for: song) } }
+                    row("この曲では歌詞を出さない", on: choice == "none") { player.choose(.init(id: "none", text: "", timed: false), for: song) }
                 }
                 Section("LRCLIB で探す") {
                     HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("曲名とアーティスト", text: $words).submitLabel(.search).autocorrectionDisabled().onSubmit { Task { await find() } } }
                     ForEach(hits) { h in
-                        Button { player.choose(.init(id: "\(h.id)", text: h.timed ? h.syncedLyrics ?? "" : h.words, timed: h.timed)); Haptic.tap(); dismiss() } label: {
+                        Button { player.choose(.init(id: "\(h.id)", text: h.timed ? h.syncedLyrics ?? "" : h.words, timed: h.timed), for: song); Haptic.tap(); dismiss() } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                HStack { Text(h.trackName ?? "").lineLimit(1); Spacer(minLength: 8); if player.lyricsChoice == "\(h.id)" { Image(systemName: "checkmark").foregroundStyle(.white) } }
+                                HStack { Text(h.trackName ?? "").lineLimit(1); Spacer(minLength: 8); if choice == "\(h.id)" { Image(systemName: "checkmark").foregroundStyle(.white) } }
                                 Text([h.artistName ?? "", (h.duration ?? 0).clock, h.timed ? "曲に合わせて動く" : ""].filter { !$0.isEmpty }.joined(separator: " ・ ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 Text(h.words.replacingOccurrences(of: "\n", with: " / ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
@@ -184,7 +191,14 @@ struct MuLyricsFix: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } } }
         }
         .tint(.white)
-        .task { let s = player.lyricsSong; words = [s.title, s.artists.first ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces); await find() }
+        .onChange(of: player.officialLyrics) { if player.current?.id == song { official = player.officialLyrics } }
+        .task {
+            guard song.isEmpty, let now = player.current else { return }
+            let s = player.lyricsSong
+            song = now.id; title = MuLyricsFinder.base(s.title); dur = s.dur; official = player.officialLyrics; choice = player.lyricsChoice(for: now.id)
+            words = [s.title, s.artists.first ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            await find()
+        }
     }
 
     private func row(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
@@ -197,11 +211,9 @@ struct MuLyricsFix: View {
         hits = []; state = "探しています"
         var found = await MuLyricsFinder.search([("q", asked)])
         // はじめの言葉で何もなければ、曲名だけで
-        let title = MuLyricsFinder.base(player.lyricsSong.title)
         if found?.isEmpty == true, asked.hasPrefix(title), asked != title { found = await MuLyricsFinder.search([("track_name", title)]) }
         guard asked == words.trimmingCharacters(in: .whitespaces) else { return }
         // 長さの近い順
-        let dur = player.duration
         hits = (found ?? []).filter { !$0.words.isEmpty }.sorted { dur > 0 && abs(($0.duration ?? 0) - dur) < abs(($1.duration ?? 0) - dur) }
         state = found == nil ? "つながりませんでした" : hits.isEmpty ? "見つかりませんでした。言葉を変えて探せます" : ""
     }

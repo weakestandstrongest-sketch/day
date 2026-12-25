@@ -507,12 +507,14 @@ final class MuPlayer {
         lyricsState = lyrics.isEmpty ? "歌詞を出さない設定にしています" : ""
     }
 
-    /// えらんだ歌詞をこの曲に覚えさせる。nil なら自動に戻す
-    func choose(_ pick: LyricPick?) {
-        guard let song = current else { return }
-        lyricPicks.removeAll { $0.song == song.id }
-        if var pick { pick.song = song.id; lyricPicks = Array(([pick] + lyricPicks).prefix(300)); show(pick) }
+    /// えらんだ歌詞をその曲に覚えさせる。nil なら自動に戻す（えらんでいるあいだに次の曲へ進んでいても、元の曲につける）
+    func choose(_ pick: LyricPick?, for id: String) {
+        lyricPicks.removeAll { $0.song == id }
+        var pick = pick; pick?.song = id
+        if let pick { lyricPicks = Array(([pick] + lyricPicks).prefix(300)) }
         save(lyricPicks, "mu.lyricPicks")
-        if pick == nil { lyricsFor = ""; loadLyrics() }
+        guard current?.id == id else { return }
+        if let pick { show(pick) } else { lyricsFor = ""; loadLyrics() }
     }
+    func lyricsChoice(for id: String) -> String { lyricPicks.first { $0.song == id }?.id ?? "auto" }
 }
