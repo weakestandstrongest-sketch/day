@@ -311,6 +311,16 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
 /// 画面いっぱいに重ねるアプリ（Orbit・Jam）
 @MainActor
 enum EdgeApps {
+    private static weak var yoi: AppModel?
+    /// yoi を出して、リンクを開く（凪の「yoiで開く」など）。空のタブならそこで、そうでなければ新しいタブで
+    static func openInYoi(_ url: URL, vc: UIViewController) {
+        orbit.open(vc: vc) // 初めてなら、ここで yoi が作られる
+        guard let m = yoi else { return }
+        m.showDeck = false; m.showSidebar = false; m.showCommandBar = false; m.showPageMenu = false; m.showAssistant = false; m.showSettings = false
+        m.showSkills = false; m.showModels = false; m.showArchive = false; m.showDownloads = false; m.reader = nil
+        m.openFromShelf(url)
+    }
+
     /// Orbit（ブラウザ）
     static let orbit: EdgeAppHost = {
         var model: AppModel?
@@ -319,6 +329,7 @@ enum EdgeApps {
             OrbitEmbed.embedded = true // 設定の保存先を分ける（AppModel を作る前に）
             let m = AppModel()
             model = m
+            yoi = m
             let h = UIHostingController(rootView: OrbitRoot(model: m))
             hosting = h
             h.view.backgroundColor = .black

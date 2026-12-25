@@ -361,15 +361,21 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
     @objc func edgeOpen(_ call: CAPPluginCall) {
         let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false
+        // yoi で開くページ（ウェブのアドレスだけ）
+        let page = call.getString("url").flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target: EdgeAppHost? = app == "yoi" ? EdgeApps.orbit : app == "music" ? EdgeApps.music : nil
-                if let t = target, t.isOpen { EdgeApps.watch.close(); return true }
+                if let t = target, t.isOpen {
+                    EdgeApps.watch.close()
+                    if app == "yoi", !wait, let page { EdgeApps.openInYoi(page, vc: vc) }
+                    return true
+                }
                 for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
                 guard let t = target, !wait else { return false }
-                t.open(vc: vc)
+                if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc) } else { t.open(vc: vc) }
                 return true
             }
             call.resolve(["ok": true, "open": open])
