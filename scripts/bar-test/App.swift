@@ -27,6 +27,8 @@ final class Base: UIViewController {
         if flagged("yoi") { after(1) { EdgeApps.orbit.open(vc: self) } }
         if flagged("link") { after(1) { EdgeApps.openInYoi(URL(string: "https://example.com/?from=nagi")!, vc: self) } }
         if flagged("link2") { after(1) { EdgeApps.orbit.open(vc: self) }; after(8) { EdgeApps.openInYoi(URL(string: "https://example.com/?from=nagi")!, vc: self) } }
+        if flagged("pull") { after(1) { EdgeApps.openInYoi(URL(string: "https://example.com/")!, vc: self) } }
+        if flagged("pull2") { after(1) { EdgeApps.openInYoi(URL(string: "data:text/html;charset=utf-8,%3Cmeta%20name=viewport%20content='width=device-width'%3E%3Cbody%20style='margin:0;background:%23b9006e'%3E%3Cp%20style='color:white;text-align:center'%3Etop%3C/p%3E%3Cdiv%20style='background:white;height:2400px'%3E%3Ch1%3Epage%3C/h1%3E%3Cscript%3Edocument.write(Date.now())%3C/script%3E%3C/div%3E")!, vc: self) } }
         if flagged("music") { after(1) { EdgeApps.music.open(vc: self) } }
     }
 }

@@ -14,4 +14,7 @@ final class BarUITests: XCTestCase {
     func test5Link() { go(["dark", "link"], 24); shot("link"); app.terminate(); go(["dark", "link2"], 16); shot("link2"); app.terminate() }
     func music() { go(["dark", "music"], 9); slide(60, 260, 847); sleep(2); shot("music-tab"); p(1, 400).press(forDuration: 0.03, thenDragTo: p(380, 400), withVelocity: 900, thenHoldForDuration: 0.02) }
     func test6Music() { music(); sleep(2); slide(60, 200, 847); sleep(2); shot("w1-short"); slide(230, 60, 847); sleep(3); shot("w2-home"); slide(60, 130, 847); sleep(2); shot("w3-video"); slide(130, 215, 847); sleep(2); shot("w4-short"); slide(215, 130, 847); sleep(2); shot("w5-video"); p(290, 847).tap(); sleep(3); shot("w6-dm"); app.terminate() }
+    func pull(_ y: CGFloat, _ v: CGFloat = 420) { p(200, 260).press(forDuration: 0.05, thenDragTo: p(200, y), withVelocity: XCUIGestureVelocity(v), thenHoldForDuration: 0.6) }
+    func test7Pull() { go(["light", "pull"], 22); shot("p1-before"); pull(360); sleep(1); pull(720); sleep(3); shot("p1-after"); app.terminate() }
+    func test8Pull() { go(["light", "pull2"], 16); shot("p2-before"); pull(380); sleep(1); pull(740); sleep(3); shot("p2-after"); app.terminate() }
 }

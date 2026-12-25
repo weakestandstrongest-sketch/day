@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { t: ["test6Music test1Light"] } }
+    strategy: { fail-fast: false, matrix: { t: ["test7Pull test8Pull"] } }
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -38,7 +38,7 @@ jobs:
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           for f in ~/Library/Logs/DiagnosticReports/BarUI*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
           swift ../scripts/bar-test/frames.swift v.mov fr
-          M=full; case $T in test1*|test2*|test3*) M=bar;; esac
+          M=full; case $T in test1*|test2*|test3*) M=bar;; test7*|test8*) M=top;; esac
           python3 ../scripts/bar-test/sheet.py fr /tmp/mu/v-$T.jpg $M
           done
           for f in /tmp/mu/s-*.png /tmp/mu/v-*.jpg; do

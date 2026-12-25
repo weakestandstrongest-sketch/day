@@ -6,6 +6,6 @@ g.requestedTimeToleranceBefore = .zero; g.requestedTimeToleranceAfter = .zero; g
 let end = asset.duration.seconds; var t = 0.0, n = 0
 while t < end {
     if let c = try? g.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil), let d = NSBitmapImageRep(cgImage: c).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) { try? d.write(to: URL(fileURLWithPath: String(format: "%@/f%05d.jpg", a[2], n))) }
-    t += 1.0 / 12; n += 1
+    t += 1.0 / 20; n += 1
 }
 print("frames", n, end)
