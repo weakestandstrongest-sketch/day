@@ -45,6 +45,12 @@ final class MuPlayer {
     private(set) var lyrics: [MuLine] = []
     private(set) var lyricsState = "" // "" 読み込み中・あり ／ それ以外は知らせる言葉
     @ObservationIgnored private var lyricsFor = ""
+    /// どこの歌詞か（歌詞の下に小さく出す）
+    private(set) var lyricsSource = ""
+    /// auto / official / none / LRCLIB の番号
+    private(set) var lyricsChoice = "auto"
+    private(set) var officialLyrics = ""
+    @ObservationIgnored private var lyricPicks: [LyricPick] = []
 
     // 保存しておくもの
     private(set) var favorites: [MuItem] = []
@@ -70,6 +76,7 @@ final class MuPlayer {
         func read<T: Decodable>(_ key: String, _ type: T.Type) -> T? { store.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) } }
         favorites = read("mu.favorites", [MuItem].self) ?? []
         history = read("mu.history", [MuItem].self) ?? []
+        lyricPicks = read("mu.lyricPicks", [LyricPick].self) ?? []
         searches = store.stringArray(forKey: "mu.searches") ?? []
         autoplay = store.object(forKey: "mu.autoplay") as? Bool ?? true
         wantsVideo = store.object(forKey: "mu.video") as? Bool ?? true
@@ -436,52 +443,76 @@ final class MuPlayer {
 
     // MARK: 歌詞
 
+    /// 自分でえらんだ歌詞（曲ごと）
+    struct LyricPick: Codable { var song = ""; var id: String; var text: String; var timed: Bool }
+
+    /// 探すときに使う名前。動画の題名には飾りが多いので、曲のほうの名前があればそれ
+    var lyricsSong: MuLyricsFinder.Song {
+        guard let song = current else { return .init(title: "", artists: [], dur: 0) }
+        return Self.naming(song, dur: song.dur > 0 ? song.dur : duration)
+    }
+    private static func naming(_ song: MuItem, dur: Double) -> MuLyricsFinder.Song {
+        let named = song.isVideo ? song.pair?.first ?? song : song
+        let names = named.artists.map(\.name).filter { !$0.isEmpty }, artists = names.isEmpty ? [named.artist].filter { !$0.isEmpty } : names
+        return .init(title: named.isVideo ? MuLyricsFinder.songName(named.title, artist: artists.first ?? "") : named.title, artists: artists, dur: dur)
+    }
+
     func loadLyrics() {
         guard let song = current, lyricsFor != song.id else { return }
-        lyricsFor = song.id; lyrics = []; lyricsState = "歌詞を探しています"
+        lyricsFor = song.id; lyrics = []; lyricsState = "歌詞を探しています"; officialLyrics = ""; lyricsSource = ""; lyricsChoice = "auto"
+        let picked = lyricPicks.first { $0.song == song.id }
+        if let picked { show(picked) }
         Task {
-            var found = await Self.synced(song)
-            if found.isEmpty, let q = try? await queuePage(video: song.id, list: "RDAMVM" + song.id), !q.lyrics.isEmpty {
-                struct Plain: Decodable { var text: String }
-                let text = (try? await engine.ask(Plain.self, "return await __mu.lyrics(id)", ["id": q.lyrics]))?.text ?? ""
-                found = Self.plain(text)
+            final class Box { var done = false; var item: MuItem?; var text = ""; var from = "" }
+            // YouTube Music が持っている歌詞と、曲の正しい名前・長さ
+            let box = Box()
+            let asking = Task { @MainActor in
+                if let q = try? await queuePage(video: song.id, list: "RDAMVM" + song.id) {
+                    box.item = q.items.first { $0.id == song.id }
+                    struct Plain: Decodable { var text: String; var from: String }
+                    if !q.lyrics.isEmpty, let p = try? await engine.ask(Plain.self, "return await __mu.lyrics(id)", ["id": q.lyrics]) { box.text = p.text; box.from = p.from }
+                }
+                box.done = true
             }
+            var name = Self.naming(song, dur: song.dur)
+            let early = name
+            async let first = MuLyricsFinder.hits(early)
+            for _ in 0..<50 where !box.done { try? await Task.sleep(for: .milliseconds(100)) }
+            var hits = await first
+            if let item = box.item {
+                if name.dur == 0 { name.dur = item.dur }
+                let better = Self.naming(item, dur: name.dur)
+                if hits?.isEmpty ?? true, !better.artists.isEmpty, better.title != name.title || better.artists != name.artists { name = better; hits = await MuLyricsFinder.hits(better) }
+            }
+            let list = hits ?? [], text = box.text, asked = name
+            var found = await Task.detached { MuLyricsFinder.choose(asked, list, official: text) }.value
+            if found == nil, !text.isEmpty, let more = await MuLyricsFinder.search([("track_name", MuLyricsFinder.base(asked.title))]) {
+                found = await Task.detached { MuLyricsFinder.chooseByWords(asked, more, official: text) }.value
+            }
+            if found == nil, !box.done { await asking.value }
             guard lyricsFor == song.id else { return }
-            lyrics = found
-            lyricsState = found.isEmpty ? "この曲の歌詞は見つかりませんでした" : ""
+            officialLyrics = box.text
+            guard lyricsChoice == "auto" else { return } // 自分でえらんだもの
+            lyricsSource = found == nil ? "YouTube Music" + (box.from.isEmpty ? "" : "（\(box.from)）") : "LRCLIB"
+            lyrics = MuLyricsFinder.lines(found ?? .init(text: box.text, timed: false))
+            lyricsState = lyrics.isEmpty ? "この曲の歌詞は見つかりませんでした" : ""
+            if lyrics.isEmpty, hits == nil { lyricsFor = "" } // つながらなかった：開きなおしたら、もう一度探す
         }
     }
 
-    private static func plain(_ text: String) -> [MuLine] {
-        text.isEmpty ? [] : text.components(separatedBy: .newlines).enumerated().map { MuLine(id: $0.offset, t: -1, text: $0.element) }
+    private func show(_ p: LyricPick) {
+        lyricsChoice = p.id
+        lyrics = MuLyricsFinder.lines(.init(text: p.text, timed: p.timed))
+        lyricsSource = p.id == "official" ? "YouTube Music" : "LRCLIB"
+        lyricsState = lyrics.isEmpty ? "歌詞を出さない設定にしています" : ""
     }
 
-    /// 時刻つきの歌詞（LRCLIB：だれでも使える歌詞の集まり）。送るのは曲名・アーティスト名だけ
-    private static func synced(_ song: MuItem) async -> [MuLine] {
-        struct Hit: Decodable { var duration: Double?; var syncedLyrics: String?; var plainLyrics: String? }
-        guard var c = URLComponents(string: "https://lrclib.net/api/search") else { return [] }
-        // 動画の題名には飾りが多いので、曲のほうの名前があればそれで探す
-        let named = song.isVideo ? song.pair?.first ?? song : song
-        c.queryItems = [.init(name: "track_name", value: named.title), .init(name: "artist_name", value: named.artists.first?.name ?? named.artist)]
-        guard let url = c.url else { return [] }
-        var request = URLRequest(url: url, timeoutInterval: 10)
-        request.setValue("music-player", forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: request), let hits = try? JSONDecoder().decode([Hit].self, from: data) else { return [] }
-        // 長さが合うもの（別の版の歌詞だとずれる）
-        let near = hits.filter { song.dur == 0 || abs(($0.duration ?? 0) - song.dur) < 4 }.sorted { abs(($0.duration ?? 0) - song.dur) < abs(($1.duration ?? 0) - song.dur) }
-        // 同じ曲にローマ字のものと日本語のものがあれば、日本語のほう
-        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(#/[ぁ-んァ-ヶ]/#) } ?? l.first }
-        if let text = best(near.compactMap(\.syncedLyrics)) { return lrc(text) }
-        return plain(best(hits.compactMap(\.plainLyrics)) ?? "")
-    }
-
-    static func lrc(_ text: String) -> [MuLine] {
-        var out: [(Double, String)] = []
-        for line in text.components(separatedBy: .newlines) {
-            var rest = Substring(line), times: [Double] = []
-            while let m = rest.firstMatch(of: #/^\[(\d+):(\d+(?:\.\d+)?)\]/#) { times.append((Double(m.1) ?? 0) * 60 + (Double(m.2) ?? 0)); rest = rest[m.range.upperBound...] }
-            for t in times { out.append((t, rest.trimmingCharacters(in: .whitespaces))) }
-        }
-        return out.sorted { $0.0 < $1.0 }.enumerated().map { MuLine(id: $0.offset, t: $0.element.0, text: $0.element.1) }
+    /// えらんだ歌詞をこの曲に覚えさせる。nil なら自動に戻す
+    func choose(_ pick: LyricPick?) {
+        guard let song = current else { return }
+        lyricPicks.removeAll { $0.song == song.id }
+        if var pick { pick.song = song.id; lyricPicks = Array(([pick] + lyricPicks).prefix(300)); show(pick) }
+        save(lyricPicks, "mu.lyricPicks")
+        if pick == nil { lyricsFor = ""; loadLyrics() }
     }
 }

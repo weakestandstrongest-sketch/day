@@ -13,6 +13,7 @@ struct MuNowPlaying: View {
     @State private var quiet = false
     @State private var quietTask: Task<Void, Never>?
     @State private var filmTouched = false
+    @State private var fixing = false
     @Namespace private var space
 
     var body: some View {
@@ -29,7 +30,7 @@ struct MuNowPlaying: View {
                         if player.hasVideo { kindSwitch.padding(.top, 10) }
                         Spacer(minLength: 0)
                         if film { screen(w); Spacer(minLength: 0) }
-                    case .lyrics: smallHead; MuLyrics(touched: { wake() }).transition(.opacity)
+                    case .lyrics: smallHead; MuLyrics(touched: { wake() }, fix: { fixing = true }).transition(.opacity)
                     case .queue: smallHead; MuQueueList().transition(.opacity)
                     }
                     if face == .cover { titleRow.padding(.bottom, 12); lyricLine.padding(.bottom, 10) }
@@ -39,6 +40,7 @@ struct MuNowPlaying: View {
             }
             .frame(width: w, height: h)
         }
+        .sheet(isPresented: $fixing) { MuLyricsFix().environment(player).preferredColorScheme(.dark) }
         .onAppear { player.loadLyrics() }
         .onChange(of: player.current?.id) { player.loadLyrics() }
         .onChange(of: player.showPlayer) { if player.showPlayer { player.findPair() } }
@@ -133,6 +135,7 @@ struct MuNowPlaying: View {
         Menu {
             if let song = player.current { MuMenu(item: song, inPlayer: true) }
             Divider()
+            Button { fixing = true } label: { Label("歌詞がちがうとき", systemImage: "text.magnifyingglass") }
             Menu {
                 ForEach([10, 20, 30, 45, 60, 90], id: \.self) { m in Button("\(m)分後") { player.sleep(minutes: m) } }
                 Button("この曲が終わったら") { player.sleepAtEnd() }
@@ -277,6 +280,7 @@ struct MuSlider: View {
 struct MuLyrics: View {
     @Environment(MuPlayer.self) private var player
     let touched: () -> Void
+    let fix: () -> Void
     @State private var now: Int?
     /// 指で読んでいるあいだは、勝手に動かさない
     @State private var freeUntil = Date.distantPast
@@ -291,11 +295,16 @@ struct MuLyrics: View {
         ScrollViewReader { reader in
             ScrollView {
                 if player.lyrics.isEmpty {
-                    Text(player.lyricsState).font(.title3.bold()).foregroundStyle(.white.opacity(0.5)).frame(maxWidth: .infinity).padding(.top, 160)
+                    VStack(spacing: 18) {
+                        Text(player.lyricsState).font(.title3.bold()).foregroundStyle(.white.opacity(0.5))
+                        if player.lyricsState != "歌詞を探しています" { fixButton("自分で探す") }
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 160)
                 } else {
                     VStack(alignment: .leading, spacing: 24) {
                         ForEach(player.lyrics) { line in row(line, timed) }
-                        Text("歌詞：\(timed ? "LRCLIB" : "LRCLIB・YouTube Music")").font(.caption).foregroundStyle(.white.opacity(0.35))
+                        Text("歌詞：\(player.lyricsSource)").font(.caption).foregroundStyle(.white.opacity(0.35))
+                        fixButton("歌詞がちがうとき")
                     }
                     .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 260).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -307,6 +316,10 @@ struct MuLyrics: View {
             .background { TimelineView(.periodic(from: .now, by: 0.1)) { time in Color.clear.onChange(of: Self.index(player.lyrics, player.time(at: time.date)), initial: true) { _, i in follow(i, reader) } } }
             .id(player.current?.id)
         }
+    }
+
+    private func fixButton(_ title: String) -> some View {
+        Button { Haptic.tap(); fix() } label: { Text(title).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).background(.white.opacity(0.15), in: Capsule()) }.buttonStyle(MuPress())
     }
 
     private func follow(_ i: Int?, _ reader: ScrollViewProxy) {
