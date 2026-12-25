@@ -183,6 +183,12 @@ struct WaHome: View {
 @MainActor
 enum WaHost {
     private(set) static weak var model: WaModel?
+    /// 3つのボタンの「戻る」：広げた動画を小さくできたら true
+    static func goBack() -> Bool {
+        guard let m = model, m.wide else { return false }
+        withAnimation(MuLook.spring) { m.wide = false }
+        return true
+    }
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true
         let m = WaModel()

@@ -25,7 +25,13 @@ struct MuRoot: View {
         .environment(player).environment(nav)
         .tint(.white).preferredColorScheme(.dark)
         .onChange(of: nav.tab, initial: true) { seen.insert(nav.tab); nav.small = false }
-        .onChange(of: !(nav.paths[nav.tab] ?? []).isEmpty && !player.showPlayer, initial: true) { MuHost.deep = $1 }
+        .onAppear {
+            MuHost.back = {
+                if player.showPlayer { close(); return true }
+                if !(nav.paths[nav.tab] ?? []).isEmpty { nav.paths[nav.tab]?.removeLast(); return true }
+                return false
+            }
+        }
         .sheet(isPresented: Bindable(nav).showAccount) { MuAccount().environment(player).preferredColorScheme(.dark) }
     }
 
@@ -210,8 +216,8 @@ enum MuHost {
     private static weak var player: MuPlayer?
     static func stage(_ on: Bool) { player?.onStage = on }
     static func halt() { player?.halt() }
-    /// 奥の画面（アルバムなど）を開いているあいだは、左端からのスワイプは「戻る」に使う
-    static var deep = false
+    /// 3つのボタンの「戻る」：再生画面・奥の画面を1つ戻れたら true
+    static var back: (() -> Bool)?
 
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）

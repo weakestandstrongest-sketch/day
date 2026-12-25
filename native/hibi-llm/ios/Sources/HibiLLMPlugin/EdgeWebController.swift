@@ -10,7 +10,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
     /// Jam：URL は ひび手帳の設定から。下のバー：ホーム・トーク・予定・投票・グループ
     static let jam = EdgeWebController(
         name: "Jam", url: nil,
-        hint: "Jam の URL がまだ入っていません。\n\nひび手帳に戻って（右端から左へスワイプ）、\n設定 → iPhoneとの連携 →「Jam の URL」に入れてください。",
+        hint: "Jam の URL がまだ入っていません。\n\nひび手帳に戻って（下の ○ のボタン）、\n設定 → iPhoneとの連携 →「Jam の URL」に入れてください。",
         bar: TabSpec(bar: "nav.fixed[aria-label=\"メインナビゲーション\"]", items: "nav.fixed[aria-label=\"メインナビゲーション\"] a[href]", key: "href",
                      symbols: ["/": "house", "/talk": "bubble.left.and.bubble.right", "/calendar": "calendar", "/polls": "chart.bar.xaxis", "/groups": "person.3"],
                      hideWhen: ".jam-splash")) // 起動のアニメーション（Jam のロゴ）のあいだは隠す
@@ -23,7 +23,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
     /// Dine（ごはん探し：リポジトリ eat）：日記のフォークとナイフのボタンから。URL は 設定 → ごはん（Dine）
     static let dine = EdgeWebController(
         name: "Dine", url: nil,
-        hint: "Dine の URL がまだ入っていません。\n\nひび手帳に戻って（左端から右へスワイプ）、\n設定 →「ごはん（Dine）」に入れてください。",
+        hint: "Dine の URL がまだ入っていません。\n\nひび手帳に戻って（下の ○ のボタン）、\n設定 →「ごはん（Dine）」に入れてください。",
         glass: [GlassSpec(sel: "#search-form button[type=submit]", title: "検索", tinted: true),
                 GlassSpec(sel: "#here", symbol: "location.fill", title: "現在地"),
                 GlassSpec(sel: "#detail-close", symbol: "xmark"),
@@ -267,6 +267,9 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let hidden = (o["hidden"] as? Bool) ?? true
         if hidden != tb.state.hidden { tb.setHidden(hidden) }
     }
+
+    /// 前のページへ（3つのボタンの「戻る」）
+    func goBack() -> Bool { guard isViewLoaded, web.canGoBack else { return false }; web.goBack(); return true }
 
     private func tapTab(_ key: String) {
         let arg = (try? JSONSerialization.data(withJSONObject: [key])).map { String(decoding: $0, as: UTF8.self) } ?? "[\"\"]"
