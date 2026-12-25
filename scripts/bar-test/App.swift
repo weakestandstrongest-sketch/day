@@ -44,9 +44,24 @@ final class Base: UIViewController {
                 let a = names.removeFirst()
                 if a == "search" { EdgeApps.searchInYoi(vc: self, from: at) } else if a == "page" { EdgeApps.openInYoi(URL(string: "https://example.com/")!, vc: self, from: at) } else { EdgeApps.host(a)?.open(vc: self, from: at) }
             }
-            let tap = n.onTap
+            // 写真を撮るのにかかる時間を測る（ミリ秒）
+            let ms = UILabel(frame: CGRect(x: 10, y: 60, width: 380, height: 20)); ms.font = .systemFont(ofSize: 11); ms.accessibilityIdentifier = "ms"; ms.text = "-"; view.addSubview(ms)
+            let clock: (() -> Void) -> Int = { f in let t = CACurrentMediaTime(); f(); return Int((CACurrentMediaTime() - t) * 1000) }
+            let measure = { [weak self] (k: String) in
+                guard let self, let v = self.view else { return }
+                let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
+                let h = 300 / v.bounds.width * v.bounds.height, size = CGSize(width: 300, height: h)
+                let small = clock { _ = UIGraphicsImageRenderer(size: size, format: f).image { _ in v.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false) } }
+                let full = clock { _ = UIGraphicsImageRenderer(size: v.bounds.size, format: f).image { _ in v.drawHierarchy(in: v.bounds, afterScreenUpdates: false) } }
+                let layer = clock { _ = UIGraphicsImageRenderer(size: size, format: f).image { c in c.cgContext.scaleBy(x: 300 / v.bounds.width, y: 300 / v.bounds.width); v.layer.render(in: c.cgContext) } }
+                let snap = clock { _ = v.snapshotView(afterScreenUpdates: false) }
+                ms.text = (ms.text ?? "") + " | \(k) small \(small) full \(full) layer \(layer) snap \(snap)"
+                NSLog("MSLOG %@", ms.text ?? "")
+            }
+            let tap0 = n.onTap
+            let tap: (String, String?) -> Void = { k, shot in measure(k); tap0?(k, shot) }
             // しまったあと 4 秒で、次のアプリを開く
-            n.onTap = { k, shot in tap?(k, shot); if k != "back" { after(4) { next() } } }
+            n.onTap = { k, shot in tap(k, shot); if k != "back" { after(4) { next() } } }
             after(2) { next() }
         }
         if flagged("music") { after(1) { EdgeApps.music.open(vc: self) } }

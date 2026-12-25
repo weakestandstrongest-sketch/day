@@ -35,7 +35,7 @@ jobs:
           sleep 2
           xcodebuild test-without-building -project BarUI.xcodeproj -scheme BarUI -destination "id=$D" -derivedDataPath dd -only-testing:BarUITests/BarUITests/$T > test.log 2>&1 || true
           kill -INT $R; wait $R || true
-          grep -E "error:|Test Case|crash|Fatal" test.log | head -30
+          grep -E "error:|Test Case|crash|Fatal|TESTMS|t = .*(Tap|Wait|idle)" test.log | cut -c1-400 | head -80; xcrun simctl spawn $D log show --last 10m --predicate 'eventMessage CONTAINS "MSLOG"' --style compact 2>/dev/null | tail -8
           for f in ~/Library/Logs/DiagnosticReports/BarUI*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
           swift ../scripts/bar-test/frames.swift v.mov fr
           M=full; case $T in test1*|test2*|test3*) M=bar;; test7*|test8*) M=top;; esac

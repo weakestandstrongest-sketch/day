@@ -20,7 +20,8 @@ final class BarUITests: XCTestCase {
     func nav(_ k: String) {
         let b = app.buttons["hibinav-\(k)"]
         XCTAssertTrue(b.exists && b.isHittable, "hibinav-\(k) is covered")
-        b.tap()
+        let t = Date(); b.tap()
+        print("TESTMS tap \(k) \(Int(Date().timeIntervalSince(t) * 1000)) ms, label: \(app.staticTexts["ms"].exists ? app.staticTexts["ms"].label : "none")")
     }
     func test9Home() { continueAfterFailure = true; go(["dark", "home", "app:page", "app:jam"], 9); shot("h1-page"); nav("back"); shot("h2-back"); nav("home"); sleep(2); shot("h3-base"); sleep(7); shot("h4-jam"); nav("home"); sleep(2); shot("h5-end"); app.terminate() }
     func testAHome() { continueAfterFailure = true; go(["light", "home", "app:music", "app:watch", "app:search"], 9); shot("m1-music"); nav("recents"); sleep(2); shot("m2-base"); sleep(7); shot("m3-watch"); nav("home"); sleep(12); shot("m4-search"); nav("back"); sleep(2); shot("m5-back"); nav("home"); sleep(2); shot("m6-end"); app.terminate() }
