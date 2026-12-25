@@ -1,7 +1,9 @@
 import UIKit
 import SwiftUI
 
-/// ひび手帳の上に、別のアプリを画面いっぱいに重ねる（Orbit：日記の左端から／ミュージック：ふりかえりの左端から／Jam：one の左端から／Gyoukai：日記の右端から）。
+/// ひび手帳の上に、別のアプリを画面いっぱいに重ねる（yoi・ミュージック・動画・Jam・Gyoukai・ごはん）。
+/// ふだんはホーム画面（index.html の #hmApp）のアイコンから広がって開き、同じところへしまわれる（open(from:)・close(to:)）。
+/// 以下の「端からのスワイプで開く」は、いまは使っていない（閉じるスワイプは使う）。
 /// 右から出るアプリ（Gyoukai）は、左右がすべて逆（右端から左へで開き、左端から右へで戻る）。
 /// Orbit のコードは Orbit/（リポジトリ browser2 から scripts/sync-orbit.sh で写したもの）、Jam・Gyoukai はウェブアプリ（EdgeWebController）。
 ///
@@ -23,6 +25,15 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     var tuckBar: (@MainActor (Bool, Bool) -> Void)?
     /// どれかのアプリが上に出はじめた（true）／すべて閉じきった（false）：ひび手帳のバーを沈める・戻す
     static var coverChanged: (@MainActor (Bool) -> Void)?
+    /// どれかのアプリが開いた・閉じた（ホーム画面の3つのボタンのため、JS へ知らせる）
+    static var anyChanged: (@MainActor (String, Bool) -> Void)?
+
+    /// JS での名前（"yoi" など）
+    var name = ""
+    /// いつも暗いアプリ（ミュージック・動画）
+    var dark = false
+    /// 3つのボタンの「戻る」：アプリの中で1つ戻れたら true
+    var back: (@MainActor () -> Bool)?
 
     /// ほかの重ねるアプリの上に開くとき：下になるアプリと、いま開いてよいか（動画：ミュージックの左端から）
     var under: EdgeAppHost?
@@ -44,6 +55,12 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private static var all: [EdgeAppHost] = []
     /// 指で動かしている・指を離して動いているとちゅう
     private var moving = false
+    /// 閉じている途中（もう一度開くと、そこから開き直す）
+    private var closing = false
+    /// 動きの番号。途中で向きが変わったら、前の動きの片づけをしない
+    private var turn = 0
+    /// アイコンから開く・しまうときの、アイコンの場所
+    private var icon: CGRect?
     private static var anyBusy: Bool { all.contains { $0.isOpen || $0.moving } }
     private static let shadowOpacity: Float = 0.28
 
@@ -85,6 +102,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         sv.transform = v.transform
         styleShadow(sv)
         root.addSubview(sv)
+        HibiNav.shared.front()
         if let p = piece {
             sv.addSubview(p)
             UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.curveEaseIn]) {
@@ -119,18 +137,41 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     /// 中の画面（この上に重ねるアプリの、端のスワイプを付けるところ）
     var surface: UIView? { host?.view }
 
-    func open(vc: UIViewController) {
+    /// from：アイコンの場所（あれば、そこから広がる。なければ横から）
+    func open(vc: UIViewController, from: CGRect? = nil) {
         self.vc = vc
+        if isOpen, !closing { return }
         guard let v = ensure(), let root = vc.view else { return }
+        if !moving { icon = from }
         prepareToShow(v, in: root)
+        if let icon, !moving, let m = mover {
+            m.transform = EdgeAppHost.shrunk(to: icon, in: root)
+            m.alpha = 0
+            m.layer.shadowOpacity = 0
+            m.layer.cornerCurve = .continuous
+            m.layer.cornerRadius = root.bounds.width / 2
+            m.clipsToBounds = true
+        }
         settle(open: true, velocity: 0)
     }
 
-    func close() {
-        guard isOpen else { return }
+    /// to：アイコンの場所（あれば、そこへ小さくなってしまわれる）
+    func close(to: CGRect? = nil) {
+        guard isOpen, !closing else { return }
+        icon = to
         beginSnapshot()
+        if to != nil, let m = mover { m.layer.shadowOpacity = 0; m.layer.cornerCurve = .continuous; m.layer.cornerRadius = 40; m.clipsToBounds = true }
         settle(open: false, velocity: 0)
     }
+
+    /// アイコンの大きさ・場所まで縮める
+    private static func shrunk(to r: CGRect, in root: UIView) -> CGAffineTransform {
+        let k = max(0.12, r.width / max(1, root.bounds.width))
+        return CGAffineTransform(translationX: r.midX - root.bounds.midX, y: r.midY - root.bounds.midY).scaledBy(x: k, y: k)
+    }
+
+    /// 出ているアプリ（いちばん上）
+    static var top: EdgeAppHost? { all.last { $0.isOpen && !$0.closing } }
 
     /// 中の画面を捨てる（次に開くときに作り直す。Orbit をバックアップから戻したとき）。出ている・動いているときはしない → false
     func reset() -> Bool {
@@ -140,6 +181,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         h.view.removeFromSuperview()
         h.removeFromParent()
         host = nil
+        closing = false
         closePan = nil
         lastSnap = nil
         snap = nil
@@ -171,6 +213,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func prepareToShow(_ v: UIView, in root: UIView) {
+        host?.additionalSafeAreaInsets.bottom = HibiNav.shared.extra // 3つのボタンのぶん、中身を上へよける
         root.bringSubviewToFront(v) // ひび手帳の下のバー・ガラスのボタンより上に
         v.frame = root.bounds
         v.layer.shadowOpacity = EdgeAppHost.shadowOpacity
@@ -193,6 +236,8 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             }
         }
         root.endEditing(true)
+        HibiNav.shared.front()
+        HibiNav.shared.setCovered(true, dark: dark)
     }
 
     // MARK: Gestures
@@ -204,6 +249,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         switch g.state {
         case .began:
             guard let v = ensure() else { return }
+            icon = nil
             moving = true
             prepareToShow(v, in: root)
         case .changed:
@@ -225,6 +271,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         let x = g.translation(in: root).x
         switch g.state {
         case .began:
+            icon = nil
             moving = true
             root.endEditing(true)
             beginSnapshot()
@@ -254,7 +301,12 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         // 指の速さを引きつぐが、残りが短いときに一瞬で消えないよう上限をつける。はね返らない（iPhone のシートと同じ）
         let spring = distance > 1 ? min(2.5, abs(velocity) / distance) : 0
         moving = true
-        if !open {
+        closing = !open
+        turn += 1
+        let mine = turn, icon = icon
+        if icon != nil {
+            // アイコンから：影はつけない
+        } else if !open {
             let fade = CABasicAnimation(keyPath: "shadowOpacity")
             fade.fromValue = v.layer.shadowOpacity
             fade.toValue = 0
@@ -264,12 +316,24 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         } else {
             v.layer.shadowOpacity = EdgeAppHost.shadowOpacity
         }
-        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: spring,
+        // アイコンから：はじめ（しまうときは終わり）だけ透ける
+        if icon != nil {
+            UIView.animate(withDuration: open ? 0.12 : 0.16, delay: open ? 0 : 0.14, options: [.beginFromCurrentState, .curveLinear]) { v.alpha = open ? 1 : 0 }
+        }
+        UIView.animate(withDuration: icon == nil ? 0.42 : open ? 0.4 : 0.32, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: spring,
                        options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut]) {
-            v.transform = CGAffineTransform(translationX: target, y: 0)
+            if let icon {
+                v.transform = open ? .identity : EdgeAppHost.shrunk(to: icon, in: root)
+                v.layer.cornerRadius = open ? 40 : w / 2
+            } else {
+                v.transform = CGAffineTransform(translationX: target, y: 0)
+            }
         } completion: { [weak self] _ in
-            guard let self else { return }
+            guard let self, self.turn == mine else { return }
             self.moving = false
+            self.closing = false
+            self.icon = nil
+            for x in [v, real] { x.alpha = 1; x.layer.cornerRadius = 0; x.clipsToBounds = false }
             // 写真を片づけて、本物を元に戻す
             if let sv = self.snap {
                 sv.removeFromSuperview()
@@ -286,7 +350,12 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             if open { UIAccessibility.post(notification: .screenChanged, argument: real) }
             if changed { self.onChange?(open) }
             if open { self.tuckBar?(false, true) } // アプリのバーが下から出てくる（閉じかけて戻したときも）
-            else { EdgeAppHost.coverChanged?(EdgeAppHost.anyBusy) } // すべて閉じきったら、ひび手帳のバーが下から出てくる
+            else {
+                EdgeAppHost.coverChanged?(EdgeAppHost.anyBusy) // すべて閉じきったら、ひび手帳のバーが下から出てくる
+                let under = EdgeAppHost.top
+                HibiNav.shared.setCovered(under != nil || EdgeAppHost.anyBusy, dark: under?.dark ?? false)
+            }
+            if changed { EdgeAppHost.anyChanged?(self.name, open) }
             if changed && open { self.onOpened?() }
         }
     }
@@ -313,12 +382,20 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
 enum EdgeApps {
     private static weak var yoi: AppModel?
     /// yoi を出して、リンクを開く（凪の「yoiで開く」など）。空のタブならそこで、そうでなければ新しいタブで
-    static func openInYoi(_ url: URL, vc: UIViewController) {
-        orbit.open(vc: vc) // 初めてなら、ここで yoi が作られる
+    static func openInYoi(_ url: URL, vc: UIViewController, from: CGRect? = nil) {
+        orbit.open(vc: vc, from: from) // 初めてなら、ここで yoi が作られる
         guard let m = yoi else { return }
         m.showDeck = false; m.showSidebar = false; m.showCommandBar = false; m.showPageMenu = false; m.showAssistant = false; m.showSettings = false
         m.showSkills = false; m.showModels = false; m.showArchive = false; m.showDownloads = false; m.reader = nil
         m.openFromShelf(url)
+    }
+
+    /// yoi を、検索の入力欄を出した状態で開く（ホーム画面の検索の棒）
+    static func searchInYoi(vc: UIViewController, from: CGRect?) {
+        orbit.open(vc: vc, from: from)
+        guard let m = yoi else { return }
+        m.showDeck = false; m.showSidebar = false; m.showAssistant = false; m.reader = nil
+        Task { @MainActor in try? await Task.sleep(for: .seconds(m.introCover ? 2.4 : 0.45)); if orbit.isOpen { m.showCommandBar = true } }
     }
 
     /// Orbit（ブラウザ）
@@ -347,6 +424,17 @@ enum EdgeApps {
             withTransaction(t) { m.barTucked = tucked }
             if let v = hosting?.view { v.setNeedsLayout(); v.layoutIfNeeded() }
         }
+        host.name = "yoi"
+        host.back = {
+            guard let m = model else { return false }
+            if m.showCommandBar { m.showCommandBar = false; return true }
+            if m.showSidebar { withAnimation(.snappy) { m.showSidebar = false }; return true }
+            if m.showAssistant { withAnimation(.snappy) { m.showAssistant = false }; return true }
+            if m.reader != nil { m.reader = nil; return true }
+            if m.showDeck { withAnimation(.snappy) { m.showDeck = false }; return true }
+            if let t = m.tabs.current, t.canGoBack { t.goBack(); return true }
+            return false
+        }
         host.onOpened = { model?.startIntro() } // 初めて出きったときだけ、開いたときのアニメーション（2回目からは何もしない）
         return host
     }()
@@ -355,16 +443,16 @@ enum EdgeApps {
     static let music: EdgeAppHost = {
         let h = EdgeAppHost { MuHost.make() }
         h.onShow = { MuHost.stage(true) }
-        // 開いているあいだだけ、もう一度の左端からのスワイプで動画のアプリが開く
-        h.onOpened = { if let vc = h.controller, let v = h.surface { watch.arm(true, vc: vc, webView: v) } }
+        h.name = "music"; h.dark = true
+        h.back = { MuHost.back?() ?? false }
         return h
     }()
 
-    /// 動画（Watch/）：ミュージックの左端から。右端から左へでミュージックに戻る
+    /// 動画（Watch/）
     static let watch: EdgeAppHost = {
         let h = EdgeAppHost { WaHost.make() }
-        h.under = music
-        h.canOpen = { !MuHost.deep }
+        h.name = "watch"; h.dark = true
+        h.back = { WaHost.goBack() }
         h.onChange = { open in
             MuHost.stage(!open && music.isOpen)
             if open { WaHost.model?.opened() } else { WaHost.model?.closed() }
@@ -373,13 +461,31 @@ enum EdgeApps {
     }()
 
     /// Jam（リポジトリ communication のウェブアプリ）
-    static let jam = withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam)
+    static let jam = named("jam", withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam), EdgeWebController.jam)
 
     /// Gyoukai（業界研究。リポジトリ gyoukai の GitHub Pages）：日記の右端から
-    static let gyoukai = withBar(EdgeAppHost(fromRight: true) { EdgeWebController.gyoukai }, EdgeWebController.gyoukai)
+    static let gyoukai = named("gyoukai", withBar(EdgeAppHost(fromRight: true) { EdgeWebController.gyoukai }, EdgeWebController.gyoukai), EdgeWebController.gyoukai)
 
     /// Dine（ごはん探し）：日記のフォークとナイフのボタンで、右から画面いっぱいに出る。左端から右へで戻る
-    static let dine = EdgeAppHost(fromRight: true) { EdgeWebController.dine }
+    static let dine = named("dine", EdgeAppHost(fromRight: true) { EdgeWebController.dine }, EdgeWebController.dine)
+
+    private static func named(_ name: String, _ h: EdgeAppHost, _ web: EdgeWebController) -> EdgeAppHost {
+        h.name = name
+        h.back = { web.goBack() }
+        return h
+    }
+
+    static func host(_ name: String) -> EdgeAppHost? {
+        switch name {
+        case "yoi": orbit
+        case "music": music
+        case "watch": watch
+        case "jam": jam
+        case "gyoukai": gyoukai
+        case "dine": dine
+        default: nil
+        }
+    }
 
     /// ウェブアプリの下のバー（HibiTabBar）を、出入りのときにしまう・出す
     private static func withBar(_ host: EdgeAppHost, _ web: EdgeWebController) -> EdgeAppHost {

@@ -63,6 +63,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "navSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
@@ -352,33 +354,63 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
     @MainActor private func watchEdge() {
+        if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
         let o = EdgeApps.orbit, m = EdgeApps.music
         if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
     }
 
-    /// { app: "yoi" | "music" | "", wait }：ショートカットから。ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。
+    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "dine" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
+    /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
+    /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
     @objc func edgeOpen(_ call: CAPPluginCall) {
-        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false
-        // yoi で開くページ（ウェブのアドレスだけ）
-        let page = call.getString("url").flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false
+        let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+        var rect: CGRect?
+        if let r = call.getObject("rect") {
+            let n: (String) -> CGFloat = { CGFloat((r[$0] as? NSNumber)?.doubleValue ?? 0) }
+            if n("w") > 0 { rect = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) }
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
-                let target: EdgeAppHost? = app == "yoi" ? EdgeApps.orbit : app == "music" ? EdgeApps.music : nil
-                if let t = target, t.isOpen {
-                    EdgeApps.watch.close()
-                    if app == "yoi", !wait, let page { EdgeApps.openInYoi(page, vc: vc) }
-                    return true
-                }
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
-                guard let t = target, !wait else { return false }
-                if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc) } else { t.open(vc: vc) }
+                let target = EdgeApps.host(app)
+                if app == "jam" { EdgeWebController.jam.setURL(page) } else if app == "dine" { EdgeWebController.dine.setURL(page) }
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close(to: target == nil ? rect : nil) }
+                guard let t = target else { return false }
+                if t.isOpen, wait { return true }
+                guard !wait else { return false }
+                if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
+                else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
+                else { t.open(vc: vc, from: rect) }
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// 3つのボタンの「戻る」：上に出ているアプリの中で1つ戻る → { handled }（戻るところがなければ false）
+    @objc func edgeBack(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let done: Bool = MainActor.assumeIsolated { EdgeAppHost.top?.back?() ?? false }
+            call.resolve(["handled": done])
+        }
+    }
+
+    /// { on, light, height }：ホーム画面とそこから開いたアプリの、下の3つのボタン。押されたら "nav" { key, shot }
+    @objc func navSet(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, light = call.getBool("light") ?? false, height = CGFloat(call.getDouble("height") ?? 56)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
+            MainActor.assumeIsolated {
+                self.watchEdge()
+                let n = HibiNav.shared
+                if n.onTap == nil { n.onTap = { [weak self] key, shot in self?.notifyListeners("nav", data: ["key": key, "shot": shot ?? ""]) } }
+                n.set(on: on, light: light, height: height, in: root)
+            }
+            call.resolve()
         }
     }
 
