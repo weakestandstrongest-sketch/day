@@ -211,6 +211,7 @@ final class HibiAssist {
         private func openMenu() {
             guard on, !opened, panel.count > 0 else { return }
             opened = true
+            panel.accessibilityViewIsModal = true
             fade?.cancel()
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             shade.isHidden = false
@@ -225,6 +226,7 @@ final class HibiAssist {
         private func close() {
             guard opened else { return }
             opened = false
+            panel.accessibilityViewIsModal = false
             shade.isHidden = true
             let still = UIAccessibility.isReduceMotionEnabled
             UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
@@ -300,7 +302,6 @@ final class HibiAssist {
             back.layer.borderWidth = 0.5
             back.layer.borderColor = UIColor(white: 1, alpha: 0.14).cgColor
             addSubview(back)
-            accessibilityViewIsModal = true
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
