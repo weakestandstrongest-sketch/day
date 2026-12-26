@@ -65,6 +65,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "navSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "assistSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
@@ -409,6 +410,25 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 let n = HibiNav.shared
                 if n.onTap == nil { n.onTap = { [weak self] key, shot in self?.notifyListeners("nav", data: ["key": key, "shot": shot ?? ""]) } }
                 n.set(on: on, light: light, height: height, in: root)
+            }
+            call.resolve()
+        }
+    }
+
+    /// { on, items: [{ key, label, symbol, image }], double, long, opacity }：画面に浮かぶボタン。えらばれたら "assist" { key }
+    @objc func assistSet(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, double = call.getString("double") ?? "", long = call.getString("long") ?? "", opacity = CGFloat(call.getDouble("opacity") ?? 0.4)
+        let items = (call.getArray("items") ?? []).compactMap { x -> HibiAssist.Item? in
+            guard let o = x as? [String: Any], let key = o["key"] as? String else { return nil }
+            return HibiAssist.Item(key: key, label: o["label"] as? String ?? "", symbol: o["symbol"] as? String ?? "", image: o["image"] as? String ?? "")
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
+            MainActor.assumeIsolated {
+                self.watchEdge()
+                let a = HibiAssist.shared
+                if a.onPick == nil { a.onPick = { [weak self] key in self?.notifyListeners("assist", data: ["key": key]) } }
+                a.set(on: on, items: items, double: double, long: long, opacity: opacity, in: root)
             }
             call.resolve()
         }

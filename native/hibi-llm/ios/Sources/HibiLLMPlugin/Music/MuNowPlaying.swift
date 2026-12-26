@@ -364,7 +364,7 @@ struct MuQueueList: View {
                     Button { Haptic.tap(); if let i = player.queue.firstIndex(of: entry) { player.jump(to: i) } } label: {
                         HStack(spacing: 12) {
                             MuArt(url: entry.item.art(160)).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) { Text(entry.item.title).lineLimit(1); Text(entry.item.artist).font(.subheadline).foregroundStyle(.white.opacity(0.55)).lineLimit(1) }
+                            VStack(alignment: .leading, spacing: 1) { Text(entry.item.title).lineLimit(1); HStack(spacing: 4) { MuHeart(item: entry.item); Text(entry.item.artist).font(.subheadline).foregroundStyle(.white.opacity(0.55)).lineLimit(1) } }
                             Spacer(minLength: 0)
                             Image(systemName: "line.3.horizontal").foregroundStyle(.white.opacity(0.35)).accessibilityHidden(true)
                         }

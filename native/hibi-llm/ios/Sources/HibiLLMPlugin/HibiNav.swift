@@ -36,7 +36,10 @@ final class HibiNav {
     func setCovered(_ v: Bool, dark: Bool) { covered = v; coveredDark = dark; paint(animated: true) }
 
     /// いちばん手前へ（重ねるアプリが手前に出てくるたびに呼ぶ）
-    func front() { if let bar, on { bar.superview?.bringSubviewToFront(bar) } }
+    func front() {
+        if let bar, on { bar.superview?.bringSubviewToFront(bar) }
+        HibiAssist.shared.front() // 浮かぶボタンは、さらにその上
+    }
 
     private func paint(animated: Bool) {
         guard let bar else { return }

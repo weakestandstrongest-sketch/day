@@ -58,6 +58,11 @@ final class MuPlayer {
     private(set) var favorites: [MuItem] = []
     private(set) var history: [MuItem] = []
     private(set) var searches: [String] = []
+    /// YouTube Music で高く評価した曲の番号（ログインしているあいだ）
+    private(set) var liked: Set<String> = []
+    /// この起動のあいだに、ここで付けた・外したもの（一覧や番号の控えが古くても、こちらを正しいとする）
+    private var marked: [String: Bool] = [:]
+    @ObservationIgnored private var likedAt = Date.distantPast
 
     // 画面
     var signedIn = false
@@ -83,13 +88,14 @@ final class MuPlayer {
         func read<T: Decodable>(_ key: String, _ type: T.Type) -> T? { store.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) } }
         favorites = read("mu.favorites", [MuItem].self) ?? []
         history = read("mu.history", [MuItem].self) ?? []
+        liked = Set(store.stringArray(forKey: "mu.liked") ?? [])
         lyricPicks = read("mu.lyricPicks", [LyricPick].self) ?? []
         searches = store.stringArray(forKey: "mu.searches") ?? []
         autoplay = store.object(forKey: "mu.autoplay") as? Bool ?? true
         wantsVideo = store.object(forKey: "mu.video") as? Bool ?? true
         // 前に聴いていたところ（鳴らしはしない）
         if let saved = read("mu.queue", [MuItem].self), !saved.isEmpty {
-            queue = saved.map { MuEntry(item: $0) }
+            queue = saved.map { MuEntry(item: $0.plain) }
             index = min(max(0, store.integer(forKey: "mu.index")), saved.count - 1)
             source = store.string(forKey: "mu.source") ?? ""
             duration = current?.dur ?? 0
@@ -98,7 +104,8 @@ final class MuPlayer {
         engine.onReady = { [weak self] on in
             guard let self else { return }
             signedIn = on
-            if on { Task { await self.loadAccount() } } else { account = ""; accountArt = "" }
+            if on { Task { await self.loadAccount(); await self.loadLiked() } }
+            else { account = ""; accountArt = ""; if !liked.isEmpty { liked = []; store.removeObject(forKey: "mu.liked") } }
         }
     }
 
@@ -114,6 +121,24 @@ final class MuPlayer {
         struct Me: Decodable { var name: String; var art: String }
         guard let me = try? await engine.ask(Me.self, "return await __mu.account()") else { return }
         account = me.name; accountArt = me.art
+    }
+
+    /// 高く評価した曲の番号を集める（♥ を出すため）。全部そろったときだけ入れかえる
+    private func loadLiked() async {
+        guard Date().timeIntervalSince(likedAt) > 600 else { return }
+        likedAt = Date()
+        do {
+            var page = try await self.page("VLLM"), ids: [String] = [], seen: Set<String> = []
+            for _ in 0..<40 {
+                ids += page.shelves.flatMap(\.items).filter { $0.kind == "song" }.map(\.id)
+                let cont = page.shelves.last { !($0.cont ?? "").isEmpty }?.cont ?? page.cont
+                guard !cont.isEmpty, seen.insert(cont).inserted, signedIn else { break }
+                try await Task.sleep(for: .milliseconds(300))
+                page = try await more(cont)
+            }
+            guard signedIn else { return }
+            liked = Set(ids); store.set(ids, forKey: "mu.liked")
+        } catch { likedAt = .distantPast }
     }
 
     func say(_ text: String) {
@@ -454,10 +479,17 @@ final class MuPlayer {
 
     // MARK: お気に入り
 
-    func isFavorite(_ item: MuItem) -> Bool { favorites.contains { $0.id == item.id } }
+    /// ここで ☆ を付けたもの・YouTube Music で高く評価した曲
+    func isFavorite(_ item: MuItem) -> Bool {
+        if let v = marked[item.id] { return v }
+        if favorites.contains(where: { $0.id == item.id }) { return true }
+        return item.kind == "song" && (item.liked ?? liked.contains(item.id))
+    }
     func toggleFavorite(_ item: MuItem) {
         let on = !isFavorite(item)
-        favorites = on ? [item] + favorites : favorites.filter { $0.id != item.id }
+        marked[item.id] = on
+        favorites = (on ? [item.plain] : []) + favorites.filter { $0.id != item.id }
+        if item.kind == "song", signedIn { if on { liked.insert(item.id) } else { liked.remove(item.id) }; store.set(Array(liked), forKey: "mu.liked") }
         save(favorites, "mu.favorites")
         if signedIn, item.kind == "song" { Task { _ = try? await engine.run("return await __mu.like(id, on)", ["id": item.id, "on": on]) } }
     }

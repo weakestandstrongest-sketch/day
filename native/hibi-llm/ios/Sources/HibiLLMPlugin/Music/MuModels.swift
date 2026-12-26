@@ -19,6 +19,8 @@ struct MuItem: Codable, Hashable, Identifiable {
     var wide = false
     var color: Int?
     var gone: Bool?
+    /// YouTube Music で「高く評価」しているか（一覧に書いてあったときだけ）
+    var liked: Bool?
     /// プレイリストの中での、この1曲の番号（外すときに使う）
     var entry: String?
     /// 動く映像がある（ミュージックビデオなど）
@@ -26,6 +28,8 @@ struct MuItem: Codable, Hashable, Identifiable {
     /// 同じ曲の、もう一方（曲なら動画、動画なら曲）。入っていても1つだけ
     var pair: [MuItem]?
     var isVideo: Bool { video == true }
+    /// しまっておくときの形（♥ は変わるので、いっしょにしまわない）
+    var plain: MuItem { var x = self; x.liked = nil; return x }
 
     var artist: String {
         let names = artists.map(\.name).filter { !$0.isEmpty }
