@@ -360,7 +360,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
     }
 
-    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "dine" | "muse" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
+    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "dine" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
     /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
     /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
@@ -377,9 +377,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
-                if app == "muse" { EdgeApps.museFrom = rect }
                 if app == "jam" { EdgeWebController.jam.setURL(page) } else if app == "dine" { EdgeWebController.dine.setURL(page) }
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine, EdgeApps.muse] where h !== target { h.close(to: target == nil ? rect : nil) }
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close(to: target == nil ? rect : nil) }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
@@ -810,7 +809,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close(); EdgeApps.muse.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }

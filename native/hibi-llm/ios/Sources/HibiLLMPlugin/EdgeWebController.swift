@@ -20,9 +20,6 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         bar: TabSpec(bar: "nav.tabbar", items: "nav.tabbar .tab[data-tab]", key: "data-tab",
                      symbols: ["home": "house", "news": "newspaper", "industry": "building.2", "region": "map"]))
 
-    /// Muse（Meta の AI。https://muse.ai/）：アラームの左の「部屋」で、すみを押したとき。中身には手を加えず、上に細いバーだけ足す
-    static let muse = EdgeWebController(name: "Muse", url: URL(string: "https://muse.ai/"), hint: "", header: "部屋")
-
     /// Dine（ごはん探し：リポジトリ eat）：日記のフォークとナイフのボタンから。URL は 設定 → ごはん（Dine）
     static let dine = EdgeWebController(
         name: "Dine", url: nil,
@@ -55,23 +52,18 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let hint: String
     private let barSpec: TabSpec?
     private let glassSpec: [GlassSpec]
-    /// 上の細いバーの「戻る」の文字（nil：バーなし）。ひび手帳のために作っていないサイトは、時計にかぶらないようバーの下から始める
-    private let header: String?
-    /// 上のバーの「戻る」を押したとき
-    var onClose: (() -> Void)?
     private var glass: HibiGlass?
     private(set) var url: URL?
     private var tabBar: HibiTabBar?
     /// 下のバー（出入りのときに下へしまう：EdgeAppHost）
     var bar: HibiTabBar? { tabBar }
 
-    init(name: String, url: URL?, hint: String, bar: TabSpec? = nil, glass: [GlassSpec] = [], header: String? = nil) {
+    init(name: String, url: URL?, hint: String, bar: TabSpec? = nil, glass: [GlassSpec] = []) {
         self.name = name
         self.url = url
         self.hint = hint
         self.barSpec = bar
         self.glassSpec = glass
-        self.header = header
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -110,7 +102,6 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         web.frame = view.bounds
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(web)
-        if let header { addHeader(header) }
         // 文字と読み込み中の印は Auto Layout で真ん中に（作った時点では画面の大きさがまだ 0 なので、枠の数字で置くと消える）
         empty.textColor = .secondaryLabel
         empty.font = .preferredFont(forTextStyle: .body)
@@ -149,35 +140,6 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         } else {
             showMessage(hint)
         }
-    }
-
-    /// 上の細いバー：左に「部屋」へ戻る、右に読み込み直し
-    private func addHeader(_ title: String) {
-        var c = UIButton.Configuration.plain()
-        c.title = title
-        c.image = UIImage(systemName: "chevron.left")
-        c.imagePadding = 4
-        c.baseForegroundColor = .label
-        c.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        let back = UIButton(configuration: c, primaryAction: UIAction { [weak self] _ in self?.onClose?() })
-        back.accessibilityLabel = "\(title)に戻る"
-        c.title = nil
-        c.image = UIImage(systemName: "arrow.clockwise")
-        let again = UIButton(configuration: c, primaryAction: UIAction { [weak self] _ in
-            guard let self else { return }
-            if self.web.url == nil, let url = self.url { self.showMessage(nil); self.web.load(URLRequest(url: url)) } else { self.web.reload() }
-        })
-        again.accessibilityLabel = "読み込み直す"
-        for v in [back, again, web] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
-        view.addSubview(back)
-        view.addSubview(again)
-        let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            back.topAnchor.constraint(equalTo: safe.topAnchor), back.heightAnchor.constraint(equalToConstant: 44), back.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 6),
-            again.topAnchor.constraint(equalTo: safe.topAnchor), again.heightAnchor.constraint(equalToConstant: 44), again.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -6),
-            web.topAnchor.constraint(equalTo: back.bottomAnchor), web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
-            web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-        ])
     }
 
     // MARK: Liquid Glass のバー

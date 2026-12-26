@@ -254,9 +254,8 @@ export function makeRoom(canvas) {
     const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]); fast = 1; touched = performance.now(); moved += Math.abs(dx) + Math.abs(dy);
     if (fingers.size === 1) { to.a = lim(to.a - dx * .006, -.12, 1.42); to.e = lim(to.e + dy * .005, .06, 1.25); } else { const [p, q] = [...fingers.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (pinch) to.d = lim(to.d * pinch / d, 2, 24); pinch = d; }
   });
-  function where() { const r = canvas.getBoundingClientRect(), c = who.root.localToWorld(V(0, .47, 0)), s = r.height / (2 * Math.tan(cam.fov * Math.PI / 360) * c.distanceTo(cam.position)), v = c.clone().project(cam), w = .8 * s; return { x: r.left + (v.x + 1) / 2 * r.width - w / 2, y: r.top + (1 - v.y) / 2 * r.height - w / 2, w, h: w }; } // 画面のどこにいるか
   const ray = new THREE.Raycaster(); let onTap = null;
-  const up = e => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); pinch = 0; if (f && e.type === 'pointerup' && moved < 8 && !fingers.size) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const c = who.root.localToWorld(V(0, .47, 0)); if (ray.ray.distanceToPoint(c) < .5) { hop = performance.now(); onTap && onTap(where()); } } };
+  const up = e => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); pinch = 0; if (f && e.type === 'pointerup' && moved < 8 && !fingers.size) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const c = who.root.localToWorld(V(0, .47, 0)); if (ray.ray.distanceToPoint(c) < .5) { hop = performance.now(); onTap && onTap(); } } };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', e => { e.preventDefault(); to.d = lim(to.d * (1 + e.deltaY * .001), 2, 24); fast = 1; }, { passive: false });
 
   let hop = -1e9, blink = 0, still = false;
