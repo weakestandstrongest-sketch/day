@@ -248,7 +248,7 @@ enum MuScript {
   };
 
   // ---- プレーヤー
-  var want = null, next = [], over = false, held = false, rate = 1, sent = 0, loads = 0;
+  var want = null, next = [], over = false, held = false, early = 0, loadAt = 0, rate = 1, sent = 0, loads = 0;
   function P() { return document.getElementById('movie_player'); }
   function V() { return document.querySelector('#movie_player video') || document.querySelector('video'); }
   function post(o) { try { window.webkit.messageHandlers.muEvent.postMessage(o); } catch (e) {} }
@@ -272,7 +272,7 @@ enum MuScript {
     on('seekto', function (d) { mu.seek(d.seekTime); }); on('seekforward', null); on('seekbackward', null);
   }
   function load(it, at) {
-    want = it; over = held = false; var p = P(), n = ++loads; if (!p || !p.loadVideoById) return 'none';
+    want = it; over = held = false; early = 0; loadAt = Date.now(); var p = P(), n = ++loads; if (!p || !p.loadVideoById) return 'none';
     handlers(); info(); p.loadVideoById(it.id, at || 0); if (p.playVideo) p.playVideo(); if (p.unMute) p.unMute();
     [600, 1800, 4000].forEach(function (t) { setTimeout(function () { if (n !== loads) return; info(); var v = V(); if (v) v.playbackRate = rate; if (v && v.paused && !held && mine() === it.id && !v.currentTime) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } }, t); });
     setTimeout(function () { // 鳴らせない曲（地域・年齢の制限など）
@@ -284,9 +284,14 @@ enum MuScript {
   function step() { var n = next.shift(); if (!n) return; load(n, 0); post({ name: 'moved', id: n.id }); }
   mu.play = function (it, after, at) { next = arr(after); return load(it, at); };
   // アプリからの知らせは遅れて届くことがある：もう別の曲に進んでいたら聞かず、終わって待っていたらすぐ始める
-  mu.next = function (list, now) { if (!want || want.id !== now) return; next = arr(list); if (over) step(); };
-  mu.pause = function () { held = true; var v = V(); if (v) v.pause(); };
-  mu.resume = function () { held = false; var v = V(); if (v) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } };
+  mu.next = function (list, now) { if (!want || want.id !== now) return; next = arr(list); if (over && !held) step(); };
+  mu.pause = function () {
+    held = true; if (window.__orbitMedia && __orbitMedia.stop) __orbitMedia.stop();
+    // 読み込んでいる途中に止めた：読み込みが終わると鳴り出すので、プレーヤーにも止めると伝えて、しばらく見張る
+    var v = V(), p = P(); if (!over && (!v || v.readyState < 3 || Date.now() - loadAt < 3000)) { early = Date.now(); if (p && p.pauseVideo) p.pauseVideo(); }
+    if (v) v.pause();
+  };
+  mu.resume = function () { held = false; var v = V(); if (early) { early = 0; if (P() && P().playVideo) P().playVideo(); } if (v) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } };
   mu.seek = function (t) { var p = P(), v = V(); if (p && p.seekTo) p.seekTo(t, true); else if (v) v.currentTime = t; setTimeout(function () { tell('time'); }, 150); };
   // 映像を、このページいっぱいに出す（ページは動画の置き場所に移されている）。上にある部品ごと押し広げる
   var staged = false;
@@ -317,7 +322,7 @@ enum MuScript {
     if (!want || e.target !== V() || ad()) return; e.stopImmediatePropagation(); // ページが自分の次の曲へ進まないように
     tell('ended'); over = true; if (!held) step();
   }, true);
-  ['playing', 'pause', 'waiting', 'seeked', 'durationchange'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.target === V()) { if (n === 'playing') { over = held = false; info(); if (e.target.playbackRate !== rate) e.target.playbackRate = rate; } tell(n); } }, true); });
+  ['playing', 'pause', 'waiting', 'seeked', 'durationchange'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.target === V()) { if (n === 'playing' && held && Date.now() - early < 10000) { e.target.pause(); return; } if (n === 'playing') { over = held = false; info(); if (e.target.playbackRate !== rate) e.target.playbackRate = rate; } tell(n); } }, true); });
   window.addEventListener('timeupdate', function (e) { if (e.target === V() && Date.now() - sent > 450) tell('time'); }, true);
   Object.defineProperty(window, '__mu', { value: mu });
 })();
