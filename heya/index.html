@@ -1,59 +1,135 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><title>部屋</title>
-<!-- ひび手帳のアラームの左端から出る部屋。時間に合わせて、すみが仕事・読書・音楽・睡眠をして、ときどき歩きまわる。
-     ひび手帳とは postMessage で話す：もらう hibi:heya { on, theme, wx, rise, set }／おくる heya:ready・heya:tap・heya:close -->
+<!-- ひび手帳のアラームの左端から出る部屋。すみが、集中タイマー → 出発 → いまの予定 → 1日の過ごし方、の順に合わせて動き、ときどき歩きまわる。
+     ひび手帳からは postMessage の hibi:heya でもらう { on, theme, wx, rise, set, plan, timer, clock, quick }。ひび手帳へは parent.hyDo(すること, …) を呼ぶ -->
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0e);--ink:light-dark(#17161a,#f3f1ec);--sub:light-dark(#6d6a68,#9a979c);--st:max(env(safe-area-inset-top,0px),var(--hibi-sa-top,0px));--sb:max(env(safe-area-inset-bottom,0px),var(--hibi-sa-bottom,0px))}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0e);--ink:light-dark(#17161a,#f3f1ec);--sub:light-dark(#6d6a68,#9a979c);--card:light-dark(#f3f2f0,#1c1c20);--line:light-dark(#17161a1a,#ffffff24);--st:max(env(safe-area-inset-top,0px),var(--hibi-sa-top,0px));--sb:max(env(safe-area-inset-bottom,0px),var(--hibi-sa-bottom,0px));--sl:max(env(safe-area-inset-left,0px),var(--hibi-sa-left,0px));--sr:max(env(safe-area-inset-right,0px),var(--hibi-sa-right,0px))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 html,body{height:100%;margin:0}body{background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:calc(var(--st) + 10px) 0 calc(var(--sb) + 14px);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 22px 12px;font-weight:600;font-variant-numeric:tabular-nums}header b{font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:700}header span:last-child{text-align:right}
 #stage{position:relative;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none;opacity:0;transition:opacity .5s}canvas.in{opacity:1}
-button{position:absolute;bottom:14px;height:44px;border:0;border-radius:22px;background:light-dark(#ffffffb8,#2a2a2eb8);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--ink);font:600 14px/1 inherit;font-family:inherit}button:active{transform:scale(.96)}
-#wide{right:16px;padding:0 18px}#back{left:16px;width:44px;padding:0;display:grid;place-items:center}
-#say{text-align:center;margin:0;padding:16px 0 0;font-weight:600;font-size:16px}#say time{margin-right:.7em;font-variant-numeric:tabular-nums}
+button{border:0;color:var(--ink);font:600 14px/1 inherit;font-family:inherit;touch-action:manipulation}button:active{transform:scale(.96)}
+.bar{position:absolute;left:16px;right:16px;bottom:14px;display:flex;gap:8px;transition:opacity .3s}.bar button{box-shadow:0 0 0 1px var(--line);height:44px;border-radius:22px;padding:0 16px;background:light-dark(#ffffffc4,#2a2a2ec4);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);white-space:nowrap}.bar .ic{width:44px;padding:0;display:grid;place-items:center}.bar i{flex:1}
+.spot{position:absolute;left:0;top:0;height:32px;padding:0 12px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:13px;white-space:nowrap;animation:pop .25s both}@keyframes pop{from{opacity:0}}
+footer{padding:14px 22px 0;text-align:center}#say{margin:0;font-weight:600;font-size:16px}#say time{margin-right:.7em;font-variant-numeric:tabular-nums}
+#sub{margin:2px 0 0;font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctl{display:flex;gap:10px;margin-top:12px}#ctl button{flex:1;height:46px;border-radius:23px;background:var(--card)}#ctl #pause{background:var(--ink);color:var(--bg)}
+#shade{position:fixed;inset:0;background:#0007;z-index:3;animation:pop .2s}#panel{position:fixed;left:0;right:0;bottom:0;z-index:4;max-height:100%;overflow:auto;background:var(--bg);border-radius:28px 28px 0 0;padding:22px 22px calc(var(--sb) + 18px);animation:up .32s cubic-bezier(.32,.72,0,1)}@keyframes up{from{transform:translateY(100%)}}
+#panel h2{margin:0 0 14px;font-size:18px;line-height:1.3}#panel h3{margin:18px 0 8px;font-size:13px;color:var(--sub);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{height:40px;padding:0 15px;border-radius:20px;background:var(--card)}.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tog{display:flex;align-items:center;gap:14px;margin-top:16px;font-weight:600}.tog span{flex:1}.tog small{display:block;font-weight:400;font-size:13px;color:var(--sub)}
+.tog input{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:16px;background:var(--line);position:relative;transition:background .2s}.tog input::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .2s}.tog input:checked{background:#3f9d63}.tog input:checked::after{transform:translateX(20px)}
+#go{width:100%;height:52px;border-radius:26px;margin-top:20px;background:var(--ink);color:var(--bg);font-size:16px}
+/* 置き時計 */
+body.clock{display:block;padding:0}body.clock #stage{position:fixed;inset:0}
+body.clock #stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,var(--bg) 6%,color-mix(in srgb,var(--bg) 72%,transparent) 34%,transparent 60%)}
+body.clock.dim #stage::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:#0006}
+body.clock header,body.clock footer{position:fixed;z-index:2;left:calc(var(--sl) + 34px);text-align:left;pointer-events:none;padding:0;translate:var(--dx,0) var(--dy,0);transition:translate 2s}
+body.clock header{top:calc(50% - 27vh);display:flex;flex-wrap:wrap}body.clock header b{order:3;flex:0 0 100%;font-size:min(34vh,17vw);line-height:1;letter-spacing:-.045em}body.clock header span{margin-right:14px;font-size:max(15px,4.4vh)}
+body.clock footer{top:calc(50% + 15vh);max-width:46%}body.clock #say{font-size:max(15px,4.6vh);line-height:1.4}body.clock #sub{font-size:max(13px,3.8vh)}
+body.clock .bar{z-index:2;left:calc(var(--sl) + 24px);right:calc(var(--sr) + 24px);bottom:calc(var(--sb) + 12px)}body.clock.hush .bar{opacity:0;pointer-events:none}body.clock :is(#wide,#ctl){display:none}
+body.clock #panel{max-width:520px;margin:auto}
+@media (prefers-reduced-motion:reduce){#panel,.spot,#shade{animation:none}body.clock :is(header,footer){transition:none}}
 </style></head><body>
 <header><span id="date"></span><b id="clock"></b><span id="wx"></span></header>
-<main id="stage"><canvas id="c" role="button" aria-label="すみのいる部屋"></canvas><button id="back" aria-label="アラームに戻る"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.500 4 6.500 10l6 6"/></svg></button><button id="wide">部屋全体</button></main>
-<footer><p id="say" aria-live="polite"></p></footer>
+<main id="stage"><canvas id="c" role="img" aria-label="すみのいる部屋"></canvas><div id="spots"></div>
+<div class="bar"><button class="ic" id="back" aria-label="アラームに戻る"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.500 4 6.500 10l6 6"/></svg></button><i></i><button id="focus">集中する</button><button class="ic" id="stand" aria-label="置き時計"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><rect x="2.500" y="5" width="17" height="11" rx="2.800"/><path d="M11 8v2.700l1.900 1.100M7 19h8"/></svg></button><button id="wide">部屋全体</button></div></main>
+<footer><p id="say" aria-live="polite"><time id="when"></time><span id="what"></span></p><p id="sub"></p><div id="ctl" hidden><button id="quit">やめる</button><button id="pause">一時停止</button><button id="done">記録する</button></div></footer>
+<div id="shade" hidden></div><section id="panel" role="dialog" aria-label="集中タイマー" hidden></section>
 <script type="module">
 import { makeRoom } from './room.js';
-const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
-const SAY = { work: '仕事をしています', read: '本を読んでいます', music: '音楽を聴いています', sleep: '眠っています', window: '外を眺めています', plant: '水やりをしています', walk: '部屋を歩いています' };
+const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0'), body = document.body;
+const SAY = { work: '仕事をしています', read: '本を読んでいます', music: '音楽を聴いています', sleep: '眠っています', window: '外を眺めています', plant: '水やりをしています', stretch: '体を伸ばしています', leave: '出かける準備ができています', walk: '部屋を歩いています' };
+const THING = { music: 'ミュージック', diary: '日記', yoi: 'yoi', one: 'one', weather: '天気', hb: '灯', alarm: 'アラーム', nagi: '凪' };
 // 1日の過ごし方（はじまりの分, すること, 合間に寄るところ）
-const DAY = [[0, 'sleep'], [420, 'read', ['window', 'plant']], [540, 'work', ['window', 'plant']], [720, 'music', ['window']], [780, 'work', ['window', 'read', 'plant']], [1080, 'read', ['window', 'music']], [1170, 'music', ['read', 'window']], [1290, 'read', ['window']], [1380, 'sleep']];
+const DAY = [[0, 'sleep'], [420, 'read', ['window', 'plant', 'stretch']], [540, 'work', ['window', 'plant', 'stretch']], [720, 'music', ['window']], [780, 'work', ['window', 'read', 'plant']], [1080, 'read', ['window', 'music']], [1170, 'music', ['read', 'window']], [1290, 'read', ['window', 'stretch']], [1380, 'sleep']];
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let hibi = { on: parent === window, theme: '', wx: null, rise: 390, set: 1050 }, clock = () => new Date(), since = 0, plan = null, nextAt = 0, room = null;
-const minute = () => { const d = clock(); return d.getHours() * 60 + d.getMinutes(); }, slot = m => DAY.filter(s => s[0] <= m).pop();
-const hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+const hibi = { on: parent === window, theme: '', wx: null, rise: 390, set: 1050, plan: {}, timer: null, clock: '', quick: { min: 25, pomo: false, sound: '', w: 25, b: 5, sounds: [] } };
+let shift = 0, cur = null, nextAt = 0, room = null, hidden = 0, spotT = 0, seen0 = 0;
+const now = () => Date.now() + shift, clock = () => new Date(now()), hm = m => `${Math.floor(m / 60)}:${pad(m % 60)}`, at = ms => { const d = new Date(ms); return hm(d.getHours() * 60 + d.getMinutes()); };
+const minute = () => { const d = clock(); return d.getHours() * 60 + d.getMinutes(); };
 const hour = m => m > hibi.rise + 40 && m < hibi.set - 60 ? 'day' : m > hibi.rise - 20 && m < hibi.set + 30 ? 'dusk' : 'night';
 const sky = () => { const c = hibi.wx ? hibi.wx.code : 0; return c >= 71 && c <= 77 || c === 85 || c === 86 ? 'snow' : c >= 51 ? 'rain' : c >= 3 ? 'cloud' : ''; };
-function head() { const d = clock(); $('date').textContent = `${d.getMonth() + 1}.${d.getDate()} ${'日月火水木金土'[d.getDay()]}`; $('clock').textContent = hm(minute()); $('wx').textContent = hibi.wx ? `${hibi.wx.temp}° ${hibi.wx.label}` : ''; }
-function say(k, m) { since = m; $('say').innerHTML = `<time>${hm(m)}</time>${SAY[k]}`; }
-const wait = (a, b) => { nextAt = performance.now() + (a + Math.random() * (b - a)) * 1000; };
+const doIt = (k, o) => { try { if (parent !== window && parent.hyDo) parent.hyDo(k, o); } catch (e) { console.warn('heya', e); } };
+const until = ms => { const n = Math.max(1, Math.ceil(ms / 60000)); return n < 60 ? `${n}分` : `${Math.floor(n / 60)}時間${n % 60 ? n % 60 + '分' : ''}`; };
+
+// いますること：タイマー → 出発（30分前から）→ いまの予定 → 1日の過ごし方
+function want() {
+  const t = hibi.timer, p = hibi.plan || {}, n = now();
+  if (t) return t.ph === 'break' ? { id: 'break' + t.n, k: 'stretch', roam: ['music', 'window', 'plant'] } : { id: 'focus', k: 'work' };
+  if (p.leave && p.leave.at - n < 30 * 60000) return { id: 'leave' + p.leave.at, k: 'leave' };
+  if (p.now && p.now.act && p.now.end > n) return { id: 'plan' + p.now.t + p.now.end, k: p.now.act };
+  const s = DAY.filter(x => x[0] <= minute()).pop(); return { id: 'day' + s[0], k: s[1], roam: s[2], from: s[0] };
+}
+let since = 0;
+function words() {
+  const t = hibi.timer, p = hibi.plan || {}, n = now(), k = room ? room.at : 'work'; let what = SAY[k], when = hm(since), sub = '';
+  if (p.leave && p.leave.at - n < 90 * 60000) { const ms = p.leave.at - n; sub = ms > 0 ? `${p.leave.t}・あと${until(ms)}で出発` : `${p.leave.t}・出発の時間です`; if (k === 'leave') { what = ms > 0 ? `あと${until(ms)}で出発` : '出発の時間です'; when = at(p.leave.at); sub = p.leave.t; } }
+  else if (p.now && p.now.end > n) sub = `${p.now.t}・あと${until(p.now.end - n)}`;
+  else if (p.next && p.next.at > n) sub = `このあと ${at(p.next.at)} ${p.next.t}`;
+  if (t) { when = at(n); if (t.ph === 'work') { what = k === 'work' ? '一緒に集中しています' : SAY.walk; } else if (t.ph === 'pause') what = 'ひと休みしています'; const lead = p.leave && p.leave.at - n < 90 * 60000 ? sub : t.t && t.t !== '集中' ? t.t : ''; sub = [t.ph === 'break' ? `休憩・${t.n}回集中しました` : t.n ? `${t.n}回目` : '', lead].filter(Boolean).join('・'); }
+  $('when').textContent = when; $('what').textContent = what; $('sub').textContent = sub;
+}
+function face() {
+  const d = clock(), t = hibi.timer, day = `${d.getMonth() + 1}.${d.getDate()} ${'日月火水木金土'[d.getDay()]}`, big = hm(minute()); $('wx').textContent = hibi.wx ? `${hibi.wx.temp}° ${hibi.wx.label}` : '';
+  if (t) { const ms = t.ph === 'pause' ? t.left : t.end - now(), over = ms < 0 && t.ph !== 'break', s = over ? Math.floor(-ms / 1000) : Math.ceil(Math.max(0, ms) / 1000), h = Math.floor(s / 3600); $('clock').textContent = `${over ? '+' : ''}${h ? `${h}:${pad(Math.floor(s % 3600 / 60))}` : Math.floor(s / 60)}:${pad(s % 60)}`; $('date').textContent = big; }
+  else { $('clock').textContent = big; $('date').textContent = day; }
+  $('ctl').hidden = !t; $('focus').hidden = !!t; $('pause').textContent = t && t.ph === 'break' ? '休憩をおえる' : t && t.ph === 'pause' ? '再開' : '一時停止';
+  body.classList.toggle('dim', !!hibi.clock && hour(minute()) === 'night' && !t); if (hibi.clock) { const m = minute(); body.style.setProperty('--dx', (m % 5 - 2) * 4 + 'px'); body.style.setProperty('--dy', (m % 3 - 1) * 4 + 'px'); } // 焼きつかないように、少しずつずらす
+}
+const wait = (a, b) => { nextAt = performance.now() + (a + Math.random() * (b - a)) * (hibi.clock ? 4000 : 1000); };
+// 見えたとき：いますることから始める（見ていないあいだに時間が進んでいるので）
+function wake() { cur = want(); room.idle = !!hibi.timer && hibi.timer.ph === 'pause'; since = cur.from ?? minute(); room.set(cur.k, hour(minute())); room.sky(hour(minute()), sky()); room.view(room.shown === 'all' ? 'all' : cur.k, true); wait(8, 14); }
 function tick() {
-  head(); if (!room || !hibi.on) return; const m = minute(), s = slot(m); room.sky(hour(m), sky()); if (room.at === 'walk') return;
-  if (s !== plan) { plan = s; if (room.at !== s[1]) room.go(s[1]); else say(s[1], m); wait(25, 50); return; }
-  if (calm || !s[2] || performance.now() < nextAt) return;
-  if (room.at !== s[1]) room.go(s[1]); else room.go(s[2][Math.random() * s[2].length | 0]); // 合間に寄り道して、また戻る
+  face(); if (!room) return; words(); if (!hibi.on) return; room.sky(hour(minute()), sky()); room.idle = !!hibi.timer && hibi.timer.ph === 'pause';
+  const w = want(); if (w.id !== cur.id) { cur = w; if (room.at !== w.k) room.go(w.k); else since = minute(); wait(25, 50); words(); return; }
+  if (room.at === 'walk') return; if (room.at !== w.k && !(w.roam || []).includes(room.at)) { room.go(w.k); return; }
+  if (calm || !w.roam || performance.now() < nextAt) return;
+  room.go(room.at !== w.k ? w.k : w.roam[Math.random() * w.roam.length | 0]); // 合間に寄り道して、また戻る
 }
-const tell = o => { if (parent !== window) parent.postMessage(o, location.origin); };
-// 見えたとき：いまの時間のすることから始める（見ていないあいだに時間が進んでいるので）
-function wake() { const m = minute(), all = room.shown === 'all'; plan = slot(m); room.set(plan[1], hour(m)); room.sky(hour(m), sky()); room.view(all ? 'all' : plan[1], true); say(plan[1], plan[0]); wait(8, 14); }
+// 部屋の物の名前：何もないところを押すと、しばらく出る
+function label(ms) { spotT = performance.now() + ms; if (!$('spots').childElementCount) { $('spots').innerHTML = Object.entries(THING).map(([k, n]) => `<button class="spot" data-k="${k}">${n}</button>`).join(''); place(); } }
+function place() {
+  const box = $('spots'); if (performance.now() > spotT || hibi.clock || !hibi.on) { box.innerHTML = ''; return; }
+  const W = $('stage').clientWidth, H = $('stage').clientHeight - 66, put = [];
+  for (const s of room.spots()) { const el = box.querySelector(`[data-k="${s.k}"]`); el.hidden = !s.on; if (!s.on) continue; const w = el.offsetWidth; let x = Math.min(W - w - 8, Math.max(8, s.x - w / 2)), y = Math.min(H - 32, Math.max(8, s.y - 16)); for (let i = 0; i < 8; i++) { const h = put.find(q => x < q.x + q.w + 4 && x + w + 4 > q.x && Math.abs(y - q.y) < 36); if (!h) break; y = h.y + 36 > H - 32 ? h.y - 36 : h.y + 36; } put.push({ x, y, w }); el.style.transform = `translate(${x}px,${y}px)`; }
+  requestAnimationFrame(place);
+}
+function openThing(k, el) { $('spots').innerHTML = ''; spotT = 0; const r = el && el.getBoundingClientRect(); doIt(k, r ? { rect: { x: r.left, y: r.top, w: r.width, h: r.height } } : {}); }
+$('spots').onclick = e => { const b = e.target.closest('.spot'); if (b) openThing(b.dataset.k, b); };
+function awake() { body.classList.remove('hush'); clearTimeout(hidden); if (hibi.clock) hidden = setTimeout(() => body.classList.add('hush'), 4000); }
+// 集中タイマーを始める
+let pick = null;
+function panel(open) {
+  $('panel').hidden = $('shade').hidden = !open; if (!open) return; const q = hibi.quick, p = hibi.plan && hibi.plan.now; pick = pick || { min: q.min, pomo: q.pomo, sound: q.sound, plan: true };
+  const chip = (k, v, l) => `<button data-p="${k}" data-v="${v}" aria-pressed="${String(pick[k]) === String(v)}">${l}</button>`, mins = [15, 25, 45, 60, 90]; if (!mins.includes(pick.min)) mins.push(pick.min);
+  $('panel').innerHTML = `<h2>すみと一緒に集中する</h2><div class="chips">${mins.sort((a, b) => a - b).map(m => chip('min', m, m + '分')).join('')}</div><label class="tog"><span>ポモドーロ<small>${q.w}分集中して${q.b}分休憩、をくり返す</small></span><input type="checkbox" data-t="pomo" ${pick.pomo ? 'checked' : ''}></label>${p && p.id ? `<label class="tog"><span>いまの予定に記録する<small id="pn"></small></span><input type="checkbox" data-t="plan" ${pick.plan ? 'checked' : ''}></label>` : ''}${q.sounds.length ? `<h3>環境音</h3><div class="chips">${q.sounds.map(([k, l]) => chip('sound', k, l)).join('')}</div>` : ''}<button id="go">はじめる</button>`;
+  if ($('pn')) $('pn').textContent = p.t;
+}
+$('panel').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { pick[b.dataset.p] = b.dataset.p === 'min' ? +b.dataset.v : b.dataset.v; for (const x of $('panel').querySelectorAll(`[data-p="${b.dataset.p}"]`)) x.setAttribute('aria-pressed', x === b); } else if (e.target.id === 'go') { doIt('start', pick); pick = null; panel(false); awake(); } };
+$('panel').onchange = e => { const k = e.target.dataset.t; if (k) pick[k] = e.target.checked; };
+$('shade').onclick = () => { pick = null; panel(false); awake(); };
+$('focus').onclick = () => { clearTimeout(hidden); panel(true); };
+$('pause').onclick = () => doIt('pause'); $('quit').onclick = () => doIt('cancel'); $('done').onclick = () => { room.cheer(); doIt('finish'); };
+$('stand').onclick = () => doIt('clock'); $('back').onclick = () => doIt(hibi.clock === 'turn' ? 'clock' : 'close');
+$('wide').onclick = () => { const all = room.shown !== 'all'; room.view(all ? 'all' : room.at, false); $('wide').textContent = all ? '近くで見る' : '部屋全体'; if (all) setTimeout(() => label(4500), 900); };
+
 function begin() {
-  if (room) return; room = makeRoom($('c')); wake();
-  room.moving = () => say('walk', minute());
-  room.arrive = k => { say(k, minute()); wait(...(k === plan[1] ? [35, 70] : [14, 22])); };
-  room.tap = () => tell({ type: 'heya:tap' });
-  room.run(hibi.on); requestAnimationFrame(() => $('c').classList.add('in')); setInterval(tick, 1000);
+  if (room) return; room = makeRoom($('c')); wake(); tick();
+  room.moving = () => { since = minute(); words(); };
+  room.arrive = k => { since = minute(); words(); wait(...(k === cur.k ? [35, 70] : [14, 22])); };
+  room.tap = k => { if (hibi.clock) return awake(); if (k && k !== 'sumi') openThing(k); else if (!k) label(4500); };
+  room.run(hibi.on); requestAnimationFrame(() => $('c').classList.add('in')); setInterval(tick, 500);
 }
-$('wide').onclick = () => { const all = room.shown !== 'all'; room.view(all ? 'all' : room.at, false); $('wide').textContent = all ? '近くで見る' : '部屋全体'; };
-$('back').onclick = () => tell({ type: 'heya:close' }); if (parent === window) $('back').hidden = true, $('back').style.display = 'none';
 addEventListener('message', e => {
-  if (e.origin !== location.origin || !e.data || e.data.type !== 'hibi:heya') return; const seen = hibi.on; Object.assign(hibi, e.data);
-  if (hibi.theme) document.documentElement.dataset.theme = hibi.theme; if (room) { if (!seen && hibi.on) wake(); room.run(hibi.on); } tick();
+  if (e.origin !== location.origin || !e.data || e.data.type !== 'hibi:heya') return; const seen = hibi.on, was = hibi.clock, ph = hibi.timer && hibi.timer.ph; Object.assign(hibi, e.data);
+  if (hibi.theme) document.documentElement.dataset.theme = hibi.theme;
+  if (was !== hibi.clock) { body.classList.toggle('clock', !!hibi.clock); awake(); if (room) { room.view(room.at, true); room.clock(hibi.clock ? .2 : 0); $('wide').textContent = '部屋全体'; } }
+  if (room) { if (!seen && hibi.on && Date.now() - seen0 > 120000) wake(); if (!hibi.on && seen) seen0 = Date.now(); if (ph === 'work' && hibi.timer && hibi.timer.ph === 'break') room.cheer(); room.run(hibi.on); if (!seen && hibi.on) try { if (!localStorage.getItem('heya.names')) { localStorage.setItem('heya.names', '1'); setTimeout(() => label(6000), 2200); } } catch (x) {} } tick();
 });
-window.__heya = { get room() { return room; }, at: (h, m) => { const d = new Date(); d.setHours(h, m); clock = () => d; }, tick, begin }; // たしかめ用
-head(); if (!location.hash.includes('test')) begin(); tell({ type: 'heya:ready' });
+window.__heya = { get room() { return room; }, hibi, at: (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); shift = d - Date.now(); return d.getTime(); }, tick, begin, label, wake }; // たしかめ用
+if (parent === window) $('back').hidden = $('stand').hidden = $('focus').hidden = true;
+face(); if (!location.hash.includes('test')) begin(); if (parent !== window) parent.postMessage({ type: 'heya:ready' }, location.origin);
 </script></body></html>

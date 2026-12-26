@@ -170,7 +170,7 @@ export function makeRoom(canvas) {
   const tb = new THREE.Group(); tb.position.set(1.22, 0, 1.74); scene.add(tb); cyl(.36, .36, .022, walnut, 0, .32, 0, tb); for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; bar(V(Math.cos(a) * .26, .02, Math.sin(a) * .26), V(Math.cos(a) * .17, .31, Math.sin(a) * .17), .011, black, tb); } blob(.95, .95, 1.22, 1.74, .5, .021);
   box(.24, .02, .17, .003, M('#28324a', .8), -.1, .342, .04, tb, { r: [0, .4, 0] }); box(.2, .016, .15, .003, M('#d99a3d', .8), -.1, .36, .04, tb, { r: [0, .1, 0] }); cyl(.034, .028, .075, white, .15, .37, -.02, tb); cyl(.029, .029, .002, M('#3a2015', .3), .15, .401, -.02, tb, { cast: false });
   // 丸いフロアランプ
-  const lampX = -.62, lampZ = 1.72; cyl(.13, .13, .018, black, lampX, .012, lampZ); bar(V(lampX, .02, lampZ), V(lampX, 1.12, lampZ), .009, black); const globeM = new THREE.MeshStandardMaterial({ color: '#fff3e0', emissive: '#ffd9a6', emissiveIntensity: .35, roughness: .5 }); const globe = add(new THREE.SphereGeometry(.15, 40, 30), globeM, lampX, 1.25, lampZ, scene, { cast: false });
+  const lampX = 2.2, lampZ = .5; cyl(.13, .13, .018, black, lampX, .012, lampZ); bar(V(lampX, .02, lampZ), V(lampX, 1.12, lampZ), .009, black); const globeM = new THREE.MeshStandardMaterial({ color: '#fff3e0', emissive: '#ffd9a6', emissiveIntensity: .35, roughness: .5 }); const globe = add(new THREE.SphereGeometry(.15, 40, 30), globeM, lampX, 1.25, lampZ, scene, { cast: false });
   const lampL = new THREE.PointLight('#ffd3a6', 0, 7, 1.6); lampL.position.set(lampX, 1.25, lampZ); lampL.castShadow = true; lampL.shadow.mapSize.set(512, 512); lampL.shadow.bias = -.004; lampL.shadow.radius = 5; lampL.shadow.camera.near = .2; scene.add(lampL);
   // 窓ぎわの木
   const pot = new THREE.Group(); pot.position.set(-2.12, 0, 1.55); scene.add(pot); cyl(.2, .155, .33, M('#d9d3c8', .8, { bumpMap: weaveT, bumpScale: .2 }), 0, .165, 0, pot); cyl(.18, .18, .01, M('#2a1c14', 1), 0, .33, 0, pot); blob(.8, .8, -2.12, 1.55, .6);
@@ -200,21 +200,24 @@ export function makeRoom(canvas) {
   const book = new THREE.Group(); { const c = M('#d8553c', .7); for (const s of [-1, 1]) { const p = new THREE.Group(); p.rotation.y = s * -.32; book.add(p); box(.145, .2, .008, .002, c, s * .073, 0, 0, p); box(.135, .188, .012, .002, paper, s * .07, 0, -.009, p); } }
   let who, state = 'work', key = 'sumi';
   const can = new THREE.Group(); { const c = M('#c96a45', .45, { clearcoat: .4 }); cyl(.05, .058, .1, c, 0, 0, 0, can); bar(V(0, -.02, .045), V(0, .06, .16), .008, c, can); add(new THREE.TorusGeometry(.045, .006, 8, 24), c, 0, .03, -.05, can, { r: [0, Math.PI / 2, 0] }); } // じょうろ
-  const PLACE = { work: [V(-1.68, .47, -.28), Math.PI / 2], read: [V(.62, .43, .84), .12], music: [V(.02, 0, -1.22), .2], sleep: [V(1.38, .6, -.8), 0], window: [V(-1.95, 0, .74), -.72], plant: [V(-1.52, 0, 1.18), -1.0] };
-  const VIEW = { work: [V(-1.32, .9, -.24), 5.1, 1.02, .34], read: [V(.75, .74, .7), 5.4, .3, .36], music: [V(-.3, .82, -1.4), 5.6, .26, .44], sleep: [V(1.52, .7, -1.12), 5.2, .3, 1.02], window: [V(-1.8, .86, .5), 5.8, .66, .27], plant: [V(-1.72, .7, 1.3), 5.2, .5, .36], walk: [V(0, .6, 0), 6.6, .6, .46], all: [V(-.02, .72, -.05), 20.5, .74, .52] };
+  const pack = new THREE.Group(); { const c = M('#c96a45', .8, { bumpMap: weaveT, bumpScale: .3 }), d = M('#7d3f29', .8), R = y => bodyR((y - .47) / .47) * Math.sqrt(Math.max(0, 1 - ((y - .47) / .47) ** 2)) + .04; box(.34, .4, .17, .06, c, 0, .52, -.43, pack); box(.24, .17, .06, .025, d, 0, .43, -.525, pack); box(.1, .018, .018, .006, d, 0, .74, -.41, pack);
+    for (const g of [-1, 1]) { const q = [[152, .7], [120, .82], [82, .85], [48, .78], [38, .62], [58, .45], [100, .36], [150, .34]].map(([a, y]) => { const t = a * Math.PI / 180; return V(g * Math.sin(t) * R(y), y, Math.cos(t) * R(y) * .95); }); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q), 48, .02, 8), d, 0, 0, 0, pack); } } // リュック
+  const PLACE = { work: [V(-1.68, .47, -.28), Math.PI / 2], read: [V(.62, .43, .84), .12], music: [V(.02, 0, -1.22), .2], sleep: [V(1.38, .6, -.8), 0], window: [V(-1.95, 0, .74), -.72], plant: [V(-1.52, 0, 1.18), -1.0], stretch: [V(-1.05, 0, 1.12), .45], leave: [V(-.95, 0, 1.12), .85] };
+  const VIEW = { work: [V(-1.32, .9, -.24), 5.1, 1.02, .34], read: [V(.75, .74, .7), 5.4, .3, .36], music: [V(-.3, .82, -1.4), 5.6, .26, .44], sleep: [V(1.52, .7, -1.12), 5.2, .3, 1.02], window: [V(-1.8, .86, .5), 5.8, .66, .27], plant: [V(-1.72, .7, 1.3), 5.2, .5, .36], stretch: [V(-1.0, .72, 1.0), 6, .4, .3], leave: [V(-.95, .66, 1.0), 5.7, .25, .3], walk: [V(0, .6, 0), 6.6, .6, .46], all: [V(-.02, .72, -.05), 20.5, .74, .52] };
   // 家具をよけて歩く道。AT：その場所へ行くとき、最後に立つところ
   const NODE = { D: [-1.75, .5], W: [-1.95, .74], Q: [-1.55, .98], P: [-1.52, 1.18], C: [-1, 1], B: [-.42, 1], N: [-.28, .45], A: [.2, -.4], M: [.02, -1.22], E: [.52, -.75], S: [-.2, 1.34], F: [.62, 1.36] };
-  const WAY = ['DW', 'DQ', 'WQ', 'QP', 'QC', 'PC', 'CB', 'BN', 'NA', 'AM', 'AE', 'ME', 'BS', 'SF'], AT = { work: 'D', read: 'F', music: 'M', sleep: 'E', window: 'W', plant: 'P' };
+  const WAY = ['DW', 'DQ', 'WQ', 'QP', 'QC', 'PC', 'CB', 'BN', 'NA', 'AM', 'AE', 'ME', 'BS', 'SF'], AT = { work: 'D', read: 'F', music: 'M', sleep: 'E', window: 'W', plant: 'P', stretch: 'C', leave: 'C' };
   function route(a, b) { const seen = { [a]: [a] }, q = [a]; while (q.length) { const n = q.shift(); if (n === b) return seen[n]; for (const w of WAY) { const m = w[0] === n ? w[1] : w[1] === n ? w[0] : ''; if (m && !seen[m]) { seen[m] = [...seen[n], m]; q.push(m); } } } return [b]; }
   const standBlob = blob(.9, .9, 0, 0, .6, .006), Y = V(0, 1, 0);
   const rest = k => { const [p, ry] = PLACE[k]; return { p: p.clone(), q: k === 'sleep' ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + .12, 0, 0)) : new THREE.Quaternion().setFromAxisAngle(Y, ry) }; };
   function limbs(k) { // うで・足・持ちもの
-    book.removeFromParent(); can.removeFromParent();
+    book.removeFromParent(); can.removeFromParent(); if (!(k === 'walk' && trip && trip.to === 'leave' && pack.parent)) pack.removeFromParent();
     const low = k === 'work' || k === 'read' || k === 'plant';
     who.arms.forEach((a, i) => { const s = i ? 1 : -1; a.rotation.set(0, 0, s * .2); a.position.set(s * .33, .54, .03); if (low) a.position.set(s * .28, .43, .16); }); who.feet.forEach((f, i) => { const s = i ? 1 : -1; f.position.set(s * .15, .05, .09); f.rotation.set(0, 0, 0); f.visible = k !== 'sleep'; });
     if (k === 'work') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .3)); who.feet.forEach(f => { f.position.z = .32; f.position.y = .07; }); }
     if (k === 'read') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .45)); who.feet.forEach((f, i) => { f.position.set((i ? 1 : -1) * .16, .08, .36); f.rotation.x = -1.0; }); book.position.set(0, .44, .47); book.rotation.set(.45, 0, 0); who.body.add(book); }
     if (k === 'plant') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .5)); can.position.set(0, .47, .46); who.body.add(can); }
+    if (k === 'leave') who.body.add(pack);
     who.body.rotation.set(0, 0, 0);
   }
   function put() { const r = rest(state); who.root.position.copy(r.p); who.root.quaternion.copy(r.q); limbs(state); tuck(state === 'sleep' ? 1 : 0); }
@@ -227,7 +230,7 @@ export function makeRoom(canvas) {
     if (k === state && !trip) return; if (trip) { trip.next = k; return; }
     const path = route(AT[state], AT[k]).map(n => V(NODE[n][0], 0, NODE[n][1])), a = path.length > 1 ? path[1].clone().sub(path[0]) : V(0, 0, 1), up = state === 'sleep', high = who.root.position.y > .1;
     trip = { from: state, to: k, path, i: 0, hop: high ? leap(path[0].clone(), new THREE.Quaternion().setFromAxisAngle(Y, Math.atan2(a.x, a.z)), .16, up ? 1.1 : .6, { duvet: up ? [1, 0] : null }) : null, sat: false };
-    keep(); limbs('walk'); if (up) light(hour, false); if (shown !== 'all') view('walk'); api.moving && api.moving(k);
+    keep(); limbs('walk'); if (k === 'leave') who.body.add(pack); if (up) light(hour, false); if (shown !== 'all') view('walk'); api.moving && api.moving(k);
   }
   const ease = t => t * t * (3 - 2 * t), qa = new THREE.Quaternion(), dir = V(0, 0, 0);
   function walk(dt) {
@@ -254,17 +257,22 @@ export function makeRoom(canvas) {
     const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]); fast = 1; touched = performance.now(); moved += Math.abs(dx) + Math.abs(dy);
     if (fingers.size === 1) { to.a = lim(to.a - dx * .006, -.12, 1.42); to.e = lim(to.e + dy * .005, .06, 1.25); } else { const [p, q] = [...fingers.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (pinch) to.d = lim(to.d * pinch / d, 2, 24); pinch = d; }
   });
+  // 部屋の物：押すと開くもの（'' は、うしろの物をかくすだけ）
+  const THING = [['music', -1.08, .66, -2.15, -.54, .97, -1.72], ['diary', -.2, .66, -2.1, .16, 1.05, -1.72], ['yoi', -1.18, .75, -.5, -.8, 1.02, -.06], ['one', -1.4, .1, -1.08, -.65, .76, .52], ['weather', x0 - .2, wy0, wz0, x0, wy1, wz1], ['hb', -2.5, 0, 1.2, -1.76, 2.05, 1.92], ['alarm', .97, 0, -2.15, 2.47, .78, .05], ['nagi', .86, .26, 1.38, 1.58, .42, 2.1], ['', .04, 0, .42, 1.86, .76, 1.18], ['', -1.33, 0, -2.16, .43, .66, -1.7]].map(([k, ...n]) => ({ k, b: new THREE.Box3(V(...n.slice(0, 3)), V(...n.slice(3))) }));
   const ray = new THREE.Raycaster(); let onTap = null;
-  const up = e => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); pinch = 0; if (f && e.type === 'pointerup' && moved < 8 && !fingers.size) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const c = who.root.localToWorld(V(0, .47, 0)); if (ray.ray.distanceToPoint(c) < .5) { hop = performance.now(); onTap && onTap(); } } };
+  const up = e => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); pinch = 0; if (f && e.type === 'pointerup' && moved < 8 && !fingers.size) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const c = who.root.localToWorld(V(0, .47, 0)); let k = null, near = ray.ray.distanceToPoint(c) < .42 ? (k = 'sumi', c.distanceTo(cam.position) - .3) : 1e9;
+    for (const o of THING) { const h = ray.ray.intersectBox(o.b, V(0, 0, 0)), d = h ? h.distanceTo(cam.position) : 1e9; if (d < near) { near = d; k = o.k || null; } } if (k === 'sumi') hop = performance.now(); onTap && onTap(k); } };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', e => { e.preventDefault(); to.d = lim(to.d * (1 + e.deltaY * .001), 2, 24); fast = 1; }, { passive: false });
 
-  let hop = -1e9, blink = 0, still = false;
+  let hop = -1e9, blink = 0, still = false, idle = false, lazy = false;
   function pose(ms) {
     const t = ms / 1000, b = who.body, act = trip ? 'walk' : state, nap = act === 'sleep', br = Math.sin(t * (nap ? 1.1 : 1.9)) * (nap ? .018 : .011); b.scale.set(1 - br * .5, 1 + br, 1 - br * .5); who.fur.userData.u.uT.value = t;
-    if (act === 'work') { const on = Math.sin(t * .55) > -.55; who.arms.forEach((a, i) => { a.rotation.x = -1.35 + (on ? Math.max(0, Math.sin(t * 13 + i * 2.4)) * .11 : 0); }); b.rotation.set(.05 + Math.sin(t * .5) * .02, Math.sin(t * .37) * .09, Math.sin(t * .8) * .018); }
+    if (act === 'work') { const on = !idle && Math.sin(t * .55) > -.55; who.arms.forEach((a, i) => { a.rotation.x = -1.35 + (on ? Math.max(0, Math.sin(t * 13 + i * 2.4)) * .11 : 0); }); b.rotation.set(idle ? -.04 : .05 + Math.sin(t * .5) * .02, (idle ? .3 : 0) + Math.sin(t * .37) * .09, Math.sin(t * .8) * .018); }
     if (act === 'read') { b.rotation.set(.07, Math.sin(t * .4) * .07, Math.sin(t * .6) * .02); }
     if (act === 'music') { const w = Math.sin(t * 3.1); b.rotation.z = w * .075; b.position.y = Math.abs(w) * .012; who.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (.32 + .16 * Math.abs(w)); a.rotation.x = w * .3 * (i ? 1 : -1); }); who.feet[0].position.y = .05 + Math.max(0, w) * .035; who.feet[1].position.y = .05 + Math.max(0, -w) * .035; } else b.position.y = 0;
     if (act === 'window') b.rotation.set(Math.sin(t * .5) * .02, Math.sin(t * .33) * .22, Math.sin(t * .7) * .025);
+    if (act === 'stretch') { const w = Math.sin(t * 1.15); b.rotation.set(0, Math.sin(t * .4) * .12, w * .17); who.arms.forEach((a, i) => { const g = i ? 1 : -1; a.rotation.set(0, 0, g * (2.35 + .2 * Math.sin(t * 2.3)) + w * .12); }); }
+    if (act === 'leave') { const f = Math.max(0, Math.sin(t * 7)) * (Math.sin(t * .9) > -.2 ? 1 : 0); b.rotation.set(0, Math.sin(t * .8) * .38, Math.sin(t * 1.7) * .03); who.feet[1].position.y = .05 + f * .035; who.feet[1].rotation.x = -f * .3; who.arms.forEach((a, i) => a.rotation.set(-.5, 0, (i ? 1 : -1) * .12)); }
     if (act === 'plant') { b.rotation.set(.08, Math.sin(t * .6) * .14, 0); can.rotation.x = .35 + Math.sin(t * .9) * .25; }
     if (act === 'walk') { const w = Math.sin(stepT), c = Math.cos(stepT); if (trip.hop) b.rotation.set(0, 0, 0); else { b.rotation.set(.05, w * .06, c * .075); b.position.y = Math.abs(w) * .022; who.feet.forEach((f, i) => { const g = i ? 1 : -1; f.position.set(g * .15, .05 + Math.max(0, c * g) * .07, .09 + w * g * .11); }); who.arms.forEach((a, i) => { const g = i ? 1 : -1; a.rotation.set(-w * g * .5, 0, g * .26); }); } }
     disc.rotation.y = nap ? 0 : -t * 3.4; tone.rotation.y = nap ? .55 : .05;
@@ -276,15 +284,15 @@ export function makeRoom(canvas) {
   let last = 0, tick = 0; const cut = 1000 / 34;
   function frame(ms, step) {
     walk(step); if (trip && shown !== 'all') to.t.set(who.root.position.x, .6, who.root.position.z); const k = 1 - Math.exp(-step * (fast ? 14 : 2.6)); now.t.lerp(to.t, 1 - Math.exp(-step * 2.6)); for (const n of 'dae') now[n] += (to[n] - now[n]) * k;
-    cam.position.set(now.t.x + Math.sin(now.a) * Math.cos(now.e) * now.d, now.t.y + Math.sin(now.e) * now.d, now.t.z + Math.cos(now.a) * Math.cos(now.e) * now.d); cam.lookAt(now.t); pose(ms); tick++; if (tick % 2 === 0 || still) sun.shadow.needsUpdate = true; if (lampL.intensity && (tick % 5 === 0 || still)) lampL.shadow.needsUpdate = true; renderer.render(scene, cam); // 影は間引いて描く
+    cam.position.set(now.t.x + Math.sin(now.a) * Math.cos(now.e) * now.d, now.t.y + Math.sin(now.e) * now.d, now.t.z + Math.cos(now.a) * Math.cos(now.e) * now.d); cam.lookAt(now.t); pose(ms); tick++; if (tick % (lazy && !trip ? 12 : 2) === 0 || still) sun.shadow.needsUpdate = true; if (lampL.intensity && (tick % (lazy && !trip ? 24 : 5) === 0 || still)) lampL.shadow.needsUpdate = true; renderer.render(scene, cam); // 影は間引いて描く
   }
   let on = false, slow = 0, res = 2;
   function loop(ms) {
-    if (!on || still) return; requestAnimationFrame(loop); if (document.hidden || ms - last < cut) return; const gap = ms - last, s = Math.min(.1, gap / 1000); last = ms; frame(ms, s);
-    slow = gap < 1000 && gap > 45 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25 && res > 1.1) { res -= .35; slow = 0; size(); } // 追いつかない iPhone では、細かさを少し落とす
+    if (!on || still) return; requestAnimationFrame(loop); if (document.hidden || ms - last < (lazy && !trip ? 82 : cut)) return; const gap = ms - last, s = Math.min(.1, gap / 1000); last = ms; frame(ms, s);
+    slow = !lazy && gap < 1000 && gap > 45 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25 && res > 1.1) { res -= .35; slow = 0; size(); } // 追いつかない iPhone では、細かさを少し落とす
   }
-  let was = '';
-  function size() { const r = canvas.parentElement.getBoundingClientRect(), n = [r.width, r.height, res].join(); if (n === was || !r.width || !r.height) return; was = n; renderer.setPixelRatio(Math.min(devicePixelRatio, res)); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
+  let was = '', side = 0;
+  function size() { const r = canvas.parentElement.getBoundingClientRect(), n = [r.width, r.height, res, side].join(); if (n === was || !r.width || !r.height) return; was = n; renderer.setPixelRatio(Math.min(devicePixelRatio, res)); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; if (side) cam.setViewOffset(r.width, r.height, -r.width * side, 0, r.width, r.height); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
   let hour = 'day';
   const api = {
     /** その場に置く（はじめて開いたとき） */
@@ -295,6 +303,12 @@ export function makeRoom(canvas) {
     go, get at() { return trip ? 'walk' : state; }, get shown() { return shown; }, view, wear(k) { wear(k); light(hour, state === 'sleep'); },
     set tap(f) { onTap = f; }, set arrive(f) { arrive = f; }, moving: null,
     run(v) { if (v === on) return; on = v; last = 0; if (v) requestAnimationFrame(loop); },
+    /** 手を止めているか（タイマーの一時停止）・よろこぶ */
+    set idle(v) { idle = v; }, cheer() { hop = performance.now(); },
+    /** 置き時計：動きをへらし、すみを右へよせる（0〜1） */
+    clock(v) { lazy = !!v; side = v; size(); },
+    /** 押せる物の、画面の中の場所 */
+    spots() { const w = canvas.clientWidth, h = canvas.clientHeight; return THING.filter(o => o.k).map(o => { const m = o.b.getCenter(V(0, 0, 0)); if (o.k !== 'weather') m.y = Math.min(o.b.max.y, 1.3); const v = m.project(cam); return { k: o.k, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, on: v.z < 1 && Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.02 }; }); },
     /** たしかめ用：時間を進めて、1枚だけ描く */
     skip(sec) { for (let t = 0; t < sec; t += .033) walk(.033); }, shot(ms) { still = true; if (trip && shown !== 'all') to.t.set(who.root.position.x, .6, who.root.position.z); Object.assign(now, { d: to.d, a: to.a, e: to.e }); now.t.copy(to.t); frame(ms, 0); }, info: () => renderer.info.render,
   };
