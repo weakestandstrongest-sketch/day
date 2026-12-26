@@ -1,4 +1,4 @@
-// 部屋（見本）：Three.js で、部屋・家具・キャラをすべてコードで組み立てる
+// 部屋：Three.js で、部屋・家具・キャラをすべてコードで組み立てる
 import * as THREE from '../beauty/vendor/three/three.module.min.js';
 import { RoundedBoxGeometry } from '../beauty/vendor/three/addons/RoundedBoxGeometry.js';
 import { RoomEnvironment } from '../beauty/vendor/three/addons/RoomEnvironment.js';
@@ -158,22 +158,22 @@ export function makeRoom(canvas) {
   const pil = shape((x, y, z) => { const s = v => Math.sign(v) * Math.abs(v) ** .6; return [s(x) * .3, y * .085, s(z) * .19]; }, 40, 24); for (const x of [-.34, .34]) add(pil, x < 0 ? M('#f0ece4', .95, { bumpMap: weaveT, bumpScale: .3 }) : M('#5b5d66', .95), x, .475, -.75, bed, { r: [.16, 0, 0] });
   const dg = new THREE.PlaneGeometry(1.62, 1.4, 72, 64); dg.rotateX(-Math.PI / 2); const flat = dg.attributes.position.array.slice(), duv = add(dg, M('#33353c', .92, { side: THREE.DoubleSide, bumpMap: weaveT, bumpScale: .4, sheen: .4, sheenColor: new THREE.Color('#8a8d99') }), 0, .42, .5, bed);
   function tuck(someone) { // だれか寝ていると、ふとんがふくらむ
-    const p = dg.attributes.position; for (let i = 0; i < p.count; i++) { const x = flat[i * 3], z = flat[i * 3 + 2], ex = Math.max(0, Math.abs(x) - .66) / .15, ez = Math.max(0, z - .57) / .13, q = Math.abs(Math.sin((x + .81) * Math.PI / .324)) * Math.abs(Math.sin((z + .7) * Math.PI / .28)); let y = .022 + .075 * q ** .55 - .2 * Math.min(1, ex) ** 1.6 - .17 * Math.min(1, ez) ** 1.6; if (someone) y += .5 * Math.exp(-(((x + .34) / .41) ** 4)) * (z < -.3 ? 1 : Math.exp(-(((z + .3) / .34) ** 2))); p.setXYZ(i, x * (1 - .05 * Math.min(1, ex)), y + Math.sin(x * 9 + z * 6) * .006, z); } p.needsUpdate = true; dg.computeVertexNormals();
+    const p = dg.attributes.position; for (let i = 0; i < p.count; i++) { const x = flat[i * 3], z = flat[i * 3 + 2], ex = Math.max(0, Math.abs(x) - .66) / .15, ez = Math.max(0, z - .57) / .13, q = Math.abs(Math.sin((x + .81) * Math.PI / .324)) * Math.abs(Math.sin((z + .7) * Math.PI / .28)); let y = .022 + .075 * q ** .55 - .2 * Math.min(1, ex) ** 1.6 - .17 * Math.min(1, ez) ** 1.6; if (someone) y += .5 * someone * Math.exp(-(((x + .34) / .41) ** 4)) * (z < -.3 ? 1 : Math.exp(-(((z + .3) / .34) ** 2))); p.setXYZ(i, x * (1 - .05 * Math.min(1, ex)), y + Math.sin(x * 9 + z * 6) * .006, z); } p.needsUpdate = true; dg.computeVertexNormals();
   }
 
   // ソファ・ラグ・低い机
   const rugT = tex(512, 512, (g, w, h) => { g.fillStyle = '#26262b'; g.fillRect(0, 0, w, h); for (let i = 0; i < 14000; i++) { const v = 20 + rnd() * 50 | 0; g.fillStyle = `rgba(${v},${v},${v + 4},.5)`; g.fillRect(rnd() * w, rnd() * h, 2, 3); } g.strokeStyle = '#cbb98f'; g.lineWidth = 5; g.beginPath(); g.arc(150, 360, 210, 0, 7); g.moveTo(512, 90); g.arc(400, 90, 112, 0, 7); g.stroke(); });
-  box(2.5, .016, 1.75, .006, M('#ffffff', 1, { map: rugT, env: .5 }), .75, .009, 1.2);
-  const sofa = new THREE.Group(); sofa.position.set(.75, 0, .78); scene.add(sofa);
+  box(2.5, .016, 1.75, .006, M('#ffffff', 1, { map: rugT, env: .5 }), .95, .009, 1.2);
+  const sofa = new THREE.Group(); sofa.position.set(.95, 0, .78); scene.add(sofa);
   box(1.72, .13, .74, .03, leather, 0, .24, 0, sofa); for (const x of [-.39, .39]) { box(.77, .14, .68, .05, leather, x, .365, .02, sofa); box(.77, .4, .16, .06, leather, x, .59, -.27, sofa, { r: [-.17, 0, 0] }); } for (const s of [-1, 1]) box(.11, .4, .74, .04, leather, s * .84, .4, 0, sofa); for (const x of [-.8, .8]) for (const z of [-.32, .32]) bar(V(x, 0, z), V(x, .18, z), .012, steel, sofa);
-  add(pil, M('#c96a45', .95, { bumpMap: weaveT, bumpScale: .4 }), .56, .6, -.08, sofa, { r: [1.25, 0, .12] }).scale.set(.72, 1, .95); blob(2.3, 1.3, .75, .8, .6, .02);
-  const tb = new THREE.Group(); tb.position.set(.85, 0, 1.68); scene.add(tb); cyl(.36, .36, .022, walnut, 0, .32, 0, tb); for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; bar(V(Math.cos(a) * .26, .02, Math.sin(a) * .26), V(Math.cos(a) * .17, .31, Math.sin(a) * .17), .011, black, tb); } blob(.95, .95, .85, 1.68, .5, .021);
+  add(pil, M('#c96a45', .95, { bumpMap: weaveT, bumpScale: .4 }), .56, .6, -.08, sofa, { r: [1.25, 0, .12] }).scale.set(.72, 1, .95); blob(2.3, 1.3, .95, .8, .6, .02);
+  const tb = new THREE.Group(); tb.position.set(1.22, 0, 1.74); scene.add(tb); cyl(.36, .36, .022, walnut, 0, .32, 0, tb); for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; bar(V(Math.cos(a) * .26, .02, Math.sin(a) * .26), V(Math.cos(a) * .17, .31, Math.sin(a) * .17), .011, black, tb); } blob(.95, .95, 1.22, 1.74, .5, .021);
   box(.24, .02, .17, .003, M('#28324a', .8), -.1, .342, .04, tb, { r: [0, .4, 0] }); box(.2, .016, .15, .003, M('#d99a3d', .8), -.1, .36, .04, tb, { r: [0, .1, 0] }); cyl(.034, .028, .075, white, .15, .37, -.02, tb); cyl(.029, .029, .002, M('#3a2015', .3), .15, .401, -.02, tb, { cast: false });
   // 丸いフロアランプ
   const lampX = -.62, lampZ = 1.72; cyl(.13, .13, .018, black, lampX, .012, lampZ); bar(V(lampX, .02, lampZ), V(lampX, 1.12, lampZ), .009, black); const globeM = new THREE.MeshStandardMaterial({ color: '#fff3e0', emissive: '#ffd9a6', emissiveIntensity: .35, roughness: .5 }); const globe = add(new THREE.SphereGeometry(.15, 40, 30), globeM, lampX, 1.25, lampZ, scene, { cast: false });
   const lampL = new THREE.PointLight('#ffd3a6', 0, 7, 1.6); lampL.position.set(lampX, 1.25, lampZ); lampL.castShadow = true; lampL.shadow.mapSize.set(512, 512); lampL.shadow.bias = -.004; lampL.shadow.radius = 5; lampL.shadow.camera.near = .2; scene.add(lampL);
   // 窓ぎわの木
-  const pot = new THREE.Group(); pot.position.set(-2.12, 0, 1.55); scene.add(pot); cyl(.2, .155, .33, M('#d9d3c8', .8, { bumpMap: weaveT, bumpScale: .2 }), 0, .165, 0, pot); cyl(.18, .18, .01, M('#2a1c14', 1), 0, .325, 0, pot); blob(.8, .8, -2.12, 1.55, .6);
+  const pot = new THREE.Group(); pot.position.set(-2.12, 0, 1.55); scene.add(pot); cyl(.2, .155, .33, M('#d9d3c8', .8, { bumpMap: weaveT, bumpScale: .2 }), 0, .165, 0, pot); cyl(.18, .18, .01, M('#2a1c14', 1), 0, .33, 0, pot); blob(.8, .8, -2.12, 1.55, .6);
   { const leafG = shape((x, y, z) => [x * .036 * (1 - y * .35), y * .1, z * .006 + (y * y) * .018], 14, 10), leafM = M('#ffffff', .5, { env: .7, side: THREE.DoubleSide }), all = [], bark = M('#5a4433', .9);
     for (let i = 0; i < 9; i++) { const a = i * 2.4, sp = .16 + rnd() * .3, h = 1.0 + rnd() * .75, c = new THREE.CatmullRomCurve3([V(0, .32, 0), V(Math.cos(a) * sp * .3, .32 + h * .5, Math.sin(a) * sp * .3), V(Math.cos(a) * sp, .32 + h, Math.sin(a) * sp)]); add(new THREE.TubeGeometry(c, 14, .009, 7), bark, 0, 0, 0, pot); for (let j = 0; j < 17; j++) { const t = .34 + j * .04, p = c.getPoint(Math.min(1, t)), b = a + j * 2.4; all.push([p.clone().add(V(Math.cos(b) * .055, .025, Math.sin(b) * .055)), b]); } }
     const im = new THREE.InstancedMesh(leafG, leafM, all.length), o = new THREE.Object3D(), c = new THREE.Color(); all.forEach(([p, b], i) => { o.position.copy(p); o.rotation.set(0, -b, -1.1 - rnd() * .5, 'YXZ'); o.scale.setScalar(.75 + rnd() * .5); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set('#4c6b48').offsetHSL((rnd() - .5) * .03, 0, (rnd() - .5) * .1)); }); im.castShadow = im.receiveShadow = true; pot.add(im); }
@@ -186,63 +186,119 @@ export function makeRoom(canvas) {
     dusk: { sun: ['#ff9a55', 4.6, [-7, 2.9, 2.0]], hemi: ['#d9b9c4', '#5d4a48', .6], front: .2, env: .38, lamp: 3.2, desk: .8, globe: 1.6, sky: ['#5b5f8f', '#ffb27d', '#2c2229', 0], exp: 1.02, scr: '#cddaff' },
     night: { sun: ['#9db4ea', 1.5, [-7, 5.4, 1.4]], hemi: ['#5c6a94', '#2c2a33', .75], front: .22, env: .24, lamp: 3.4, desk: 1.2, globe: 1.7, sky: ['#0d1530', '#25325a', '#070a16', 1], exp: 1.06, scr: '#9db4ff' },
   };
+  // 雨・雪：窓と空のあいだで、すきまのある模様を流す
+  const fallT = [0, 1].map(snow => { const t = tex(256, 256, (g, w, h) => { let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647; for (let i = 0; i < (snow ? 46 : 60); i++) { const x = r() * w, y = r() * h; for (const d of [-h, 0]) { g.fillStyle = `rgba(255,255,255,${.35 + r() * .5})`; if (snow) { g.beginPath(); g.arc(x, y + d, 1.2 + (i % 3) * .8, 0, 7); g.fill(); } else g.fillRect(x, y + d, 1.1, 16 + (i % 4) * 7); } } }, 3, 1.7); return t; });
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(wz1 - wz0, wy1 - wy0), new THREE.MeshBasicMaterial({ transparent: true, opacity: .95, depthWrite: false })); fall.rotation.y = Math.PI / 2; fall.position.set(x0 - T + .02, (wy0 + wy1) / 2, (wz0 + wz1) / 2); fall.visible = false; scene.add(fall);
+  let wx = ''; // '' 晴れ／cloud／rain／snow
   function light(k, asleep) {
     const L = LIGHT[k], dim = asleep ? .3 : 1; sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.set(...L.sun[2]); hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; front.intensity = L.front; lampL.intensity = L.lamp * dim; deskL.intensity = L.desk * dim; shade.material.emissiveIntensity = L.desk * .5 * dim; globeM.emissiveIntensity = L.globe * (asleep ? .3 : 1); renderer.toneMappingExposure = L.exp; screenM.color.set(asleep ? '#05060a' : L.scr);
-    for (const m of mats) m.envMapIntensity = L.env * m.userData.env; drawSky(...L.sky);
+    for (const m of mats) m.envMapIntensity = L.env * m.userData.env; const gray = wx && k !== 'night'; drawSky(gray ? (k === 'day' ? '#a9b2bb' : '#6d6c7c') : L.sky[0], gray ? (k === 'day' ? '#dcdfe0' : '#c9a596') : L.sky[1], L.sky[2], L.sky[3] && !wx);
+    if (wx) { sun.intensity *= .22; hemi.intensity *= 1.15; } fall.visible = wx === 'rain' || wx === 'snow'; if (fall.visible) { fall.material.map = fallT[wx === 'snow' ? 1 : 0]; fall.material.needsUpdate = true; }
   }
 
   /* ---- キャラとしぐさ ---- */
   const book = new THREE.Group(); { const c = M('#d8553c', .7); for (const s of [-1, 1]) { const p = new THREE.Group(); p.rotation.y = s * -.32; book.add(p); box(.145, .2, .008, .002, c, s * .073, 0, 0, p); box(.135, .188, .012, .002, paper, s * .07, 0, -.009, p); } }
   let who, state = 'work', key = 'sumi';
-  const PLACE = { work: [V(-1.68, .47, -.28), Math.PI / 2], read: [V(.42, .43, .84), .12], music: [V(.02, 0, -1.22), .2], sleep: [V(1.38, .62, -.02), 0] };
-  const VIEW = { work: [V(-1.32, .9, -.24), 5.1, 1.02, .34], read: [V(.55, .74, .7), 5.4, .3, .36], music: [V(-.3, .82, -1.4), 5.6, .26, .44], sleep: [V(1.52, .7, -1.12), 5.2, .3, 1.02], all: [V(-.02, .72, -.05), 20.5, .74, .52] };
-  const standBlob = blob(.9, .9, 0, 0, .6, .006);
-  function put() {
-    const [p, ry] = PLACE[state]; who.root.position.copy(p); who.root.rotation.set(0, ry, 0); book.removeFromParent(); standBlob.visible = state === 'music'; standBlob.position.set(p.x, .006, p.z);
-    who.arms.forEach((a, i) => { const s = i ? 1 : -1; a.rotation.set(0, 0, s * .2); a.position.set(s * .33, .54, .03); if (state === 'work' || state === 'read') a.position.set(s * .28, .43, .16); }); who.feet.forEach((f, i) => { const s = i ? 1 : -1; f.position.set(s * .15, .05, .09); f.rotation.set(0, 0, 0); f.visible = true; });
-    if (state === 'work') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .3)); who.feet.forEach(f => { f.position.z = .32; f.position.y = .07; }); }
-    if (state === 'read') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .45)); who.feet.forEach((f, i) => { f.position.set((i ? 1 : -1) * .16, .08, .36); f.rotation.x = -1.0; }); book.position.set(0, .44, .47); book.rotation.set(.45, 0, 0); who.body.add(book); }
-    if (state === 'sleep') { who.root.position.set(1.38, .6, -.8); who.root.rotation.set(-Math.PI / 2 + .12, 0, 0); who.feet.forEach(f => f.visible = false); }
-    who.body.rotation.set(0, 0, 0); tuck(state === 'sleep');
+  const can = new THREE.Group(); { const c = M('#c96a45', .45, { clearcoat: .4 }); cyl(.05, .058, .1, c, 0, 0, 0, can); bar(V(0, -.02, .045), V(0, .06, .16), .008, c, can); add(new THREE.TorusGeometry(.045, .006, 8, 24), c, 0, .03, -.05, can, { r: [0, Math.PI / 2, 0] }); } // じょうろ
+  const PLACE = { work: [V(-1.68, .47, -.28), Math.PI / 2], read: [V(.62, .43, .84), .12], music: [V(.02, 0, -1.22), .2], sleep: [V(1.38, .6, -.8), 0], window: [V(-1.95, 0, .74), -.72], plant: [V(-1.52, 0, 1.18), -1.0] };
+  const VIEW = { work: [V(-1.32, .9, -.24), 5.1, 1.02, .34], read: [V(.75, .74, .7), 5.4, .3, .36], music: [V(-.3, .82, -1.4), 5.6, .26, .44], sleep: [V(1.52, .7, -1.12), 5.2, .3, 1.02], window: [V(-1.8, .86, .5), 5.8, .66, .27], plant: [V(-1.72, .7, 1.3), 5.2, .5, .36], walk: [V(0, .6, 0), 6.6, .6, .46], all: [V(-.02, .72, -.05), 20.5, .74, .52] };
+  // 家具をよけて歩く道。AT：その場所へ行くとき、最後に立つところ
+  const NODE = { D: [-1.75, .5], W: [-1.95, .74], Q: [-1.55, .98], P: [-1.52, 1.18], C: [-1, 1], B: [-.42, 1], N: [-.28, .45], A: [.2, -.4], M: [.02, -1.22], E: [.52, -.75], S: [-.2, 1.34], F: [.62, 1.36] };
+  const WAY = ['DW', 'DQ', 'WQ', 'QP', 'QC', 'PC', 'CB', 'BN', 'NA', 'AM', 'AE', 'ME', 'BS', 'SF'], AT = { work: 'D', read: 'F', music: 'M', sleep: 'E', window: 'W', plant: 'P' };
+  function route(a, b) { const seen = { [a]: [a] }, q = [a]; while (q.length) { const n = q.shift(); if (n === b) return seen[n]; for (const w of WAY) { const m = w[0] === n ? w[1] : w[1] === n ? w[0] : ''; if (m && !seen[m]) { seen[m] = [...seen[n], m]; q.push(m); } } } return [b]; }
+  const standBlob = blob(.9, .9, 0, 0, .6, .006), Y = V(0, 1, 0);
+  const rest = k => { const [p, ry] = PLACE[k]; return { p: p.clone(), q: k === 'sleep' ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + .12, 0, 0)) : new THREE.Quaternion().setFromAxisAngle(Y, ry) }; };
+  function limbs(k) { // うで・足・持ちもの
+    book.removeFromParent(); can.removeFromParent();
+    const low = k === 'work' || k === 'read' || k === 'plant';
+    who.arms.forEach((a, i) => { const s = i ? 1 : -1; a.rotation.set(0, 0, s * .2); a.position.set(s * .33, .54, .03); if (low) a.position.set(s * .28, .43, .16); }); who.feet.forEach((f, i) => { const s = i ? 1 : -1; f.position.set(s * .15, .05, .09); f.rotation.set(0, 0, 0); f.visible = k !== 'sleep'; });
+    if (k === 'work') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .3)); who.feet.forEach(f => { f.position.z = .32; f.position.y = .07; }); }
+    if (k === 'read') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .45)); who.feet.forEach((f, i) => { f.position.set((i ? 1 : -1) * .16, .08, .36); f.rotation.x = -1.0; }); book.position.set(0, .44, .47); book.rotation.set(.45, 0, 0); who.body.add(book); }
+    if (k === 'plant') { who.arms.forEach((a, i) => a.rotation.set(-1.35, 0, (i ? -1 : 1) * .5)); can.position.set(0, .47, .46); who.body.add(can); }
+    who.body.rotation.set(0, 0, 0);
+  }
+  function put() { const r = rest(state); who.root.position.copy(r.p); who.root.quaternion.copy(r.q); limbs(state); tuck(state === 'sleep' ? 1 : 0); }
+
+  /* ---- 移る：立つ → 歩く → 座る（寝る） ---- */
+  let trip = null, mix = null, arrive = null, stepT = 0;
+  const parts = () => [...who.arms, ...who.feet], keep = () => { mix = { t: 0, of: parts().map(o => [o.position.clone(), o.quaternion.clone()]) }; };
+  const leap = (p, q, h, d, o = {}) => ({ p0: who.root.position.clone(), q0: who.root.quaternion.clone(), p, q, h, d, t: 0, ...o });
+  function go(k) {
+    if (k === state && !trip) return; if (trip) { trip.next = k; return; }
+    const path = route(AT[state], AT[k]).map(n => V(NODE[n][0], 0, NODE[n][1])), a = path.length > 1 ? path[1].clone().sub(path[0]) : V(0, 0, 1), up = state === 'sleep', high = who.root.position.y > .1;
+    trip = { from: state, to: k, path, i: 0, hop: high ? leap(path[0].clone(), new THREE.Quaternion().setFromAxisAngle(Y, Math.atan2(a.x, a.z)), .16, up ? 1.1 : .6, { duvet: up ? [1, 0] : null }) : null, sat: false };
+    keep(); limbs('walk'); if (up) light(hour, false); if (shown !== 'all') view('walk'); api.moving && api.moving(k);
+  }
+  const ease = t => t * t * (3 - 2 * t), qa = new THREE.Quaternion(), dir = V(0, 0, 0);
+  function walk(dt) {
+    if (mix && (mix.t += dt / .35) >= 1) mix = null; if (!trip) return; const r = who.root;
+    if (trip.hop) {
+      const h = trip.hop; h.t = Math.min(1, h.t + dt / h.d); const e = ease(h.t); r.position.lerpVectors(h.p0, h.p, e); r.position.y += Math.sin(Math.PI * h.t) * h.h; r.quaternion.slerpQuaternions(h.q0, h.q, e); if (h.duvet) tuck(h.duvet[0] + (h.duvet[1] - h.duvet[0]) * e);
+      if (h.t < 1) return; trip.hop = null; if (!trip.sat) return;
+      const n = trip.next; state = trip.to; trip = null; keep(); limbs(state); if (state === 'sleep') light(hour, true); if (shown !== 'all') view(state); arrive && arrive(state); if (n && n !== state) go(n); return;
+    }
+    const to = trip.path[trip.i]; if (!to) { trip.sat = true; const k = trip.to, s = rest(k), bedtime = k === 'sleep'; trip.hop = leap(s.p, s.q, s.p.y ? .2 : 0, bedtime ? 1.2 : .55, { duvet: bedtime ? [0, 1] : null }); return; }
+    dir.copy(to).sub(r.position).setY(0); const d = dir.length(), v = Math.min(d, dt * .62); if (d < .03) { trip.i++; return; }
+    qa.setFromAxisAngle(Y, Math.atan2(dir.x, dir.z)); const off = r.quaternion.angleTo(qa); r.quaternion.rotateTowards(qa, dt * 5); r.position.addScaledVector(dir.normalize(), v * Math.max(.15, 1 - off)); r.position.y = 0; stepT += dt * 9.5;
   }
   function wear(k) { key = k; if (who) { who.root.removeFromParent(); who.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } const env = mats.length ? mats[0].envMapIntensity / mats[0].userData.env : 1; who = creature(k); for (const m of mats) if (m.envMapIntensity === 1) m.envMapIntensity = env * m.userData.env; scene.add(who.root); put(); }
   wear(key);
 
   /* ---- カメラ：指で回す・ひろげる。場面が変わると、ゆっくり寄る ---- */
-  const now = { t: V(0, .7, 0), d: 12, a: .72, e: .5 }, to = { t: V(0, .7, 0), d: 12, a: .72, e: .5 }; let home = to, fast = 0;
-  function view(k, jump) { const [t, d, a, e] = VIEW[k], p = Math.max(1, .66 / cam.aspect); to.t = t.clone(); to.d = d * p; to.a = a; to.e = e; home = { a, e, d: d * p }; fast = 0; if (jump) { now.t.copy(to.t); now.d = to.d; now.a = to.a; now.e = to.e; } }
+  const now = { t: V(0, .7, 0), d: 12, a: .72, e: .5 }, to = { t: V(0, .7, 0), d: 12, a: .72, e: .5 }; let fast = 0, touched = -1e9, shown = 'work';
+  function view(k, jump) { const [t, d, a, e] = VIEW[k], p = Math.max(1, .66 / cam.aspect), mine = !jump && performance.now() - touched < 20000 && (k === 'all') === (shown === 'all'); shown = k; to.t = t.clone(); if (!mine) { to.d = d * p; to.a = a; to.e = e; } fast = 0; // さわった直後は、向きと寄り方を変えない
+    if (jump) { now.t.copy(to.t); now.d = to.d; now.a = to.a; now.e = to.e; } }
   const lim = (v, a, b) => Math.min(b, Math.max(a, v)), fingers = new Map(); let pinch = 0, moved = 0;
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
   canvas.addEventListener('pointermove', e => {
-    const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]); fast = 1; moved += Math.abs(dx) + Math.abs(dy);
+    const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]); fast = 1; touched = performance.now(); moved += Math.abs(dx) + Math.abs(dy);
     if (fingers.size === 1) { to.a = lim(to.a - dx * .006, -.12, 1.42); to.e = lim(to.e + dy * .005, .06, 1.25); } else { const [p, q] = [...fingers.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (pinch) to.d = lim(to.d * pinch / d, 2, 24); pinch = d; }
   });
+  function where() { const r = canvas.getBoundingClientRect(), c = who.root.localToWorld(V(0, .47, 0)), s = r.height / (2 * Math.tan(cam.fov * Math.PI / 360) * c.distanceTo(cam.position)), v = c.clone().project(cam), w = .8 * s; return { x: r.left + (v.x + 1) / 2 * r.width - w / 2, y: r.top + (1 - v.y) / 2 * r.height - w / 2, w, h: w }; } // 画面のどこにいるか
   const ray = new THREE.Raycaster(); let onTap = null;
-  const up = e => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); pinch = 0; if (f && e.type === 'pointerup' && moved < 8 && !fingers.size) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const c = who.root.localToWorld(V(0, .47, 0)); if (ray.ray.distanceToPoint(c) < .5) { hop = performance.now(); onTap && onTap(); } } };
+  const up = e => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); pinch = 0; if (f && e.type === 'pointerup' && moved < 8 && !fingers.size) { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const c = who.root.localToWorld(V(0, .47, 0)); if (ray.ray.distanceToPoint(c) < .5) { hop = performance.now(); onTap && onTap(where()); } } };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', e => { e.preventDefault(); to.d = lim(to.d * (1 + e.deltaY * .001), 2, 24); fast = 1; }, { passive: false });
 
   let hop = -1e9, blink = 0, still = false;
   function pose(ms) {
-    const t = ms / 1000, b = who.body, nap = state === 'sleep', br = Math.sin(t * (nap ? 1.1 : 1.9)) * (nap ? .018 : .011); b.scale.set(1 - br * .5, 1 + br, 1 - br * .5); who.fur.userData.u.uT.value = t;
-    if (state === 'work') { const on = Math.sin(t * .55) > -.55; who.arms.forEach((a, i) => { a.rotation.x = -1.35 + (on ? Math.max(0, Math.sin(t * 13 + i * 2.4)) * .11 : 0); }); b.rotation.set(.05 + Math.sin(t * .5) * .02, Math.sin(t * .37) * .09, Math.sin(t * .8) * .018); }
-    if (state === 'read') { b.rotation.set(.07, Math.sin(t * .4) * .07, Math.sin(t * .6) * .02); }
-    if (state === 'music') { const w = Math.sin(t * 3.1); b.rotation.z = w * .075; b.position.y = Math.abs(w) * .012; who.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (.32 + .16 * Math.abs(w)); a.rotation.x = w * .3 * (i ? 1 : -1); }); who.feet[0].position.y = .05 + Math.max(0, w) * .035; who.feet[1].position.y = .05 + Math.max(0, -w) * .035; } else b.position.y = 0;
+    const t = ms / 1000, b = who.body, act = trip ? 'walk' : state, nap = act === 'sleep', br = Math.sin(t * (nap ? 1.1 : 1.9)) * (nap ? .018 : .011); b.scale.set(1 - br * .5, 1 + br, 1 - br * .5); who.fur.userData.u.uT.value = t;
+    if (act === 'work') { const on = Math.sin(t * .55) > -.55; who.arms.forEach((a, i) => { a.rotation.x = -1.35 + (on ? Math.max(0, Math.sin(t * 13 + i * 2.4)) * .11 : 0); }); b.rotation.set(.05 + Math.sin(t * .5) * .02, Math.sin(t * .37) * .09, Math.sin(t * .8) * .018); }
+    if (act === 'read') { b.rotation.set(.07, Math.sin(t * .4) * .07, Math.sin(t * .6) * .02); }
+    if (act === 'music') { const w = Math.sin(t * 3.1); b.rotation.z = w * .075; b.position.y = Math.abs(w) * .012; who.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (.32 + .16 * Math.abs(w)); a.rotation.x = w * .3 * (i ? 1 : -1); }); who.feet[0].position.y = .05 + Math.max(0, w) * .035; who.feet[1].position.y = .05 + Math.max(0, -w) * .035; } else b.position.y = 0;
+    if (act === 'window') b.rotation.set(Math.sin(t * .5) * .02, Math.sin(t * .33) * .22, Math.sin(t * .7) * .025);
+    if (act === 'plant') { b.rotation.set(.08, Math.sin(t * .6) * .14, 0); can.rotation.x = .35 + Math.sin(t * .9) * .25; }
+    if (act === 'walk') { const w = Math.sin(stepT), c = Math.cos(stepT); if (trip.hop) b.rotation.set(0, 0, 0); else { b.rotation.set(.05, w * .06, c * .075); b.position.y = Math.abs(w) * .022; who.feet.forEach((f, i) => { const g = i ? 1 : -1; f.position.set(g * .15, .05 + Math.max(0, c * g) * .07, .09 + w * g * .11); }); who.arms.forEach((a, i) => { const g = i ? 1 : -1; a.rotation.set(-w * g * .5, 0, g * .26); }); } }
     disc.rotation.y = nap ? 0 : -t * 3.4; tone.rotation.y = nap ? .55 : .05;
     const h = (ms - hop) / 1000; if (h < .9 && !nap) { b.position.y += Math.abs(Math.sin(h * Math.PI / .45)) * .1 * (1 - h / .9); who.arms.forEach((a, i) => a.rotation.z = (i ? 1 : -1) * (.2 + 1.6 * Math.sin(Math.min(1, h / .9) * Math.PI))); }
     if (ms > blink + 160) blink = ms + 1800 + Math.random() * 3400; const shut = nap ? .09 : ms > blink ? Math.max(.1, Math.abs((ms - blink) / 80 - 1)) : 1; for (const e of who.eyes) if (e.userData.glint) e.visible = shut > .6; else { e.scale.y = .032 * shut; e.scale.x = nap ? .03 : .021; }
+    if (mix) { const k = ease(mix.t); parts().forEach((o, n) => { o.position.lerpVectors(mix.of[n][0], o.position.clone(), k); o.quaternion.copy(qa.copy(mix.of[n][1]).slerp(o.quaternion, k)); }); }
+    standBlob.visible = who.root.position.y < .3; standBlob.position.set(who.root.position.x, .024, who.root.position.z); if (fall.visible) { const m = fall.material.map; m.offset.y = wx === 'snow' ? t * .06 : t * 1.5; m.offset.x = wx === 'snow' ? Math.sin(t * .4) * .03 : 0; }
   }
   let last = 0, tick = 0; const cut = 1000 / 34;
   function frame(ms, step) {
-    const k = 1 - Math.exp(-step * (fast ? 14 : 2.6)); now.t.lerp(to.t, k); for (const n of 'dae') now[n] += (to[n] - now[n]) * k;
+    walk(step); if (trip && shown !== 'all') to.t.set(who.root.position.x, .6, who.root.position.z); const k = 1 - Math.exp(-step * (fast ? 14 : 2.6)); now.t.lerp(to.t, 1 - Math.exp(-step * 2.6)); for (const n of 'dae') now[n] += (to[n] - now[n]) * k;
     cam.position.set(now.t.x + Math.sin(now.a) * Math.cos(now.e) * now.d, now.t.y + Math.sin(now.e) * now.d, now.t.z + Math.cos(now.a) * Math.cos(now.e) * now.d); cam.lookAt(now.t); pose(ms); tick++; if (tick % 2 === 0 || still) sun.shadow.needsUpdate = true; if (lampL.intensity && (tick % 5 === 0 || still)) lampL.shadow.needsUpdate = true; renderer.render(scene, cam); // 影は間引いて描く
   }
-  function loop(ms) { if (still) return; requestAnimationFrame(loop); if (document.hidden || ms - last < cut) return; const s = Math.min(.1, (ms - last) / 1000); last = ms; frame(ms, s); }
-  function size() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
-  new ResizeObserver(size).observe(canvas.parentElement); size();
-  let shown = 'work', hour = 'day';
+  let on = false, slow = 0, res = 2;
+  function loop(ms) {
+    if (!on || still) return; requestAnimationFrame(loop); if (document.hidden || ms - last < cut) return; const gap = ms - last, s = Math.min(.1, gap / 1000); last = ms; frame(ms, s);
+    slow = gap < 1000 && gap > 45 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25 && res > 1.1) { res -= .35; slow = 0; size(); } // 追いつかない iPhone では、細かさを少し落とす
+  }
+  let was = '';
+  function size() { const r = canvas.parentElement.getBoundingClientRect(), n = [r.width, r.height, res].join(); if (n === was || !r.width || !r.height) return; was = n; renderer.setPixelRatio(Math.min(devicePixelRatio, res)); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
+  let hour = 'day';
   const api = {
-    set(s, h) { state = s; hour = h; put(); light(h, s === 'sleep'); }, wear(k) { wear(k); light(hour, state === 'sleep'); }, view(k, jump) { shown = k; view(k, jump); }, get shown() { return shown; }, set tap(f) { onTap = f; },
-    start() { requestAnimationFrame(loop); }, shot(ms) { still = true; Object.assign(now, { d: to.d, a: to.a, e: to.e }); now.t.copy(to.t); frame(ms, 0); }, info: () => renderer.info.render,
+    /** その場に置く（はじめて開いたとき） */
+    set(s, h) { trip = mix = null; state = s; hour = h; put(); light(h, s === 'sleep'); },
+    /** 外の明るさと天気 */
+    sky(h, w) { if (h === hour && w === wx) return; hour = h; wx = w; light(h, state === 'sleep' && !trip); },
+    /** 歩いて行く */
+    go, get at() { return trip ? 'walk' : state; }, get shown() { return shown; }, view, wear(k) { wear(k); light(hour, state === 'sleep'); },
+    set tap(f) { onTap = f; }, set arrive(f) { arrive = f; }, moving: null,
+    run(v) { if (v === on) return; on = v; last = 0; if (v) requestAnimationFrame(loop); },
+    /** たしかめ用：時間を進めて、1枚だけ描く */
+    skip(sec) { for (let t = 0; t < sec; t += .033) walk(.033); }, shot(ms) { still = true; if (trip && shown !== 'all') to.t.set(who.root.position.x, .6, who.root.position.z); Object.assign(now, { d: to.d, a: to.a, e: to.e }); now.t.copy(to.t); frame(ms, 0); }, info: () => renderer.info.render,
   };
+  new ResizeObserver(size).observe(canvas.parentElement); size();
   return api;
 }
