@@ -19,6 +19,8 @@ struct MuItem: Codable, Hashable, Identifiable {
     var wide = false
     var color: Int?
     var gone: Bool?
+    /// プレイリストの中での、この1曲の番号（外すときに使う）
+    var entry: String?
     /// 動く映像がある（ミュージックビデオなど）
     var video: Bool?
     /// 同じ曲の、もう一方（曲なら動画、動画なら曲）。入っていても1つだけ
@@ -79,6 +81,8 @@ struct MuPage: Codable, Hashable {
     var shelves: [MuShelf] = []
     var cont = ""
     var chips: [Chip] = []
+    /// 自分で作ったプレイリスト（曲を外せる）
+    var mine: Bool?
 
     var songs: [MuItem] { shelves.filter { $0.style == "rows" }.flatMap(\.items).filter { $0.kind == "song" && $0.gone != true } }
 }
