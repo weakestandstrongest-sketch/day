@@ -13,6 +13,7 @@ struct WaPlayer: View {
     @State private var channel = false
     @State private var talk = false
     @State private var longText = false
+    @State private var freeAt = Date.distantPast // 長押しを離したとき（そのあとのタップは数えない）
     private let miniW: CGFloat = 100
 
     var body: some View {
@@ -45,16 +46,22 @@ struct WaPlayer: View {
             Color.black
             MuScreen(engine: model.film, dense: 2)
             if !model.shown { WaArt(item: item).transition(.opacity) }
+            WaHold(on: model.wide && !item.live, gap: touched ? 260 : 0) { on in
+                model.hold(on)
+                if on { if model.fast { withAnimation(.easeOut(duration: 0.15)) { touched = false } } } else { freeAt = Date() }
+            }
+            .padding(.vertical, touched ? 48 : 0)
             if model.waiting, p < 1 { ProgressView().controlSize(.large).tint(.white) }
             if p == 0, touched || model.over { controls(w).transition(.opacity) }
+            if p == 0, model.fast { WaFast(speed: model.speed).padding(.top, 12).frame(maxHeight: .infinity, alignment: .top) }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if model.wide { show(!touched) } else { withAnimation(MuLook.spring) { model.wide = true } } }
+        .onTapGesture { guard !model.fast, Date().timeIntervalSince(freeAt) > 0.3 else { return }; if model.wide { show(!touched) } else { withAnimation(MuLook.spring) { model.wide = true } } }
         .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { v in if model.wide { touched = false; pull = min(1, max(0, v.translation.height / (size.height * 0.62))) } }
+            .onChanged { v in if model.wide, !model.fast { touched = false; pull = min(1, max(0, v.translation.height / (size.height * 0.62))) } }
             .onEnded { v in
                 if model.wide {
-                    let down = pull > 0.35 || v.predictedEndTranslation.height > size.height * 0.5
+                    let down = pull > 0.35 || pull > 0 && v.predictedEndTranslation.height > size.height * 0.5
                     withAnimation(MuLook.spring) { if down { model.wide = false }; pull = 0 }
                     if down { Haptic.tap() }
                 } else if v.translation.height < -20 { withAnimation(MuLook.spring) { model.wide = true } }
@@ -80,9 +87,11 @@ struct WaPlayer: View {
                     small("chevron.down", "小さくする") { withAnimation(MuLook.spring) { model.wide = false } }
                     Spacer()
                     if model.sharp > 0 { Text("\(model.sharp)p").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.8)).accessibilityLabel("いまの画質 \(model.sharp)p") }
+                    if model.rate != 1 { Text("\(model.rate.formatted())×").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.8)).padding(.leading, 6).accessibilityLabel("再生の速さ \(model.rate.formatted())倍") }
                     Menu {
                         Picker("画質", selection: Binding(get: { model.quality }, set: { model.quality = $0 })) { ForEach(WaModel.Quality.allCases, id: \.self) { Text($0.label).tag($0) } }
-                    } label: { Image(systemName: "gearshape.fill").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("画質")
+                        speeds
+                    } label: { Image(systemName: "gearshape.fill").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("画質と再生の速さ")
                 }
                 Spacer()
                 HStack(spacing: 0) {
@@ -93,6 +102,12 @@ struct WaPlayer: View {
             }
         }
         .foregroundStyle(.white)
+    }
+
+    private var speeds: some View {
+        Menu {
+            Picker("再生の速さ", selection: Binding(get: { model.rate }, set: { model.setRate($0) })) { ForEach([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], id: \.self) { Text("\($0.formatted())×").tag($0) } }
+        } label: { Label("再生の速さ（\(model.rate.formatted())×）", systemImage: "gauge.with.dots.needle.67percent") }
     }
 
     private func key(_ symbol: String, _ label: String, _ font: CGFloat, _ box: CGFloat, action: @escaping () -> Void) -> some View {
@@ -129,6 +144,7 @@ struct WaPlayer: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         act(d?.liked == true ? "hand.thumbsup.fill" : "hand.thumbsup", d.map { $0.likes.isEmpty ? "高評価" : $0.likes } ?? "高評価", "高評価") { model.like(item.id, !(d?.liked ?? false)) }
+                        if let n = model.dislikeText(item.id) { act("hand.thumbsdown", n, "低評価 およそ\(n)") { model.aboutDislikes() }.transition(.opacity) }
                         act("bubble.left", "コメント", "コメント") { talk = true }
                         act(model.isLater(item) ? "checkmark" : "plus", "あとで見る", "あとで見る") { model.toggleLater(item) }
                         ShareLink(item: item.share) { pill("square.and.arrow.up", "共有") }.buttonStyle(MuPress())

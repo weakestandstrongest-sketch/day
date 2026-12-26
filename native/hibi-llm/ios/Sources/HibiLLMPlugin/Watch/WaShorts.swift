@@ -7,9 +7,9 @@ struct WaShorts: View {
     var body: some View {
         ZStack(alignment: .top) {
             if model.reels {
-                WaSiteView(site: model.site(.reels), foot: 0).padding(.top, 52).ignoresSafeArea(.container, edges: .bottom)
+                WaSiteView(site: model.site(.reels), foot: 0).padding(.top, model.hideShorts ? 0 : 52).ignoresSafeArea(.container, edges: .bottom)
             } else { pager.ignoresSafeArea() }
-            WaSwitch(options: [(false, "ショート"), (true, "リール")], now: model.reels) { model.reels = $0 }.padding(.top, 4)
+            if !model.hideShorts { WaSwitch(options: [(false, "ショート"), (true, "リール")], now: model.reels) { model.reels = $0 }.padding(.top, 4) }
         }
         .task { if model.shorts.count < 3 { await model.loadShorts() }; if model.shortID == nil { model.shortID = model.shorts.first?.id } }
     }
@@ -36,6 +36,7 @@ struct WaShortPage: View {
     @State private var talk = false
     @State private var channel = false
     @State private var flash = false
+    @State private var freeAt = Date.distantPast
 
     var body: some View {
         GeometryReader { geo in
@@ -45,6 +46,8 @@ struct WaShortPage: View {
                 Color.black
                 WaArt(item: item).frame(width: w, height: h)
                 if on { MuScreen(engine: model.film).frame(width: w, height: h).opacity(model.shown ? 1 : 0) }
+                // 右のボタンと下のバーのところでは、長押しを受け取らない
+                if on { WaHold(on: true) { v in model.hold(v); if !v { freeAt = Date() } }.padding(.top, 110).padding(.bottom, 290).padding(.trailing, 70).frame(width: geo.size.width, height: h) }
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18), .init(color: .clear, location: 0.62), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
                 if on, !model.playing, model.shown { Image(systemName: "play.fill").font(.system(size: 34)).frame(width: 84, height: 84).glass(Circle()).transition(.scale(scale: 0.8).combined(with: .opacity)).allowsHitTesting(false) }
                 if on, model.waiting, !model.shown { ProgressView().controlSize(.large).tint(.white) }
@@ -53,8 +56,9 @@ struct WaShortPage: View {
             .frame(width: geo.size.width, height: h).clipped()
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { like(true) }
-            .onTapGesture { guard on else { return }; Haptic.tap(); withAnimation(MuLook.spring) { model.toggle() } }
-            .overlay(alignment: .bottom) { words.padding(.bottom, 116) }
+            .onTapGesture { guard on, !model.fast, Date().timeIntervalSince(freeAt) > 0.4 else { return }; Haptic.tap(); withAnimation(MuLook.spring) { model.toggle() } }
+            .overlay(alignment: .bottom) { words.padding(.bottom, 116).opacity(on && model.fast ? 0 : 1) }
+            .overlay(alignment: .top) { if on, model.fast { WaFast(speed: model.speed).padding(.top, 120) } }
         }
         .accessibilityElement(children: .contain)
         .sheet(isPresented: $talk) { WaCommentSheet(token: item.comments ?? "").environment(model) }
@@ -80,6 +84,7 @@ struct WaShortPage: View {
             VStack(spacing: 20) {
                 let liked = item.liked == true
                 act(liked ? "hand.thumbsup.fill" : "hand.thumbsup", item.views.isEmpty || item.liked == nil ? "" : item.views, "高評価") { like(!liked) }
+                if let n = model.dislikeText(item.id) { act("hand.thumbsdown", n, "低評価 およそ\(n)") { Haptic.tap(); model.aboutDislikes() } }
                 act("bubble.right", "", "コメント") { talk = true }
                 ShareLink(item: item.share) { Image(systemName: "paperplane").font(.system(size: 25)).frame(width: 46, height: 40).contentShape(Rectangle()) }.buttonStyle(MuPress()).accessibilityLabel("共有")
             }

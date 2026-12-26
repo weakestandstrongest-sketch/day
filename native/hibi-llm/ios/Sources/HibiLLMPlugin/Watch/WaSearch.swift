@@ -19,7 +19,7 @@ struct WaSearch: View {
                     if !text.isEmpty { Button { text = ""; asked = ""; focused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 30, height: 40).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("消す") }
                 }
                 .padding(.leading, 16).padding(.trailing, 8).frame(height: 50).glass(Capsule(), interactive: true)
-                MuCircle(symbol: model.signedIn ? "person.crop.circle.fill" : "person.crop.circle", label: "YouTube のアカウント", size: 50) { login = true }
+                MuCircle(symbol: model.signedIn ? "person.crop.circle.fill" : "person.crop.circle", label: "アカウントと設定", size: 50) { login = true }
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
             ScrollView {
@@ -80,9 +80,10 @@ struct WaSearch: View {
             }
             .padding(.horizontal, MuLook.edge)
             if let page {
-                if page.items.isEmpty { WaTrouble(text: "見つかりませんでした", retry: nil) }
+                let items = model.hideShorts ? page.items.filter { $0.kind != "short" } : page.items
+                if items.isEmpty { WaTrouble(text: "見つかりませんでした", retry: nil) }
                 LazyVStack(spacing: 16) {
-                    ForEach(page.items) { i in WaLine(item: i, action: i.kind == "channel" ? { channel = i } : i.kind == "short" ? { model.openShort(i) } : nil) }
+                    ForEach(items) { i in WaLine(item: i, action: i.kind == "channel" ? { channel = i } : i.kind == "short" ? { model.openShort(i) } : nil) }
                     if !page.cont.isEmpty, !page.items.isEmpty { WaMore(id: page.cont) { await model.more("?" + asked) } }
                 }
                 .padding(.horizontal, MuLook.edge)
@@ -102,19 +103,32 @@ struct WaAccount: View {
         NavigationStack {
             Group {
                 if web { MuLogin(to: "https://m.youtube.com/") } else {
-                    VStack(spacing: 18) {
+                    ScrollView { VStack(spacing: 18) {
                         Image(systemName: "person.crop.circle.fill").font(.system(size: 76)).foregroundStyle(.secondary)
                         Text(model.signedIn ? "ログインしています" : "ログインしていません").font(.title2.bold())
                         Text(model.signedIn ? "ジャンルとおすすめは、この YouTube のアカウントに合わせたものです。" : "ログインすると、YouTube があなたに合わせて選んだジャンルとおすすめが出ます。yoi かミュージックで済んでいれば、そのまま使えます。").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         if !model.signedIn { Button("YouTube にログイン") { web = true }.buttonStyle(.borderedProminent).tint(MuLook.accent).controlSize(.large).buttonBorderShape(.capsule) }
                         Button("読み込み直す") { dismiss(); Task { await model.loadHome(force: true) } }.foregroundStyle(.secondary)
+                        settings
                     }
-                    .padding(28)
+                    .padding(28) }
                 }
             }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完了") { let again = web; dismiss(); if again { Task { await model.loadHome(force: true) } } } } }
             .toolbarTitleDisplayMode(.inline)
         }
-        .presentationDetents(web ? [.large] : [.medium, .large]).preferredColorScheme(.dark)
+        .presentationDetents([.large]).preferredColorScheme(.dark)
     }
+
+    private var settings: some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 16) {
+            Toggle(isOn: $model.hideShorts) { row("ショートを隠す", "動画の画面と検索から消します。短い動画の画面は、リールだけになります。") }
+            Divider()
+            Toggle(isOn: $model.showDislikes) { row("低評価の数を出す", "YouTube は数を出していないので、有志が集めたデータからの、およその数です。見ている動画の番号だけを送って調べます。") }
+            Link(destination: URL(string: "https://returnyoutubedislike.com/")!) { Label("データ：Return YouTube Dislike", systemImage: "arrow.up.right.square").font(.footnote) }
+        }
+        .tint(MuLook.accent).padding(18).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous)).padding(.top, 14)
+    }
+    private func row(_ title: String, _ note: String) -> some View { VStack(alignment: .leading, spacing: 3) { Text(title); Text(note).font(.footnote).foregroundStyle(.secondary) } }
 }

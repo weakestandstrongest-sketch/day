@@ -119,7 +119,7 @@ final class WaModel {
     // 画面
     var tab = Tab.video { didSet { if tab != oldValue { moved(from: oldValue) } } }
     var place = WaPlace.instagram { didSet { rest() } }
-    var reels = false { didSet { if reels != oldValue { rest(); if reels { pause() } else { showShort() } } } }
+    var reels = false { didSet { if reels != oldValue { rest(); if tab == .short { if reels { pause() } else { showShort() } } } } }
     /// 文字を打っている・やりとりの画面を開いているあいだは、下のバーを引っこめる
     var typing = false
     var chatting = false
@@ -153,6 +153,15 @@ final class WaModel {
     private(set) var duration = 0.0
     private(set) var sharp = 0 // いまの画質（たての画素数）
     var quality = Quality.full { didSet { store.set(quality.rawValue, forKey: "wa.quality"); sharpen() } }
+    /// 再生の速さ（ショートはいつも等倍）。長押ししているあいだは 2 倍
+    private(set) var rate = 1.0
+    private(set) var fast = false
+    var speed: Double { let base = tab == .short ? 1 : rate; return fast ? max(2, base) : base }
+    /// 低評価の数（動画の番号 → およその数）
+    private(set) var dislikes: [String: Int] = [:]
+    var showDislikes = true { didSet { store.set(showDislikes, forKey: "wa.dislikes"); if showDislikes, let id = loaded { countDislikes(id) } } }
+    /// ショートを出さない（短い動画の画面は、リールだけになる）
+    var hideShorts = false { didSet { guard hideShorts != oldValue else { return }; store.set(hideShorts, forKey: "wa.hideShorts"); reels = hideShorts } }
     @ObservationIgnored private var heardAt = Date()
     @ObservationIgnored private var loaded: String?
     @ObservationIgnored private var turn = UUID()
@@ -169,6 +178,8 @@ final class WaModel {
         searches = store.stringArray(forKey: "wa.searches") ?? []
         going = load("wa.going") ?? []; later = load("wa.later") ?? []
         quality = store.string(forKey: "wa.quality").flatMap(Quality.init) ?? .full
+        if store.object(forKey: "wa.dislikes") != nil { showDislikes = store.bool(forKey: "wa.dislikes") }
+        hideShorts = store.bool(forKey: "wa.hideShorts"); reels = hideShorts
         film.onEvent = { [weak self] in self?.heard($0) }
         desk.onReady = { [weak self] in self?.signedIn = $0 }
     }
@@ -316,7 +327,8 @@ final class WaModel {
 
     private func start(_ item: WaItem, at: Double, loop: Bool = false) {
         MuHost.halt()
-        let mark = UUID(); turn = mark
+        let mark = UUID(); turn = mark; fast = false
+        countDislikes(item.id)
         loaded = item.id; playing = true; waiting = true; shown = false; over = false; position = at; duration = 0; sharp = 0; heardAt = Date()
         let info: [String: Any] = ["id": item.id, "title": item.title, "artist": item.by, "album": "", "art": item.arts.first?.absoluteString ?? ""]
         Task {
@@ -329,6 +341,7 @@ final class WaModel {
                 // 閉じた・止めたあとに始まらないように
                 guard playing else { waiting = false; loaded = nil; return }
                 if film.webView.superview is MuScreen.Holder { try await film.run("__mu.stage(true)") } // 映像の置き場所のほうが、ページより先にできている
+                try await film.run("__mu.rate(r)", ["r": speed])
                 try await film.run("__mu.play(it, after, at)", ["it": info, "after": loop ? Array(repeating: info, count: 5) : [], "at": at])
             } catch { if mark == turn { playing = false; waiting = false; loaded = nil; say(error.localizedDescription) } }
         }
@@ -351,7 +364,37 @@ final class WaModel {
     func pictureInPicture() {
         Task { let r = try? await film.run(MediaKeeper.pictureInPicture, world: .defaultClient) as? String; if r != "on", r != "off" { say("小窓にできませんでした") } }
     }
-    func time(at now: Date) -> Double { playing && !waiting ? min(position + max(0, now.timeIntervalSince(heardAt)), max(duration, position)) : position }
+    func time(at now: Date) -> Double { playing && !waiting ? min(position + max(0, now.timeIntervalSince(heardAt)) * speed, max(duration, position)) : position }
+
+    // MARK: 速さ
+
+    func setRate(_ r: Double) { pace { rate = r } }
+    /// 長押しの始まりと終わり
+    func hold(_ on: Bool) {
+        guard on != fast, !on || (playing && shown) else { return }
+        if on { Haptic.firm() }
+        withAnimation(.easeOut(duration: 0.15)) { pace { fast = on } }
+    }
+    private func pace(_ change: () -> Void) {
+        let now = Date(); position = time(at: now); heardAt = now
+        change()
+        let r = speed
+        Task { _ = try? await film.run("window.__mu && __mu.rate(r)", ["r": r]) }
+    }
+
+    // MARK: 低評価の数
+
+    private func countDislikes(_ id: String) {
+        guard showDislikes, dislikes[id] == nil, asking.insert("d" + id).inserted else { return }
+        Task {
+            defer { asking.remove("d" + id) }
+            guard let n = await WaDislikes.count(id) else { return }
+            withAnimation(.easeOut(duration: 0.2)) { dislikes[id] = n }
+        }
+    }
+    /// 出すことにしていて、数が分かっているときだけ
+    func dislikeText(_ id: String) -> String? { showDislikes ? dislikes[id].map(WaDislikes.short) : nil }
+    func aboutDislikes() { say("低評価は、有志のデータ（Return YouTube Dislike）からのおよその数です") }
 
     private func sharpen() {
         guard let id = loaded else { return }
@@ -416,7 +459,7 @@ final class WaModel {
     // MARK: ショート
 
     func loadShorts() async {
-        guard asking.insert("shorts").inserted else { return }
+        guard !hideShorts, asking.insert("shorts").inserted else { return }
         defer { asking.remove("shorts") }
         if shorts.isEmpty { shortsState = "" }
         do {
