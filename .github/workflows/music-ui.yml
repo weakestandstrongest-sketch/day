@@ -1,11 +1,11 @@
 name: Music UI test
 on:
   push:
-    branches: [claude/playlist-test]
+    branches: [claude/assist-test]
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["test9Add", "testOwn"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testAssist", "testHeart"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -14,7 +14,7 @@ jobs:
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp $P/LensTabBar.swift W/src/
+          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp $P/LensTabBar.swift $P/HibiAssist.swift $P/HibiNav.swift W/src/
           python3 scripts/music-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
           cp scripts/music-test/App.swift W/src/; cp scripts/music-test/UITests.swift W/tests/; cp scripts/music-test/project.yml W/
           cd W; xcodegen -q

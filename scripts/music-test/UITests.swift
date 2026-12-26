@@ -81,4 +81,20 @@ final class MuUITests: XCTestCase {
         go(["mock", "lists"]); tap("ライブラリ"); sleep(2); tap("プレイリスト"); sleep(3); shot("playlists"); app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jazz")).firstMatch.tap(); sleep(3); shot("jazz")
         tap("Misty のメニュー", 1); sleep(2); shot("row-menu"); tap("このプレイリストから外す"); usleep(1_700_000); shot("row-removed"); say("rows left \(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "のメニュー")).count) (want 2)")
     }
+
+    func log() -> String { (try? String(contentsOfFile: "/tmp/mu/log.txt", encoding: .utf8)) ?? "" }
+    func testAssist() {
+        go(["mock", "lists", "assist"]); let b = app.descendants(matching: .any)["hibi-assist"]; say("ball \(b.exists) \(b.frame)"); shot("ball-idle")
+        b.tap(); usleep(900_000); shot("menu"); say("cells \(["home", "yoi", "camera", "fbset"].map { app.buttons["hibi-assist-\($0)"].frame })")
+        app.buttons["hibi-assist-yoi"].tap(); sleep(1); say("picked yoi \(log().contains("PICK yoi"))"); shot("closed")
+        b.tap(); sleep(1); p(0.5, 0.06).tap(); sleep(1); say("outside closes \(!app.buttons["hibi-assist-home"].isHittable)")
+        b.press(forDuration: 0.9); sleep(1); say("long home \(log().contains("PICK home"))")
+        let from = b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); from.press(forDuration: 0.05, thenDragTo: p(0.3, 0.2), withVelocity: 900, thenHoldForDuration: 0.02); sleep(2); say("moved \(b.frame)"); shot("moved")
+        tap("検索"); sleep(1); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap() }; sleep(2); b.press(forDuration: 0.05, thenDragTo: p(0.9, 0.95)); sleep(2); say("keyboard \(b.frame) key \(app.keyboards.firstMatch.frame)"); shot("keyboard"); app.terminate()
+        go(["mock", "lists", "assist", "few"]); say("kept place \(b.frame)"); b.tap(); sleep(1); shot("few"); p(0.5, 0.06).tap(); sleep(1); b.doubleTap(); sleep(1); say("double back \(log().contains("PICK back"))")
+    }
+    func testHeart() {
+        go(["mock", "lists"]); tap("ライブラリ"); sleep(2); tap("プレイリスト"); sleep(3); app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jazz")).firstMatch.tap(); sleep(3); shot("hearts-1")
+        tap("Misty のメニュー"); sleep(2); tap("お気に入りに追加"); sleep(2); shot("hearts-2"); tap("Autumn Leaves のメニュー"); sleep(2); shot("heart-menu"); tap("お気に入りから外す"); sleep(2); shot("hearts-3")
+    }
 }
