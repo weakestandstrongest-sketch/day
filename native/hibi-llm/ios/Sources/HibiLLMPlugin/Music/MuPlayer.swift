@@ -40,6 +40,8 @@ final class MuPlayer {
     @ObservationIgnored private var toppingUp = false
     @ObservationIgnored private var loadedID: String?
     @ObservationIgnored private var session = UUID()
+    /// いま始めようとしている曲の印。用意ができる前に止めたら替えて、あとから鳴り出さないようにする
+    @ObservationIgnored private var starting = UUID()
 
     // 歌詞
     private(set) var lyrics: [MuLine] = []
@@ -241,18 +243,19 @@ final class MuPlayer {
         guard let song = current else { return }
         settle(on: song)
         position = time; playing = true; waiting = true
-        let mark = session
+        let mark = UUID(); starting = mark
         Task {
             do {
                 try await engine.open()
                 attach()
                 guard await engine.readyPlayer(for: song.id) else { throw MuEngine.Problem.page("プレーヤーを開けませんでした") }
-                guard mark == session, current?.id == song.id else { return }
-                loadedID = song.id
+                guard mark == starting, current?.id == song.id else { return }
                 if engine.webView.superview is MuScreen.Holder { try await engine.run("__mu.stage(true)") } // ページを開き直していたとき
+                guard mark == starting, current?.id == song.id else { return }
+                loadedID = song.id
                 try await engine.run("return __mu.play(song, after, at)", ["song": payload(song), "after": ahead, "at": time])
                 if rate != 1 { try await engine.run("__mu.rate(r)", ["r": rate]) }
-            } catch { if mark == session { playing = false; waiting = false; say(error.localizedDescription) } }
+            } catch { if mark == starting { playing = false; waiting = false; say(error.localizedDescription) } }
         }
         topUp()
     }
@@ -304,7 +307,10 @@ final class MuPlayer {
 
     func toggle() {
         guard let song = current else { return }
-        if loadedID != song.id { return start(at: position) }
+        if loadedID != song.id {
+            if playing { return halt() } // まだ用意しているところ：始めずにやめる
+            return start(at: position)
+        }
         playing.toggle()
         let on = playing
         Task { try? await engine.run(on ? "__mu.resume()" : "__mu.pause()") }
@@ -313,7 +319,11 @@ final class MuPlayer {
     /// ほかの音（動画など）を鳴らすので止める
     func halt() {
         guard playing || waiting else { return }
-        playing = false; waiting = false
+        stop()
+    }
+    /// 曲と曲のあいだでも、かならず止める
+    private func stop() {
+        playing = false; waiting = false; starting = UUID()
         Task { try? await engine.run("window.__mu && __mu.pause()") }
     }
 
@@ -420,7 +430,7 @@ final class MuPlayer {
             guard let id = e["id"] as? String, let i = following(auto: true), queue.indices.contains(i), queue[i].item.id == id else { return start() }
             index = i; loadedID = id; settle(on: queue[i].item); syncNext(); topUp()
         case "ended":
-            if sleepAfterSong { sleepAfterSong = false; playing = false; waiting = false; return }
+            if sleepAfterSong { sleepAfterSong = false; stop(); return } // 止めたことをページにも伝える（キューを変えたときに鳴り出さないように）
             if following(auto: true) == nil { playing = false; waiting = false; if autoplay { topUp() } }
         case "next": next()
         case "previous": previous()
@@ -463,7 +473,7 @@ final class MuPlayer {
         sleepTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
             guard let self, !Task.isCancelled else { return }
-            _ = try? await engine.run("__mu.pause()"); playing = false; sleepAt = nil
+            stop(); sleepAt = nil
         }
     }
     func sleepAtEnd() { sleep(minutes: nil); sleepAfterSong = true; syncNext(); say("この曲が終わったら止めます") }
