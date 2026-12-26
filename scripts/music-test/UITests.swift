@@ -94,6 +94,16 @@ final class MuUITests: XCTestCase {
         tap("検索"); sleep(1); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap() }; sleep(2); b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: p(0.9, 0.95)); sleep(2); say("keyboard \(b.frame) key \(app.keyboards.firstMatch.frame)"); shot("keyboard"); app.terminate()
         go(["mock", "lists", "assist", "few"]); say("kept place \(b.frame)"); b.tap(); sleep(1); shot("few"); p(0.5, 0.2).tap(); sleep(1); b.doubleTap(); sleep(1); say("double back \(log().contains("PICK back"))")
     }
+    func testDrag() {
+        go(["mock", "lists", "assist"]); let b = app.descendants(matching: .any)["hibi-assist"]
+        func mid() -> XCUICoordinate { let f = b.frame; return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)) }
+        mid().press(forDuration: 0.05, thenDragTo: p(0.3, 0.3)); sleep(2); say("slow left \(b.frame)"); shot("left")
+        mid().press(forDuration: 0.05, thenDragTo: p(0.8, 0.5)); sleep(2); say("slow right \(b.frame)")
+        mid().press(forDuration: 0.05, thenDragTo: p(0.3, 0.2), withVelocity: 900, thenHoldForDuration: 0.02); sleep(2); say("fast left \(b.frame)")
+        mid().press(forDuration: 0.05, thenDragTo: p(0.7, 0.6), withVelocity: 900, thenHoldForDuration: 0.02); sleep(2); say("fast right \(b.frame)")
+        mid().press(forDuration: 0.01, thenDragTo: p(0.6, 0.6), withVelocity: 1500, thenHoldForDuration: 0); sleep(2); say("flick left \(b.frame)"); say("picks \(log().components(separatedBy: "PICK").count - 1)")
+        b.swipeLeft(velocity: .fast); sleep(2); say("swipe \(b.frame)")
+    }
     func testHeart() {
         go(["mock", "lists"]); tap("ライブラリ"); sleep(2); tap("プレイリスト"); sleep(3); app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jazz")).firstMatch.tap(); sleep(3); shot("hearts-1")
         tap("Misty のメニュー"); sleep(2); tap("お気に入りに追加"); sleep(2); shot("hearts-2"); tap("Autumn Leaves のメニュー"); sleep(2); shot("heart-menu"); tap("お気に入りから外す"); sleep(2); shot("hearts-3")
