@@ -21,7 +21,10 @@ var o=document.createElement('div'),q=document.createElement('div');o.style.cssT
 let lists = #"""
 (function(){ var n = 0, wait = function (x) { return new Promise(function (r) { setTimeout(function () { r(x); }, 700); }); }; __mu.loggedIn = function () { return true; };
 __mu.own = function () { return wait(JSON.stringify([['PL1','jazz','12 曲',false],['PL2','朝に聴く','31 曲',true],['PL3','作業用','8 曲',false]].map(function (x) { return { id: x[0], title: x[1], sub: x[2], art: '', has: x[3] }; }))); };
-__mu.add = function (l) { return wait(l === 'PL3' ? 'no' : 'ok'); }; __mu.create = function () { return wait('ok'); }; })();
+__mu.add = function (l) { return wait(l === 'PL3' ? 'no' : 'ok'); }; __mu.create = function () { return wait('ok'); }; __mu.remove = function (l, i, e) { return wait('ok'); };
+var P = __mu.page, base = function (o) { return JSON.stringify(Object.assign({ title: '', sub: '', sub2: '', by: '', art: '', desc: '', year: '', explicit: false, artists: [], playlist: '', radio: '', shelves: [], cont: '', chips: [] }, o)); }, it = function (o) { return Object.assign({ kind: 'song', id: '', title: '', sub: '', artists: [], album: null, art: '', dur: 0, explicit: false, playlist: '', params: '', radio: '', wide: false }, o); };
+__mu.page = function (id, q) { if (id === 'FEmusic_liked_playlists') return wait(base({ title: 'x', shelves: [{ title: '', sub: '', more: null, style: 'grid', items: [it({ kind: 'playlist', id: 'VLPL1', title: 'jazz', sub: '3 曲', playlist: 'PL1' })] }] }));
+if (id === 'VLPL1') return wait(base({ title: 'jazz', mine: true, playlist: 'PL1', shelves: [{ title: '', sub: '', more: null, style: 'rows', items: ['Misty', 'Autumn Leaves', 'Misty'].map(function (t, i) { return it({ id: 'v' + t.length, title: t, sub: 'Piano', entry: 'E' + i }); }) }] })); return P(id, q); }; })();
 """#
 
 @main struct Host: App { var body: some Scene { WindowGroup { Shell() } } }

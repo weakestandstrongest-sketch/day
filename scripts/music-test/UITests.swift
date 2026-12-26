@@ -73,7 +73,12 @@ final class MuUITests: XCTestCase {
         tap("メニュー"); sleep(2); shot("menu"); tap("プレイリストに追加"); sleep(3); shot("lists")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "作業用")).firstMatch.tap(); sleep(2); shot("failed"); tap("OK"); sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "jazz")).firstMatch.tap(); usleep(1_600_000); shot("added"); sleep(3)
+        tap("メニュー"); sleep(1); tap("プレイリストに追加"); sleep(3); app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "朝に聴く")).firstMatch.tap(); sleep(1); shot("ask-remove"); tap("外す"); usleep(1_600_000); shot("sheet-removed"); sleep(3)
         tap("メニュー"); sleep(1); tap("プレイリストに追加"); sleep(3); tap("新しいプレイリスト"); sleep(1); app.typeText("night"); shot("naming"); tap("作って追加"); usleep(1_600_000); shot("created"); app.terminate()
         go(["mock"]); search("Misty Erroll Garner"); tap("曲"); sleep(4); firstRow(); openMini(); tap("メニュー"); sleep(1); tap("プレイリストに追加"); sleep(3); shot("login"); tap("ログインする"); sleep(3); shot("account")
+    }
+    func testOwn() {
+        go(["mock", "lists"]); tap("ライブラリ"); sleep(2); tap("プレイリスト"); sleep(3); shot("playlists"); app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jazz")).firstMatch.tap(); sleep(3); shot("jazz")
+        tap("Misty のメニュー", 1); sleep(2); shot("row-menu"); tap("このプレイリストから外す"); usleep(1_700_000); shot("row-removed"); say("rows left \(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "のメニュー")).count) (want 2)")
     }
 }
