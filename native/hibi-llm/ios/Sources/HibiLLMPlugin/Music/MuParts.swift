@@ -170,6 +170,7 @@ struct MuMenu: View {
                 Button("キューの最後に追加", systemImage: "text.line.last.and.arrowtriangle.forward") { player.playLast(item) }
             }
             Button("ラジオを始める", systemImage: "dot.radiowaves.left.and.right") { player.radio(item) }
+            Button("プレイリストに追加", systemImage: "text.badge.plus") { player.adding = item }
         } else if !item.playlist.isEmpty {
             Button("再生", systemImage: "play") { player.play(list: item) }
             Button("シャッフル", systemImage: "shuffle") { player.play(list: item, shuffle: true) }

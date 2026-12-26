@@ -63,6 +63,8 @@ final class MuPlayer {
     var accountArt = ""
     var showPlayer = false
     var toast: String?
+    /// プレイリストに入れようとしている曲（入っているあいだ、選ぶ画面が出る）
+    var adding: MuItem?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// スリープタイマー：この時刻に止める／この曲で止める
     private(set) var sleepAt: Date?
@@ -123,6 +125,21 @@ final class MuPlayer {
     func suggest(_ text: String) async -> [String] { (try? await engine.ask([String].self, "return await __mu.suggest(q)", ["q": text])) ?? [] }
     func remember(_ text: String) { searches = Array(([text] + searches.filter { $0 != text }).prefix(12)); store.set(searches, forKey: "mu.searches") }
     func forget(_ text: String?) { searches = text == nil ? [] : searches.filter { $0 != text }; store.set(searches, forKey: "mu.searches") }
+
+    // MARK: 自分のプレイリスト
+
+    func ownLists(for song: MuItem) async throws -> [MuPick] { try await engine.ask([MuPick].self, "return await __mu.own(id)", ["id": song.id]) }
+    /// 入れられたら nil、だめなら知らせる言葉
+    func add(_ song: MuItem, to list: MuPick) async -> String? {
+        switch (try? await engine.run("return await __mu.add(list, id)", ["list": list.id, "id": song.id])) as? String {
+        case "ok": return nil
+        case "dup": return "「\(list.title)」には、もう入っています"
+        default: return "追加できませんでした"
+        }
+    }
+    func createList(_ title: String, with song: MuItem) async -> String? {
+        (try? await engine.run("return await __mu.create(title, id)", ["title": title, "id": song.id])) as? String == "ok" ? nil : "作れませんでした"
+    }
 
     // MARK: 再生を始める
 

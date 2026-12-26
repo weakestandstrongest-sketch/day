@@ -85,6 +85,9 @@ struct MuPage: Codable, Hashable {
 
 struct MuQueuePage: Codable { var title: String; var items: [MuItem]; var lyrics: String; var cont: String }
 
+/// 曲を入れる先になる、自分のプレイリスト
+struct MuPick: Codable, Identifiable { var id: String; var title: String; var sub: String; var art: String; var has: Bool }
+
 /// 開く先
 enum MuRoute: Hashable {
     case item(MuItem)

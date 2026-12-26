@@ -30,6 +30,9 @@ enum MuScript {
     for (var k in o) { var r = find(o[k], key, (depth || 0) + 1); if (r !== null) return r; }
     return null;
   }
+  function all(o, key) { // 深いところにあるもの全部
+    var out = []; (function go(x, d) { if (!x || typeof x !== 'object' || d > 24) return; for (var k in x) { if (k === key) out.push(x[k]); else go(x[k], d + 1); } })(o, 0); return out;
+  }
   // 「曲 • アーティスト • アルバム • 4:05」のような並びから、必要なものを拾う
   function credits(rs, it) {
     rs.forEach(function (r) {
@@ -211,6 +214,24 @@ enum MuScript {
     },
     lyrics: async function (id) { var j = await call('browse', { browseId: id }), d = find(j, 'musicDescriptionShelfRenderer', 0); return JSON.stringify({ text: text(d && d.description), from: text(d && d.footer) }); },
     like: async function (id, on) { await call(on ? 'like/like' : 'like/removelike', { target: { videoId: id } }); return 'ok'; },
+    // 自分で作ったプレイリスト：YouTube Music の「再生リストに追加」と同じ一覧に、ライブラリの絵と曲数を足す
+    own: async function (id) {
+      var none = function () { return null; }, got = await Promise.all([call('playlist/get_add_to_playlist', { videoIds: [id] }).catch(none), call('browse', { browseId: 'FEmusic_liked_playlists' }).catch(none)]);
+      if (!got[0] && !got[1]) throw new Error('offline');
+      var cards = {}, out = [], skip = /^(LM|SE|WL)$/;
+      all(got[1], 'musicTwoRowItemRenderer').forEach(function (r) {
+        var i = items([{ musicTwoRowItemRenderer: r }])[0]; if (!i || i.kind !== 'playlist') return; var k = i.id.replace(/^VL/, '');
+        cards[k] = { id: k, title: i.title, sub: i.sub.split(' • ').filter(function (x) { return /\d/.test(x) && /曲|本|track|song/.test(x); }).pop() || '', art: i.art, has: false, mine: /"(playlistEditorEndpoint|deletePlaylistEndpoint)"/.test(JSON.stringify(r.menu || {})) };
+      });
+      all(got[0], 'playlistAddToOptionRenderer').forEach(function (r) { var k = r.playlistId, c = cards[k] || {}; if (!k || skip.test(k) || out.some(function (o) { return o.id === k; })) return; out.push({ id: k, title: text(r.title) || c.title || '', sub: c.sub || '', art: c.art || '', has: r.containsSelectedVideos === 'ALL' }); });
+      Object.keys(cards).forEach(function (k) { var c = cards[k]; if (c.mine && !skip.test(k) && !out.some(function (o) { return o.id === k; })) out.push({ id: k, title: c.title, sub: c.sub, art: c.art, has: false }); });
+      return JSON.stringify(out);
+    },
+    add: async function (list, id) {
+      var j = await call('browse/edit_playlist', { playlistId: list, actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: id, dedupeOption: 'DEDUPE_OPTION_CHECK' }] });
+      return /SUCCEEDED/.test(j.status || '') ? 'ok' : /DEDUPE_OPTION|confirmDialog/.test(JSON.stringify(j)) ? 'dup' : 'no';
+    },
+    create: async function (title, id) { var j = await call('playlist/create', { title: title, privacyStatus: 'PRIVATE', videoIds: [id] }); return j.playlistId ? 'ok' : 'no'; },
     account: async function () { var j = await call('account/account_menu', {}), a = find(j, 'activeAccountHeaderRenderer', 0); return JSON.stringify({ name: text(a && a.accountName), art: art(a && a.accountPhoto) }); }
   };
 

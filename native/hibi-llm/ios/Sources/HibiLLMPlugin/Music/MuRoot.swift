@@ -7,6 +7,8 @@ struct MuRoot: View {
     let player: MuPlayer
     @State private var nav = MuNav()
     @State private var pull: CGFloat = 0
+    /// プレイリストを選ぶ画面を閉じたあと、ログインの画面を出す
+    @State private var login = false
     @State private var seen: Set<MuNav.Tab> = [.home]
 
     var body: some View {
@@ -31,6 +33,9 @@ struct MuRoot: View {
                 if !(nav.paths[nav.tab] ?? []).isEmpty { nav.paths[nav.tab]?.removeLast(); return true }
                 return false
             }
+        }
+        .sheet(item: Bindable(player).adding, onDismiss: { if login { login = false; nav.showAccount = true } }) { song in
+            MuAddSheet(song: song) { login = true }.environment(player).preferredColorScheme(.dark)
         }
         .sheet(isPresented: Bindable(nav).showAccount) { MuAccount().environment(player).preferredColorScheme(.dark) }
     }
