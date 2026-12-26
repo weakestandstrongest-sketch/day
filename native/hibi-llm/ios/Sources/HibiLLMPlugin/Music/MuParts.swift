@@ -132,6 +132,17 @@ struct MuBackdrop: View {
 
 // MARK: 小さな部品
 
+/// 高く評価した曲・お気に入りの印（名前の前に出す、小さな ♥）
+struct MuHeart: View {
+    @Environment(MuPlayer.self) private var player
+    let item: MuItem
+    var body: some View {
+        if item.kind == "song", player.isFavorite(item) {
+            Image(systemName: "heart.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.7)).accessibilityLabel("お気に入り").transition(.scale.combined(with: .opacity))
+        }
+    }
+}
+
 struct MuExplicit: View { var body: some View { Image(systemName: "e.square.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("露骨な表現") } }
 
 /// 丸いガラスのボタン
@@ -216,7 +227,7 @@ struct MuRow: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).lineLimit(1).foregroundStyle(now ? MuLook.accent : .white)
-                        HStack(spacing: 4) { if item.explicit { MuExplicit() }; Text(item.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                        HStack(spacing: 4) { MuHeart(item: item); if item.explicit { MuExplicit() }; Text(item.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -250,7 +261,7 @@ struct MuCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: round ? width / 2 : 12, style: .continuous))
                 .padding(.bottom, 4)
             Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            HStack(spacing: 4) { if item.explicit { MuExplicit() }; Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            HStack(spacing: 4) { MuHeart(item: item); if item.explicit { MuExplicit() }; Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         .frame(width: item.wide ? width * 1.6 : width)
         .contentShape(Rectangle())

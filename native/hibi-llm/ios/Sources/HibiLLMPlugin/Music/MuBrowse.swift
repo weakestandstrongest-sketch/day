@@ -160,7 +160,7 @@ struct MuGridCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: item.kind == "artist" ? 300 : 12, style: .continuous))
                 .padding(.bottom, 4)
             Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text(item.sub.isEmpty ? item.artist : item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 4) { MuHeart(item: item); Text(item.sub.isEmpty ? item.artist : item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         .contentShape(Rectangle())
     }

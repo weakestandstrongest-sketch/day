@@ -42,7 +42,12 @@ enum MuScript {
       else if (secs(r.text)) it.dur = secs(r.text);
     });
   }
+  // 行に「高く評価」の印が付いていれば true・付いていないとわかれば false（書いていなければ、そのまま）
+  function likedOf(menu, it) {
+    arr(menu && menu.menuRenderer && menu.menuRenderer.topLevelButtons).forEach(function (b) { var s = b.likeButtonRenderer && b.likeButtonRenderer.likeStatus; if (s) it.liked = s === 'LIKE'; });
+  }
   function fromMenu(menu, it) {
+    likedOf(menu, it);
     arr(menu && menu.menuRenderer && menu.menuRenderer.items).forEach(function (m) {
       var n = m.menuNavigationItemRenderer, b = n && n.navigationEndpoint && n.navigationEndpoint.browseEndpoint, k = kindOf(b);
       if (k === 'album' && !it.album) it.album = { name: '', id: b.browseId };
