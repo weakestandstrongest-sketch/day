@@ -42,7 +42,7 @@ body.clock #panel{max-width:520px;margin:auto}
 import { makeRoom } from './room.js';
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0'), body = document.body;
 const SAY = { work: '仕事をしています', read: '本を読んでいます', music: '音楽を聴いています', sleep: '眠っています', window: '外を眺めています', plant: '水やりをしています', stretch: '体を伸ばしています', leave: '出かける準備ができています', walk: '部屋を歩いています' };
-const THING = { music: 'ミュージック', diary: '日記', yoi: 'yoi', one: 'one', weather: '天気', hb: '灯', alarm: 'アラーム', nagi: '凪' };
+const THING = { music: 'ミュージック', diary: '日記', yoi: 'yoi', weather: '天気', hb: '灯', alarm: 'アラーム', nagi: '凪' };
 // 1日の過ごし方（はじまりの分, すること, 合間に寄るところ）
 const DAY = [[0, 'sleep'], [420, 'read', ['window', 'plant', 'stretch']], [540, 'work', ['window', 'plant', 'stretch']], [720, 'music', ['window']], [780, 'work', ['window', 'read', 'plant']], [1080, 'read', ['window', 'music']], [1170, 'music', ['read', 'window']], [1290, 'read', ['window', 'stretch']], [1380, 'sleep']];
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
