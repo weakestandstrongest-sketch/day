@@ -39,7 +39,7 @@ struct Shell: View {
                 if !flagged("keep") { for k in ["mu.queue", "mu.history", "mu.favorites", "mu.searches", "mu.autoplay"] { OrbitEmbed.defaults.removeObject(forKey: k) } }
                 let p = MuPlayer()
                 if flagged("mock") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
-                if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
+                if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
                 player = p
                 if flagged("assist") { assist() }
                 if flagged("dump") { await dump(p) }
