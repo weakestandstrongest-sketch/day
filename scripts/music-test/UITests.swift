@@ -90,7 +90,7 @@ final class MuUITests: XCTestCase {
         b.tap(); sleep(1); p(0.5, 0.06).tap(); sleep(1); say("outside closes \(!app.buttons["hibi-assist-home"].isHittable)")
         b.press(forDuration: 0.9); sleep(1); say("long home \(log().contains("PICK home"))")
         let from = b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); from.press(forDuration: 0.05, thenDragTo: p(0.3, 0.2), withVelocity: 900, thenHoldForDuration: 0.02); sleep(2); say("moved \(b.frame)"); shot("moved")
-        tap("検索"); sleep(1); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap() }; sleep(2); b.press(forDuration: 0.05, thenDragTo: p(0.9, 0.95)); sleep(2); say("keyboard \(b.frame) key \(app.keyboards.firstMatch.frame)"); shot("keyboard"); app.terminate()
+        tap("検索"); sleep(1); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap() }; sleep(2); b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: p(0.9, 0.95)); sleep(2); say("keyboard \(b.frame) key \(app.keyboards.firstMatch.frame)"); shot("keyboard"); app.terminate()
         go(["mock", "lists", "assist", "few"]); say("kept place \(b.frame)"); b.tap(); sleep(1); shot("few"); p(0.5, 0.06).tap(); sleep(1); b.doubleTap(); sleep(1); say("double back \(log().contains("PICK back"))")
     }
     func testHeart() {
