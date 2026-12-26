@@ -70,7 +70,7 @@ enum MuScript {
     var play = r.overlay && r.overlay.musicItemThumbnailOverlayRenderer && r.overlay.musicItemThumbnailOverlayRenderer.content;
     play = play && play.musicPlayButtonRenderer && play.musicPlayButtonRenderer.playNavigationEndpoint;
     if (b && kindOf(b)) { it.kind = kindOf(b); it.id = b.browseId; it.params = b.params || ''; it.playlist = (play && play.watchPlaylistEndpoint && play.watchPlaylistEndpoint.playlistId) || ''; }
-    else { w = w || (play && play.watchEndpoint); if (!w || !w.videoId) return null; it.kind = 'song'; it.id = w.videoId; it.video = moving(play && play.watchEndpoint) || moving(t0 && t0.navigationEndpoint && t0.navigationEndpoint.watchEndpoint) || moving(w); it.gone = r.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT'; }
+    else { w = w || (play && play.watchEndpoint); if (!w || !w.videoId) return null; it.kind = 'song'; it.id = w.videoId; it.video = moving(play && play.watchEndpoint) || moving(t0 && t0.navigationEndpoint && t0.navigationEndpoint.watchEndpoint) || moving(w); if (r.playlistItemData) it.entry = r.playlistItemData.playlistSetVideoId || ''; it.gone = r.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT'; }
     return it.title ? it : null;
   }
   function card(r) {
@@ -139,6 +139,7 @@ enum MuScript {
   }
   function header(o, page) {
     if (!o) return;
+    if (o.musicEditablePlaylistDetailHeaderRenderer) page.mine = true; // 自分で作ったもの
     if (o.musicEditablePlaylistDetailHeaderRenderer) return header(o.musicEditablePlaylistDetailHeaderRenderer.header, page);
     var h = o.musicResponsiveHeaderRenderer || o.musicImmersiveHeaderRenderer || o.musicVisualHeaderRenderer || o.musicDetailHeaderRenderer || o.musicHeaderRenderer; if (!h) return;
     page.title = text(h.title) || page.title; page.sub = text(h.subtitle); page.sub2 = text(h.secondSubtitle);
@@ -230,6 +231,17 @@ enum MuScript {
     add: async function (list, id) {
       var j = await call('browse/edit_playlist', { playlistId: list, actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: id, dedupeOption: 'DEDUPE_OPTION_CHECK' }] });
       return /SUCCEEDED/.test(j.status || '') ? 'ok' : /DEDUPE_OPTION|confirmDialog/.test(JSON.stringify(j)) ? 'dup' : 'no';
+    },
+    // entry は、プレイリストの中での1曲ごとの番号。わからないときは、中を順に見て探す
+    remove: async function (list, id, entry) {
+      var found = entry ? [entry] : [];
+      for (var p = found.length ? null : parse(await call('browse', { browseId: 'VL' + list })), n = 0; p && n < 20; n++) {
+        p.shelves.forEach(function (s) { s.items.forEach(function (i) { if (i.id === id && i.entry) found.push(i.entry); }); });
+        var c = p.shelves.map(function (s) { return s.style === 'rows' && s.cont; }).filter(Boolean)[0]; if (found.length || !c) break;
+        var a = contArgs(c); p = parse(await call('browse', a[0], a[1]));
+      }
+      var j = await call('browse/edit_playlist', { playlistId: list, actions: found.length ? found.map(function (e) { return { action: 'ACTION_REMOVE_VIDEO', setVideoId: e, removedVideoId: id }; }) : [{ action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: id }] });
+      return /SUCCEEDED/.test(j.status || '') ? 'ok' : 'no';
     },
     create: async function (title, id) { var j = await call('playlist/create', { title: title, privacyStatus: 'PRIVATE', videoIds: [id] }); return j.playlistId ? 'ok' : 'no'; },
     account: async function () { var j = await call('account/account_menu', {}), a = find(j, 'activeAccountHeaderRenderer', 0); return JSON.stringify({ name: text(a && a.accountName), art: art(a && a.accountPhoto) }); }

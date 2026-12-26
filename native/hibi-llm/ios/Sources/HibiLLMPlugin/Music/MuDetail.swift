@@ -50,6 +50,10 @@ struct MuDetail: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Menu { MuMenu(item: full) } label: { Image(systemName: "ellipsis").foregroundStyle(Color.primary) }.accessibilityLabel("メニュー") } }
         .task { await load(false) }
+        .onChange(of: player.removed) {
+            guard let r = player.removed, item.id == "VL" + r.list || item.id == r.list, let shelves = page?.shelves else { return }
+            withAnimation(.snappy) { for i in shelves.indices { loader.page?.shelves[i].items.removeAll { r.entry == nil ? $0.id == r.song : $0.entry == r.entry } } }
+        }
     }
 
     private func load(_ force: Bool) async { await loader.load(force: force) { try await player.page(item.id, item.params) } }
@@ -106,10 +110,15 @@ struct MuDetail: View {
         else if !full.radio.isEmpty { player.radio(full) }
     }
 
+    private func removal(_ song: MuItem) -> (() -> Void)? {
+        guard page?.mine == true, let entry = song.entry, !entry.isEmpty else { return nil }
+        return { Task { player.say(await player.remove(song, from: item.id, entry: entry) ?? "「\(title)」から外しました") } }
+    }
+
     private func tracks(_ shelf: MuShelf) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(shelf.items.enumerated()), id: \.offset) { i, song in
-                MuRow(item: song, number: item.kind == "album" ? i + 1 : nil) { song.kind == "song" ? player.play(shelf.items, from: i, source: title) : nav.go(.item(song)) }
+                MuRow(item: song, number: item.kind == "album" ? i + 1 : nil, remove: removal(song)) { song.kind == "song" ? player.play(shelf.items, from: i, source: title) : nav.go(.item(song)) }
                     .overlay(alignment: .bottom) { Color.white.opacity(0.07).frame(height: 0.5).padding(.leading, item.kind == "album" ? 38 : 62) }
             }
         }

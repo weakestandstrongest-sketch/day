@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 曲を、自分で作った YouTube Music のプレイリストに入れる画面
+/// 曲を、自分で作った YouTube Music のプレイリストに入れる・外す画面
 struct MuAddSheet: View {
     @Environment(MuPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +11,7 @@ struct MuAddSheet: View {
     @State private var lists: [MuPick] = []
     @State private var busy: String?
     @State private var problem: String?
+    @State private var leaving: MuPick?
     @State private var naming = false
     @State private var name = ""
 
@@ -34,6 +35,10 @@ struct MuAddSheet: View {
             Button("キャンセル", role: .cancel) {}
             Button("作って追加") { create() }
         } message: { Text("自分だけが見られるプレイリストを作って、この曲を入れます") }
+        .alert("「\(leaving?.title ?? "")」から、この曲を外しますか？", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), presenting: leaving) { pick in
+            Button("キャンセル", role: .cancel) {}
+            Button("外す", role: .destructive) { remove(pick) }
+        }
         .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} }
     }
 
@@ -44,7 +49,7 @@ struct MuAddSheet: View {
                     Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(MuLook.accent).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.1))
                 } action: { name = ""; naming = true }
                 ForEach(lists) { pick in
-                    row(id: pick.id, title: pick.title, sub: pick.has ? "追加済み" : pick.sub, has: pick.has) { MuArt(url: MuItem.art(pick.art, 160)) } action: { add(pick) }
+                    row(id: pick.id, title: pick.title, sub: pick.has ? "追加済み（押すと外せます）" : pick.sub, has: pick.has) { MuArt(url: MuItem.art(pick.art, 160)) } action: { if pick.has { leaving = pick } else { add(pick) } }
                 }
             }
             .padding(.horizontal, MuLook.edge).padding(.bottom, 30)
@@ -64,7 +69,7 @@ struct MuAddSheet: View {
             }
             .frame(minHeight: 66).contentShape(Rectangle())
         }
-        .buttonStyle(MuPress()).disabled(busy != nil || has)
+        .buttonStyle(MuPress()).disabled(busy != nil)
     }
 
     private func message(_ text: String, _ button: String, action: @escaping () -> Void) -> some View {
@@ -89,7 +94,17 @@ struct MuAddSheet: View {
         Task {
             let why = await player.add(song, to: pick)
             busy = nil
-            if let why { problem = why } else { dismiss(); player.say("「\(pick.title)」に追加しました") }
+            // もう入っていたとき：印を付けて、外せるようにする
+            if let why { problem = why; if why.contains("もう入って"), let i = lists.firstIndex(where: { $0.id == pick.id }) { lists[i].has = true } } else { dismiss(); player.say("「\(pick.title)」に追加しました") }
+        }
+    }
+
+    private func remove(_ pick: MuPick) {
+        busy = pick.id
+        Task {
+            let why = await player.remove(song, from: pick.id)
+            busy = nil
+            if let why { problem = why } else { dismiss(); player.say("「\(pick.title)」から外しました") }
         }
     }
 

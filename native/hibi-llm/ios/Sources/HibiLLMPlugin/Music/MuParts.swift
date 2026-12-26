@@ -162,6 +162,8 @@ struct MuMenu: View {
     @Environment(MuNav.self) private var nav
     let item: MuItem
     var inPlayer = false
+    /// 自分のプレイリストの中の曲だけ：そこから外す
+    var remove: (() -> Void)?
 
     var body: some View {
         if item.kind == "song" {
@@ -184,6 +186,7 @@ struct MuMenu: View {
             Button(a.name.isEmpty ? "アーティストを開く" : a.name, systemImage: "music.mic") { open(MuItem(kind: "artist", id: a.id, title: a.name)) }
         }
         if let url = item.share { ShareLink(item: url) { Label("共有", systemImage: "square.and.arrow.up") } }
+        if let remove { Divider(); Button("このプレイリストから外す", systemImage: "minus.circle", role: .destructive) { Haptic.tap(); remove() } }
     }
 
     private func open(_ to: MuItem) { withAnimation(MuLook.spring) { player.showPlayer = false }; nav.go(.item(to)) }
@@ -195,6 +198,7 @@ struct MuRow: View {
     let item: MuItem
     var number: Int?
     var menu = true
+    var remove: (() -> Void)?
     let action: () -> Void
 
     var body: some View {
@@ -221,14 +225,14 @@ struct MuRow: View {
             .buttonStyle(MuPress())
             if item.kind != "song" { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             else if menu {
-                Menu { MuMenu(item: item) } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle()) }
+                Menu { MuMenu(item: item, remove: remove) } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel("\(item.title) のメニュー")
             }
         }
         .frame(minHeight: 58)
         .opacity(item.gone == true ? 0.35 : 1)
         .disabled(item.gone == true)
-        .contextMenu { MuMenu(item: item) }
+        .contextMenu { MuMenu(item: item, remove: remove) }
     }
 
     private var wave: some View { Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: player.playing).foregroundStyle(MuLook.accent).accessibilityLabel("再生中") }

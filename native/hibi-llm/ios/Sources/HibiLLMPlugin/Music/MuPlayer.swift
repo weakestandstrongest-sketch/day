@@ -65,6 +65,9 @@ final class MuPlayer {
     var toast: String?
     /// プレイリストに入れようとしている曲（入っているあいだ、選ぶ画面が出る）
     var adding: MuItem?
+    /// いまプレイリストから外した曲（開いている一覧からも消す）
+    struct Removed: Equatable { var list: String; var song: String; var entry: String?; var id = UUID() }
+    private(set) var removed: Removed?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// スリープタイマー：この時刻に止める／この曲で止める
     private(set) var sleepAt: Date?
@@ -136,6 +139,13 @@ final class MuPlayer {
         case "dup": return "「\(list.title)」には、もう入っています"
         default: return "追加できませんでした"
         }
+    }
+    /// entry がないときは、同じ曲をプレイリストの中から探して外す
+    func remove(_ song: MuItem, from list: String, entry: String? = nil) async -> String? {
+        let id = list.hasPrefix("VL") ? String(list.dropFirst(2)) : list
+        guard (try? await engine.run("return await __mu.remove(list, id, entry)", ["list": id, "id": song.id, "entry": entry ?? ""])) as? String == "ok" else { return "外せませんでした" }
+        removed = Removed(list: id, song: song.id, entry: entry)
+        return nil
     }
     func createList(_ title: String, with song: MuItem) async -> String? {
         (try? await engine.run("return await __mu.create(title, id)", ["title": title, "id": song.id])) as? String == "ok" ? nil : "作れませんでした"
