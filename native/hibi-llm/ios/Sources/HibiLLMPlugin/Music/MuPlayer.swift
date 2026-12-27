@@ -9,7 +9,9 @@ enum MuRepeat: Int { case off, all, one }
 @MainActor
 @Observable
 final class MuPlayer {
-    @ObservationIgnored let engine = MuEngine()
+    @ObservationIgnored let engine = MuEngine(scripts: [MuListen.source])
+    /// 曲の強弱が届いた（曲の番号、0.02秒きざみの始まり、低い音、細かい音）。レコードの画面が受け取る
+    @ObservationIgnored var onSound: ((String, Int, [Int], [Int]) -> Void)?
     @ObservationIgnored private let store = OrbitEmbed.defaults
 
     // 再生
@@ -463,7 +465,14 @@ final class MuPlayer {
 
     // MARK: ページからの知らせ
 
+    /// レコードの画面を出しているあいだだけ、曲の強弱を読んでもらう
+    func listen(_ on: Bool, keep: Bool) { Task { _ = try? await engine.run("window.__mu && __mu.listen && __mu.listen(on, keep)", ["on": on, "keep": keep]) } }
+
     private func heard(_ e: [String: Any]) {
+        if e["name"] as? String == "sound" {
+            if let id = e["id"] as? String, id == current?.id, let from = e["from"] as? Int, let lo = e["lo"] as? [Int], let hi = e["hi"] as? [Int], lo.count == hi.count { onSound?(id, from, lo, hi) }
+            return
+        }
         let t = e["t"] as? Double ?? 0, d = e["d"] as? Double ?? 0
         switch e["name"] as? String ?? "" {
         case "moved":

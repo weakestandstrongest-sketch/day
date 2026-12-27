@@ -321,6 +321,7 @@ enum MuScript {
   window.addEventListener('webkitendfullscreen', function () { [100, 500].forEach(function (t) { setTimeout(function () { var v = V(); if (v && v.paused && !v.ended && Date.now() - haltedAt < 1200) mu.resume(); }, t); }); }, true);
   mu.full = function () { var v = V(); if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen(); };
   mu.rate = function (r) { rate = r; var v = V(); if (v) v.playbackRate = r; };
+  mu.now = function () { return { id: mine(), v: V(), ad: ad(), since: Date.now() - loadAt }; }; // MuListen が使う
   mu.stop = function () { next = []; over = false; mu.pause(); want = null; };
   mu.state = function () { var v = V(); return JSON.stringify({ player: !!(P() && P().loadVideoById), id: mine(), want: want && want.id, t: v && v.currentTime, d: v && v.duration, paused: v && v.paused, muted: v && v.muted, status: P() && P().getPlayerResponse && (P().getPlayerResponse() || {}).playabilityStatus }); };
   window.addEventListener('ended', function (e) {

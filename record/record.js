@@ -169,8 +169,9 @@ function step(dt) {
 let env = 0, pulse = 0, stir = .1, flow = 0; const kick = a => { pulse = Math.max(pulse, a); };
 function ripple() { // 曲が鳴っているあいだ、ふちから波を出す。歌詞の行が変わるところでは大きめに
   let amp = 0; const t = now();
-  if (S.spin && speed > .5 && !S.still) { const m = S.marks; while (mark < m.length && m[mark] <= t) { if (t - m[mark] < .4) { env = 1.3; kick(.6); } mark++; } while (mark > 0 && m[mark - 1] > t) mark--;
-    beat += 1 / 60; const p = 60 / tempo, a = beat % p; if (a < 1 / 60) { const k = ((beat / p | 0) % 4) ? .6 : 1; env = Math.max(env, k); kick(k * .3); } env = Math.max(env * .955, .22); amp += .13 * env * Math.sin(beat * 37); }
+  if (S.spin && speed > .5 && !S.still) { const heard = Sound.song && Sound.song === S.song ? Sound.step(t) : null, m = S.marks; while (mark < m.length && m[mark] <= t) { if (!heard && t - m[mark] < .4) { env = 1.3; kick(.6); } mark++; } while (mark > 0 && m[mark - 1] > t) mark--;
+    if (heard) { beat += 1 / 60; if (heard.hit) kick(.12 + .75 * heard.hit); env = Math.max(env * .9, heard.fine * .85); amp += .15 * env * Math.sin(beat * 37); } else {
+    beat += 1 / 60; const p = 60 / tempo, a = beat % p; if (a < 1 / 60) { const k = ((beat / p | 0) % 4) ? .6 : 1; env = Math.max(env, k); kick(k * .3); } env = Math.max(env * .955, .22); amp += .13 * env * Math.sin(beat * 37); } }
   amp += pulse * .24; pulse *= .8; if (pulse < .01) pulse = 0; const [a, b] = wave; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); gl.useProgram(pWave.g); const u = pWave.u; bind(0, a.t, u.a);
   gl.uniform4f(u.box, 0, 0, 1, 1); gl.uniform2f(u.px, 1 / a.w, 1 / a.h); gl.uniform2f(u.size, W, H); gl.uniform2f(u.c, G.cx, G.cy); gl.uniform1f(u.R, G.R * Math.max(disc, .2)); gl.uniform1f(u.amp, amp); gl.uniform1f(u.damp, .983);
   const q = press; gl.uniform2f(u.touch, q ? q.x : 0, q ? q.y : 0); gl.uniform2f(u.was, q ? q.px : 0, q ? q.py : 0); gl.uniform1f(u.press, q ? .2 : 0); if (q) { q.px = q.x; q.py = q.y; if (q.end) press = null; } gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); wave = [b, a];
