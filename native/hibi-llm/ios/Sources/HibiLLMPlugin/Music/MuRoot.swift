@@ -7,6 +7,8 @@ struct MuRoot: View {
     let player: MuPlayer
     @State private var nav = MuNav()
     @State private var pull: CGFloat = 0
+    /// プレイリストを選ぶ画面を閉じたあと、ログインの画面を出す
+    @State private var login = false
     @State private var seen: Set<MuNav.Tab> = [.home]
 
     var body: some View {
@@ -21,11 +23,20 @@ struct MuRoot: View {
         }
         .overlay { above }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .background(Color.black.ignoresSafeArea())
+        .background(MuGround())
         .environment(player).environment(nav)
         .tint(.white).preferredColorScheme(.dark)
         .onChange(of: nav.tab, initial: true) { seen.insert(nav.tab); nav.small = false }
-        .onChange(of: !(nav.paths[nav.tab] ?? []).isEmpty && !player.showPlayer, initial: true) { MuHost.deep = $1 }
+        .onAppear {
+            MuHost.back = {
+                if player.showPlayer { close(); return true }
+                if !(nav.paths[nav.tab] ?? []).isEmpty { nav.paths[nav.tab]?.removeLast(); return true }
+                return false
+            }
+        }
+        .sheet(item: Bindable(player).adding, onDismiss: { if login { login = false; nav.showAccount = true } }) { song in
+            MuAddSheet(song: song) { login = true }.environment(player).preferredColorScheme(.dark)
+        }
         .sheet(isPresented: Bindable(nav).showAccount) { MuAccount().environment(player).preferredColorScheme(.dark) }
     }
 
@@ -34,11 +45,11 @@ struct MuRoot: View {
         GeometryReader { geo in
             let i = geo.safeAreaInsets, h = geo.size.height + i.top + i.bottom
             MuNowPlaying(insets: i, close: close)
-                .frame(width: geo.size.width, height: h)
+                .frame(width: geo.size.width + i.leading + i.trailing, height: h)
                 .contentShape(Rectangle())
                 .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
-                .offset(y: (player.showPlayer ? pull : h + 20) - i.top)
-                .gesture(drag(h), including: player.showPlayer ? .all : .none)
+                .offset(x: -i.leading, y: (player.showPlayer ? pull : h + 20) - i.top)
+                .gesture(drag(h), including: player.showPlayer ? (nav.hold ? .subviews : .all) : .none)
                 .allowsHitTesting(player.showPlayer)
                 .accessibilityHidden(!player.showPlayer)
             if let toast = player.toast {
@@ -98,14 +109,28 @@ struct MuBar: View {
                     MuCircle(symbol: nav.tab.symbol, label: "バーを広げる", size: 52) { withAnimation(MuLook.spring) { nav.small = false } }
                     mini(true).matchedGeometryEffect(id: "mini", in: space)
                 } else {
-                    HStack(spacing: 0) { ForEach([MuNav.Tab.home, .explore, .library], id: \.self) { tab in button(tab) } }
-                        .padding(4).glass(Capsule(), interactive: true)
+                    tabs
                 }
                 MuCircle(symbol: "magnifyingglass", label: "検索", size: small ? 52 : 60, on: nav.tab == .search) { pick(.search) }
             }
         }
         .padding(.horizontal, 18)
         .animation(MuLook.spring, value: player.current == nil)
+    }
+
+    @ViewBuilder private var tabs: some View {
+        let list: [MuNav.Tab] = [.home, .explore, .library]
+        if #available(iOS 26.0, *) {
+            LensTabs(tabs: list.map { LensTab(id: $0.label, title: $0.label, symbol: $0.symbol) }, selected: nav.tab.label, tint: MuLook.accent) { id in
+                guard let tab = list.first(where: { $0.label == id }) else { return }
+                Haptic.tick()
+                withAnimation(MuLook.spring) { pick(tab) }
+            }
+            .frame(height: LensTabs.height)
+        } else {
+            HStack(spacing: 0) { ForEach(list, id: \.self) { tab in button(tab) } }
+                .padding(4).glass(Capsule(), interactive: true)
+        }
     }
 
     private func pick(_ tab: MuNav.Tab) { if nav.tab == tab { nav.paths[tab] = [] } else { nav.tab = tab } }
@@ -162,7 +187,7 @@ struct MuAccount: View {
                         Group { if player.accountArt.isEmpty { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary) } else { MuArt(url: URL(string: player.accountArt), round: true).clipShape(Circle()) } }.frame(width: 84, height: 84)
                         Text(player.signedIn ? (player.account.isEmpty ? "ログインしています" : player.account) : "ログインしていません").font(.title2.bold())
                         Text(player.signedIn ? "おすすめとライブラリは、この YouTube のアカウントのものです。☆ を押した曲には、YouTube Music でも高評価がつきます。" : "ログインしなくても聴けます。ログインすると、あなたのプレイリストやおすすめが出ます。yoi で YouTube にログインしていれば、そのまま使えます。").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        if !player.signedIn { Button("YouTube にログイン") { web = true }.buttonStyle(.borderedProminent).tint(MuLook.accent).controlSize(.large).buttonBorderShape(.capsule) }
+                        if !player.signedIn { Button("YouTube にログイン") { web = true }.buttonStyle(.borderedProminent).tint(MuLook.accent).foregroundStyle(MuLook.ink).controlSize(.large).buttonBorderShape(.capsule) }
                         Button("読み込み直す") { Task { try? await player.engine.reopen() }; dismiss() }.foregroundStyle(.secondary)
                     }
                     .padding(28)
@@ -196,8 +221,20 @@ enum MuHost {
     private static weak var player: MuPlayer?
     static func stage(_ on: Bool) { player?.onStage = on }
     static func halt() { player?.halt() }
-    /// 奥の画面（アルバムなど）を開いているあいだは、左端からのスワイプは「戻る」に使う
-    static var deep = false
+    static var playing: Bool { player?.playing ?? false }
+    /// 再生画面を出す（曲があるときだけ）
+    static func reveal() { if let p = player, p.current != nil { p.showPlayer = true } }
+    /// いまの曲（ホーム画面の通知に出す）。何もなければ空
+    static var now: [String: Any] {
+        guard let p = player, let song = p.current else { return [:] }
+        return ["title": song.title, "artist": song.artist, "art": song.art, "playing": p.playing]
+    }
+    static func press(_ key: String) {
+        guard let p = player, p.current != nil else { return }
+        switch key { case "toggle": p.toggle(); case "next": p.next(); case "prev": p.previous(); default: break }
+    }
+    /// 3つのボタンの「戻る」：再生画面・奥の画面を1つ戻れたら true
+    static var back: (() -> Bool)?
 
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）

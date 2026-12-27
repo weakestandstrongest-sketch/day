@@ -35,6 +35,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bgLocTrail", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "locNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camStill", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camShoot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -57,6 +63,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeLook", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "navSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "assistSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
@@ -78,6 +90,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -139,6 +152,66 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude, "accuracy": l.horizontalAccuracy])
             }
         }
+    }
+
+    // MARK: - 無音カメラ（映像はウェブ画面のうしろに出す）
+
+    @objc func camStart(_ call: CAPPluginCall) {
+        let front = call.getBool("front") ?? false
+        DispatchQueue.main.async {
+            guard let web = self.bridge?.webView else { return call.reject("no view", "failed") }
+            SilentCamera.shared.start(front: front, under: web) { r in
+                switch r {
+                case .success(let i): call.resolve(["w": i.w, "h": i.h, "zoomMin": i.zoomMin, "zoomMax": i.zoomMax, "torch": i.torch, "front": i.front])
+                case .failure(let t): call.reject("camera \(t.rawValue)", t.rawValue)
+                }
+            }
+            self.camPlace(call)
+        }
+    }
+
+    @objc func camStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.through(false); SilentCamera.shared.stop(); call.resolve() }
+    }
+
+    @objc func camSet(_ call: CAPPluginCall) {
+        let look = (call.getArray("look") as? [NSNumber])?.map(\.doubleValue)
+        let f = call.getObject("focus"), p = f.flatMap { o -> CGPoint? in
+            guard let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue else { return nil }
+            return CGPoint(x: x, y: y)
+        }
+        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), look: look, focus: p, ev: call.getDouble("ev"))
+        DispatchQueue.main.async { self.camPlace(call); call.resolve() }
+    }
+
+    /// 映像の枠（ページの中の位置）
+    private func camPlace(_ call: CAPPluginCall) {
+        guard let o = call.getObject("rect"), let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue, let w = (o["w"] as? NSNumber)?.doubleValue, let h = (o["h"] as? NSNumber)?.doubleValue else { return }
+        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0)
+    }
+
+    @objc func camStill(_ call: CAPPluginCall) {
+        SilentCamera.shared.still { d in call.resolve(["data": d?.base64EncodedString() ?? ""]) }
+    }
+
+    @objc func camShoot(_ call: CAPPluginCall) {
+        SilentCamera.shared.shoot { url, w, h, n in
+            guard let url, let u = self.bridge?.portablePath(fromLocalURL: url) else { return call.reject("no picture", "failed") }
+            call.resolve(["url": u.absoluteString, "w": w, "h": h, "frames": n])
+        }
+    }
+
+    /// ウェブ画面の地を透かして、うしろの映像を見せる
+    @objc func camThrough(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { self.through(on); call.resolve() }
+    }
+
+    private func through(_ on: Bool) {
+        guard let web = bridge?.webView, web.isOpaque == on else { return }
+        web.isOpaque = !on
+        web.backgroundColor = on ? .clear : .black
+        web.scrollView.backgroundColor = on ? .clear : .black
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
@@ -286,27 +359,113 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
     @MainActor private func watchEdge() {
+        if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
         let o = EdgeApps.orbit, m = EdgeApps.music
         if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
     }
 
-    /// { app: "yoi" | "music" | "", wait }：ショートカットから。ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。
+    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "dine" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
+    /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
+    /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
+    /// ひび手帳の「光」の見た目を、アプリ版だけの画面（ミュージック・yoi・Jam・Gyoukai）に渡す。空の色は時刻で変わるので、変わるたびに呼ばれる
+    @objc func edgeLook(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, dark = call.getBool("dark") ?? true
+        let day = call.getArray("day", String.self) ?? [], night = call.getArray("night", String.self) ?? []
+        let x = call.getDouble("x") ?? 0.8, y = call.getDouble("y") ?? 0.14
+        let css = (call.getObject("css") ?? [:]).compactMapValues { $0 as? String }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                HibiSky.shared.set(on: on, dark: dark, day: HibiSky.sky(day), night: HibiSky.sky(night), sun: UnitPoint(x: x, y: y))
+                var vars: [String: String] = [:]
+                if day.count == 4 { vars = ["--hs1": day[0], "--hs2": day[1], "--hs3": day[2], "--hsl": day[3], "--hsx": "\(x * 100)%", "--hsy": "\(y * 100)%"] }
+                for (web, key) in [(EdgeWebController.jam, "jam"), (EdgeWebController.gyoukai, "gyoukai")] {
+                    web.setLook(on ? .init(css: css[key] ?? "", dark: dark, vars: vars) : .init())
+                }
+            }
+            call.resolve()
+        }
+    }
+
     @objc func edgeOpen(_ call: CAPPluginCall) {
-        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false
+        let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+        var rect: CGRect?
+        if let r = call.getObject("rect") {
+            let n: (String) -> CGFloat = { CGFloat((r[$0] as? NSNumber)?.doubleValue ?? 0) }
+            if n("w") > 0 { rect = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) }
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
-                let target: EdgeAppHost? = app == "yoi" ? EdgeApps.orbit : app == "music" ? EdgeApps.music : nil
-                if let t = target, t.isOpen { EdgeApps.watch.close(); return true }
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
-                guard let t = target, !wait else { return false }
-                t.open(vc: vc)
+                let target = EdgeApps.host(app)
+                if app == "jam" { EdgeWebController.jam.setURL(page) } else if app == "dine" { EdgeWebController.dine.setURL(page) }
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close(to: target == nil ? rect : nil) }
+                guard let t = target else { return false }
+                if t.isOpen, wait { return true }
+                guard !wait else { return false }
+                if app == "music", player { MuHost.reveal() }
+                if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
+                else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
+                else { t.open(vc: vc, from: rect) }
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// ミュージックのいまの曲 → { title, artist, art, playing }（鳴らしていなければ空）
+    @objc func musicNow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.now }) }
+    }
+
+    /// { key: "toggle" | "next" | "prev" } → 操作したあとの曲
+    @objc func musicDo(_ call: CAPPluginCall) {
+        let key = call.getString("key") ?? ""
+        DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.press(key); return MuHost.now }) }
+    }
+
+    /// 3つのボタンの「戻る」：上に出ているアプリの中で1つ戻る → { handled }（戻るところがなければ false）
+    @objc func edgeBack(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let done: Bool = MainActor.assumeIsolated { EdgeAppHost.top?.back?() ?? false }
+            call.resolve(["handled": done])
+        }
+    }
+
+    /// { on, light, height }：ホーム画面とそこから開いたアプリの、下の3つのボタン。押されたら "nav" { key, shot }
+    @objc func navSet(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, light = call.getBool("light") ?? false, height = CGFloat(call.getDouble("height") ?? 56)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
+            MainActor.assumeIsolated {
+                self.watchEdge()
+                let n = HibiNav.shared
+                if n.onTap == nil { n.onTap = { [weak self] key, shot in self?.notifyListeners("nav", data: ["key": key, "shot": shot ?? ""]) } }
+                n.set(on: on, light: light, height: height, in: root)
+            }
+            call.resolve()
+        }
+    }
+
+    /// { on, items: [{ key, label, symbol, image }], double, long, opacity }：画面に浮かぶボタン。えらばれたら "assist" { key }
+    @objc func assistSet(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, double = call.getString("double") ?? "", long = call.getString("long") ?? "", opacity = CGFloat(call.getDouble("opacity") ?? 0.4)
+        let items = (call.getArray("items") ?? []).compactMap { x -> HibiAssist.Item? in
+            guard let o = x as? [String: Any], let key = o["key"] as? String else { return nil }
+            return HibiAssist.Item(key: key, label: o["label"] as? String ?? "", symbol: o["symbol"] as? String ?? "", image: o["image"] as? String ?? "")
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
+            MainActor.assumeIsolated {
+                self.watchEdge()
+                let a = HibiAssist.shared
+                if a.onPick == nil { a.onPick = { [weak self] key in self?.notifyListeners("assist", data: ["key": key]) } }
+                a.set(on: on, items: items, double: double, long: long, opacity: opacity, in: root)
+            }
+            call.resolve()
         }
     }
 

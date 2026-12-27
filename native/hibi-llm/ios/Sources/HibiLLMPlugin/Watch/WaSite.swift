@@ -21,7 +21,8 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.mediaTypesRequiringUserActionForPlayback = place == .reels ? [] : .audio
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         config.userContentController.addUserScript(WKUserScript(source: Self.tidy, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
+        let frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+        web = place == .reels ? WaFlatWeb(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
         super.init()
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -105,6 +106,20 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    /// リールの映像の下に空いている高さ。止まっている映像が見えないときは nil
+    func gap() async -> CGFloat? { (try? await web.callAsyncJavaScript(Self.measure, arguments: [:], in: nil, contentWorld: .defaultClient) as? Double).map { CGFloat($0) } }
+
+    static let measure = #"""
+    var l = document.querySelectorAll('video'), H = innerHeight;
+    for (var i = 0; i < l.length; i++) for (var e = l[i], n = 0; e && e !== document.body && n < 8; e = e.parentElement, n++) {
+      var r = e.getBoundingClientRect();
+      if (r.height < H * 0.6 || r.width < innerWidth * 0.8) { if (r.bottom < 0 || r.top > H) break; continue; }
+      if (Math.abs(r.top) < 3 && H - r.bottom >= 0 && H - r.bottom <= 170) return H - r.bottom;
+      break;
+    }
+    return null;
+    """#
+
     static let tidy = #"""
     (function () {
       var s = document.createElement('style'); s.textContent = '[wa-off]{display:none!important}'; document.documentElement.appendChild(s);
@@ -120,6 +135,12 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
       look(); setInterval(look, 700);
     })();
     """#
+}
+
+/// 画面のはしの余白（iPhone のバーのところ）を、サイトに伝えないページ。
+/// 伝えると、サイトがそのぶん映像を小さくして、置き場所の高さを変えるたびに空きも変わってしまう
+private final class WaFlatWeb: WKWebView {
+    override var safeAreaInsets: UIEdgeInsets { .zero }
 }
 
 /// サイトの置き場所

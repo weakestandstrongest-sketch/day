@@ -160,7 +160,7 @@ struct MuGridCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: item.kind == "artist" ? 300 : 12, style: .continuous))
                 .padding(.bottom, 4)
             Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text(item.sub.isEmpty ? item.artist : item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 4) { MuHeart(item: item); Text(item.sub.isEmpty ? item.artist : item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         .contentShape(Rectangle())
     }
@@ -310,12 +310,12 @@ struct MuScroll<Trailing: View, Content: View>: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .overlay(alignment: .top) { // 時計の下に、流れてきた文字が重ならないように
             GeometryReader { geo in
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.8), location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                MuVeil()
                     .frame(height: geo.safeAreaInsets.top + 10).ignoresSafeArea(edges: .top)
             }
             .allowsHitTesting(false)
         }
-        .background(Color.black)
+        .background(MuGround())
     }
 }
 
@@ -355,6 +355,7 @@ struct MuLibraryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 row("star.fill", "お気に入り") { nav.go(.liked) }
                 row("clock.arrow.circlepath", "履歴") { nav.go(.history) }
+                row("opticaldisc.fill", "レコード棚") { player.wantsRecord = true; player.loadLyrics(); withAnimation(MuLook.spring) { player.showPlayer = true } }
                 if player.signedIn {
                     row("hand.thumbsup.fill", "高く評価した曲") { nav.go(.item(MuItem(kind: "playlist", id: "VLLM", title: "高く評価した曲", playlist: "LM"))) }
                     row("music.note.list", "プレイリスト") { nav.go(.page(id: "FEmusic_liked_playlists", params: "", title: "プレイリスト")) }

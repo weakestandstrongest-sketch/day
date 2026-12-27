@@ -10,7 +10,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
     /// Jam：URL は ひび手帳の設定から。下のバー：ホーム・トーク・予定・投票・グループ
     static let jam = EdgeWebController(
         name: "Jam", url: nil,
-        hint: "Jam の URL がまだ入っていません。\n\nひび手帳に戻って（右端から左へスワイプ）、\n設定 → iPhoneとの連携 →「Jam の URL」に入れてください。",
+        hint: "Jam の URL がまだ入っていません。\n\nひび手帳に戻って（下の ○ のボタン）、\n設定 → iPhoneとの連携 →「Jam の URL」に入れてください。",
         bar: TabSpec(bar: "nav.fixed[aria-label=\"メインナビゲーション\"]", items: "nav.fixed[aria-label=\"メインナビゲーション\"] a[href]", key: "href",
                      symbols: ["/": "house", "/talk": "bubble.left.and.bubble.right", "/calendar": "calendar", "/polls": "chart.bar.xaxis", "/groups": "person.3"],
                      hideWhen: ".jam-splash")) // 起動のアニメーション（Jam のロゴ）のあいだは隠す
@@ -23,7 +23,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
     /// Dine（ごはん探し：リポジトリ eat）：日記のフォークとナイフのボタンから。URL は 設定 → ごはん（Dine）
     static let dine = EdgeWebController(
         name: "Dine", url: nil,
-        hint: "Dine の URL がまだ入っていません。\n\nひび手帳に戻って（左端から右へスワイプ）、\n設定 →「ごはん（Dine）」に入れてください。",
+        hint: "Dine の URL がまだ入っていません。\n\nひび手帳に戻って（下の ○ のボタン）、\n設定 →「ごはん（Dine）」に入れてください。",
         glass: [GlassSpec(sel: "#search-form button[type=submit]", title: "検索", tinted: true),
                 GlassSpec(sel: "#here", symbol: "location.fill", title: "現在地"),
                 GlassSpec(sel: "#detail-close", symbol: "xmark"),
@@ -74,14 +74,9 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.allowsInlineMediaPlayback = true
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         config.preferences.isFraudulentWebsiteWarningEnabled = true
-        if let spec = barSpec {
-            config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeBar")
-            config.userContentController.addUserScript(WKUserScript(source: Self.barScript(spec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        }
-        if !glassSpec.isEmpty {
-            config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeGlass")
-            config.userContentController.addUserScript(WKUserScript(source: Self.glassScript(glassSpec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        }
+        if barSpec != nil { config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeBar") }
+        if !glassSpec.isEmpty { config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeGlass") }
+        addScripts(config.userContentController)
         let w = WKWebView(frame: .zero, configuration: config)
         w.navigationDelegate = self
         w.uiDelegate = self
@@ -134,12 +129,73 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
             g.install(on: self)
             glass = g
         }
+        dress()
         if let url {
             web.load(URLRequest(url: url)) // 初めて開くときに読み込む
             showMessage(nil)
         } else {
             showMessage(hint)
         }
+    }
+
+    // MARK: ひび手帳の「光」の見た目
+
+    /// ページに入れる見た目（ひび手帳の index.html から送られてくる）。css が空なら、ページの元の見た目のまま
+    struct Look: Equatable {
+        var css = ""
+        var dark = true
+        var vars: [String: String] = [:] // 空の色（--hs1 など）
+    }
+    private var look = Look()
+
+    func setLook(_ new: Look) {
+        guard new != look else { return }
+        look = new
+        guard isViewLoaded else { return } // まだ開いていなければ、開くときに入る
+        let uc = web.configuration.userContentController
+        uc.removeAllUserScripts()
+        addScripts(uc)
+        dress()
+        web.evaluateJavaScript(Self.lookScript(new), in: nil, in: .defaultClient) { _ in }
+    }
+
+    /// 画面の明るさをひび手帳にそろえ、読み込み中・引っぱったときに見える地も空の色にする
+    private func dress() {
+        let on = !look.css.isEmpty
+        overrideUserInterfaceStyle = on ? (look.dark ? .dark : .light) : .unspecified
+        let ground = on ? Color.hibi(look.vars["--hs1"]).map { UIColor($0) } ?? .systemBackground : .systemBackground
+        view.backgroundColor = ground
+        web.backgroundColor = ground
+        web.scrollView.backgroundColor = ground
+    }
+
+    private func addScripts(_ uc: WKUserContentController) {
+        if !look.css.isEmpty { uc.addUserScript(WKUserScript(source: Self.lookScript(look), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)) }
+        if let spec = barSpec { uc.addUserScript(WKUserScript(source: Self.barScript(spec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
+        if !glassSpec.isEmpty { uc.addUserScript(WKUserScript(source: Self.glassScript(glassSpec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
+    }
+
+    private static func lookScript(_ look: Look) -> String {
+        let cfg: [String: Any] = ["css": look.css, "mode": look.dark ? "d" : "l", "vars": look.vars]
+        let json = (try? JSONSerialization.data(withJSONObject: cfg)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        return """
+        (function (C) {
+          window.__hibiLook = C;
+          function put() {
+            var C = window.__hibiLook, h = document.documentElement; if (!h) return;
+            var st = document.getElementById('hibiLook');
+            if (!C.css) { if (st) st.remove(); h.removeAttribute('data-hk'); return; }
+            if (!st) { st = document.createElement('style'); st.id = 'hibiLook'; }
+            var text = 'html[data-hk]{' + Object.keys(C.vars).map(function (k) { return k + ':' + C.vars[k]; }).join(';') + '}' + C.css;
+            if (st.textContent !== text) st.textContent = text;
+            var to = document.head || h; if (st.parentNode !== to) to.appendChild(st);
+            if (h.getAttribute('data-hk') !== C.mode) h.setAttribute('data-hk', C.mode);
+          }
+          put();
+          if (window.__hibiLookOn) return; window.__hibiLookOn = 1;
+          document.addEventListener('DOMContentLoaded', put); addEventListener('load', put); setInterval(put, 1500);
+        })(\(json));
+        """
     }
 
     // MARK: Liquid Glass のバー
@@ -267,6 +323,9 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let hidden = (o["hidden"] as? Bool) ?? true
         if hidden != tb.state.hidden { tb.setHidden(hidden) }
     }
+
+    /// 前のページへ（3つのボタンの「戻る」）
+    func goBack() -> Bool { guard isViewLoaded, web.canGoBack else { return false }; web.goBack(); return true }
 
     private func tapTab(_ key: String) {
         let arg = (try? JSONSerialization.data(withJSONObject: [key])).map { String(decoding: $0, as: UTF8.self) } ?? "[\"\"]"

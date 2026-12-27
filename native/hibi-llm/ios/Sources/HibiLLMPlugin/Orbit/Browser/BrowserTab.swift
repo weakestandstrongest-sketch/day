@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import Observation
 import UIKit
@@ -23,6 +24,8 @@ final class BrowserTab: Identifiable {
     let isPrivate: Bool
 
     @ObservationIgnored let webView: WKWebView
+    /// 下に引っ張って読み込み直す
+    @ObservationIgnored let pull = PagePull()
     @ObservationIgnored private var coordinator: TabCoordinator?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     /// まだ読み込んでいない（復元したタブは、開くまで読み込まない）
@@ -71,7 +74,7 @@ final class BrowserTab: Identifiable {
         self.coordinator = coordinator
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator
-        coordinator.installRefreshControl(on: webView)
+        coordinator.watchPull(on: webView)
 
         observeWebView()
         if let url {
@@ -98,6 +101,8 @@ final class BrowserTab: Identifiable {
     }
 
     func reload() { webView.reload() }
+    /// ページの上の地の色に合わせた、浮かべるものの色
+    var pageTint: Color? { (webView.themeColor ?? webView.underPageBackgroundColor)?.lifted }
 
     func findInPage() {
         webView.findInteraction?.presentFindNavigator(showingReplace: false)
@@ -206,7 +211,11 @@ final class BrowserTab: Identifiable {
             webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
                 let y = scrollView.contentOffset.y
                 let dragging = scrollView.isDragging || scrollView.isDecelerating
-                MainActor.assumeIsolated { self?.scrolled(to: y, dragging: dragging) }
+                let down = -(y + scrollView.adjustedContentInset.top), finger = scrollView.isTracking && scrollView.isDragging && !scrollView.isZooming
+                MainActor.assumeIsolated {
+                    self?.scrolled(to: y, dragging: dragging)
+                    self?.pull.moved(down, finger: finger) { self?.pageTint }
+                }
             },
         ]
     }
@@ -263,33 +272,31 @@ final class BrowserTab: Identifiable {
 @MainActor
 final class TabCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     weak var tab: BrowserTab?
-    private let refreshControl = UIRefreshControl()
 
     init(tab: BrowserTab) {
         self.tab = tab
         super.init()
     }
 
-    func installRefreshControl(on webView: WKWebView) {
-        refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
-        webView.scrollView.refreshControl = refreshControl
+    func watchPull(on webView: WKWebView) {
+        webView.scrollView.alwaysBounceVertical = true
+        webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(pulled(_:)))
     }
 
-    @objc private func pullToRefresh() {
-        tab?.reload()
+    @objc private func pulled(_ g: UIPanGestureRecognizer) {
+        guard let tab else { return }
+        switch g.state {
+        case .ended: if tab.pull.released() { tab.reload() }
+        case .cancelled, .failed: tab.pull.cancelled()
+        default: break
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        refreshControl.endRefreshing()
         tab?.didFinishNavigation()
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        refreshControl.endRefreshing()
-    }
-
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        refreshControl.endRefreshing()
         // HTTPS に切り替えて開こうとしたサイトがつながらなかった → 暗号化されていないことを知らせて、選んでもらう
         let ns = error as NSError
         guard let tab, ns.domain == NSURLErrorDomain,

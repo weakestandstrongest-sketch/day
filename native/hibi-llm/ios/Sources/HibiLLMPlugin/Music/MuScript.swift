@@ -30,6 +30,9 @@ enum MuScript {
     for (var k in o) { var r = find(o[k], key, (depth || 0) + 1); if (r !== null) return r; }
     return null;
   }
+  function all(o, key) { // 深いところにあるもの全部
+    var out = []; (function go(x, d) { if (!x || typeof x !== 'object' || d > 24) return; for (var k in x) { if (k === key) out.push(x[k]); else go(x[k], d + 1); } })(o, 0); return out;
+  }
   // 「曲 • アーティスト • アルバム • 4:05」のような並びから、必要なものを拾う
   function credits(rs, it) {
     rs.forEach(function (r) {
@@ -39,7 +42,12 @@ enum MuScript {
       else if (secs(r.text)) it.dur = secs(r.text);
     });
   }
+  // 行に「高く評価」の印が付いていれば true・付いていないとわかれば false（書いていなければ、そのまま）
+  function likedOf(menu, it) {
+    arr(menu && menu.menuRenderer && menu.menuRenderer.topLevelButtons).forEach(function (b) { var s = b.likeButtonRenderer && b.likeButtonRenderer.likeStatus; if (s) it.liked = s === 'LIKE'; });
+  }
   function fromMenu(menu, it) {
+    likedOf(menu, it);
     arr(menu && menu.menuRenderer && menu.menuRenderer.items).forEach(function (m) {
       var n = m.menuNavigationItemRenderer, b = n && n.navigationEndpoint && n.navigationEndpoint.browseEndpoint, k = kindOf(b);
       if (k === 'album' && !it.album) it.album = { name: '', id: b.browseId };
@@ -67,7 +75,7 @@ enum MuScript {
     var play = r.overlay && r.overlay.musicItemThumbnailOverlayRenderer && r.overlay.musicItemThumbnailOverlayRenderer.content;
     play = play && play.musicPlayButtonRenderer && play.musicPlayButtonRenderer.playNavigationEndpoint;
     if (b && kindOf(b)) { it.kind = kindOf(b); it.id = b.browseId; it.params = b.params || ''; it.playlist = (play && play.watchPlaylistEndpoint && play.watchPlaylistEndpoint.playlistId) || ''; }
-    else { w = w || (play && play.watchEndpoint); if (!w || !w.videoId) return null; it.kind = 'song'; it.id = w.videoId; it.video = moving(play && play.watchEndpoint) || moving(t0 && t0.navigationEndpoint && t0.navigationEndpoint.watchEndpoint) || moving(w); it.gone = r.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT'; }
+    else { w = w || (play && play.watchEndpoint); if (!w || !w.videoId) return null; it.kind = 'song'; it.id = w.videoId; it.video = moving(play && play.watchEndpoint) || moving(t0 && t0.navigationEndpoint && t0.navigationEndpoint.watchEndpoint) || moving(w); if (r.playlistItemData) it.entry = r.playlistItemData.playlistSetVideoId || ''; it.gone = r.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT'; }
     return it.title ? it : null;
   }
   function card(r) {
@@ -136,6 +144,7 @@ enum MuScript {
   }
   function header(o, page) {
     if (!o) return;
+    if (o.musicEditablePlaylistDetailHeaderRenderer) page.mine = true; // 自分で作ったもの
     if (o.musicEditablePlaylistDetailHeaderRenderer) return header(o.musicEditablePlaylistDetailHeaderRenderer.header, page);
     var h = o.musicResponsiveHeaderRenderer || o.musicImmersiveHeaderRenderer || o.musicVisualHeaderRenderer || o.musicDetailHeaderRenderer || o.musicHeaderRenderer; if (!h) return;
     page.title = text(h.title) || page.title; page.sub = text(h.subtitle); page.sub2 = text(h.secondSubtitle);
@@ -211,11 +220,40 @@ enum MuScript {
     },
     lyrics: async function (id) { var j = await call('browse', { browseId: id }), d = find(j, 'musicDescriptionShelfRenderer', 0); return JSON.stringify({ text: text(d && d.description), from: text(d && d.footer) }); },
     like: async function (id, on) { await call(on ? 'like/like' : 'like/removelike', { target: { videoId: id } }); return 'ok'; },
+    // 自分で作ったプレイリスト：YouTube Music の「再生リストに追加」と同じ一覧に、ライブラリの絵と曲数を足す
+    own: async function (id) {
+      var none = function () { return null; }, got = await Promise.all([call('playlist/get_add_to_playlist', { videoIds: [id] }).catch(none), call('browse', { browseId: 'FEmusic_liked_playlists' }).catch(none)]);
+      if (!got[0] && !got[1]) throw new Error('offline');
+      var cards = {}, out = [], skip = /^(LM|SE|WL)$/;
+      all(got[1], 'musicTwoRowItemRenderer').forEach(function (r) {
+        var i = items([{ musicTwoRowItemRenderer: r }])[0]; if (!i || i.kind !== 'playlist') return; var k = i.id.replace(/^VL/, '');
+        cards[k] = { id: k, title: i.title, sub: i.sub.split(' • ').filter(function (x) { return /\d/.test(x) && /曲|本|track|song/.test(x); }).pop() || '', art: i.art, has: false, mine: /"(playlistEditorEndpoint|deletePlaylistEndpoint)"/.test(JSON.stringify(r.menu || {})) };
+      });
+      all(got[0], 'playlistAddToOptionRenderer').forEach(function (r) { var k = r.playlistId, c = cards[k] || {}; if (!k || skip.test(k) || out.some(function (o) { return o.id === k; })) return; out.push({ id: k, title: text(r.title) || c.title || '', sub: c.sub || '', art: c.art || '', has: r.containsSelectedVideos === 'ALL' }); });
+      Object.keys(cards).forEach(function (k) { var c = cards[k]; if (c.mine && !skip.test(k) && !out.some(function (o) { return o.id === k; })) out.push({ id: k, title: c.title, sub: c.sub, art: c.art, has: false }); });
+      return JSON.stringify(out);
+    },
+    add: async function (list, id) {
+      var j = await call('browse/edit_playlist', { playlistId: list, actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: id, dedupeOption: 'DEDUPE_OPTION_CHECK' }] });
+      return /SUCCEEDED/.test(j.status || '') ? 'ok' : /DEDUPE_OPTION|confirmDialog/.test(JSON.stringify(j)) ? 'dup' : 'no';
+    },
+    // entry は、プレイリストの中での1曲ごとの番号。わからないときは、中を順に見て探す
+    remove: async function (list, id, entry) {
+      var found = entry ? [entry] : [];
+      for (var p = found.length ? null : parse(await call('browse', { browseId: 'VL' + list })), n = 0; p && n < 20; n++) {
+        p.shelves.forEach(function (s) { s.items.forEach(function (i) { if (i.id === id && i.entry) found.push(i.entry); }); });
+        var c = p.shelves.map(function (s) { return s.style === 'rows' && s.cont; }).filter(Boolean)[0]; if (found.length || !c) break;
+        var a = contArgs(c); p = parse(await call('browse', a[0], a[1]));
+      }
+      var j = await call('browse/edit_playlist', { playlistId: list, actions: found.length ? found.map(function (e) { return { action: 'ACTION_REMOVE_VIDEO', setVideoId: e, removedVideoId: id }; }) : [{ action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: id }] });
+      return /SUCCEEDED/.test(j.status || '') ? 'ok' : 'no';
+    },
+    create: async function (title, id) { var j = await call('playlist/create', { title: title, privacyStatus: 'PRIVATE', videoIds: [id] }); return j.playlistId ? 'ok' : 'no'; },
     account: async function () { var j = await call('account/account_menu', {}), a = find(j, 'activeAccountHeaderRenderer', 0); return JSON.stringify({ name: text(a && a.accountName), art: art(a && a.accountPhoto) }); }
   };
 
   // ---- プレーヤー
-  var want = null, next = [], over = false, held = false, rate = 1, sent = 0, loads = 0;
+  var want = null, next = [], over = false, held = false, early = 0, loadAt = 0, rate = 1, sent = 0, loads = 0;
   function P() { return document.getElementById('movie_player'); }
   function V() { return document.querySelector('#movie_player video') || document.querySelector('video'); }
   function post(o) { try { window.webkit.messageHandlers.muEvent.postMessage(o); } catch (e) {} }
@@ -239,7 +277,7 @@ enum MuScript {
     on('seekto', function (d) { mu.seek(d.seekTime); }); on('seekforward', null); on('seekbackward', null);
   }
   function load(it, at) {
-    want = it; over = held = false; var p = P(), n = ++loads; if (!p || !p.loadVideoById) return 'none';
+    want = it; over = held = false; early = 0; loadAt = Date.now(); var p = P(), n = ++loads; if (!p || !p.loadVideoById) return 'none';
     handlers(); info(); p.loadVideoById(it.id, at || 0); if (p.playVideo) p.playVideo(); if (p.unMute) p.unMute();
     [600, 1800, 4000].forEach(function (t) { setTimeout(function () { if (n !== loads) return; info(); var v = V(); if (v) v.playbackRate = rate; if (v && v.paused && !held && mine() === it.id && !v.currentTime) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } }, t); });
     setTimeout(function () { // 鳴らせない曲（地域・年齢の制限など）
@@ -251,9 +289,14 @@ enum MuScript {
   function step() { var n = next.shift(); if (!n) return; load(n, 0); post({ name: 'moved', id: n.id }); }
   mu.play = function (it, after, at) { next = arr(after); return load(it, at); };
   // アプリからの知らせは遅れて届くことがある：もう別の曲に進んでいたら聞かず、終わって待っていたらすぐ始める
-  mu.next = function (list, now) { if (!want || want.id !== now) return; next = arr(list); if (over) step(); };
-  mu.pause = function () { held = true; var v = V(); if (v) v.pause(); };
-  mu.resume = function () { held = false; var v = V(); if (v) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } };
+  mu.next = function (list, now) { if (!want || want.id !== now) return; next = arr(list); if (over && !held) step(); };
+  mu.pause = function () {
+    held = true; if (window.__orbitMedia && __orbitMedia.stop) __orbitMedia.stop();
+    // 読み込んでいる途中に止めた：読み込みが終わると鳴り出すので、プレーヤーにも止めると伝えて、しばらく見張る
+    var v = V(), p = P(); if (!over && (!v || v.readyState < 3 || Date.now() - loadAt < 3000)) { early = Date.now(); if (p && p.pauseVideo) p.pauseVideo(); }
+    if (v) v.pause();
+  };
+  mu.resume = function () { held = false; var v = V(); if (early) { early = 0; if (P() && P().playVideo) P().playVideo(); } if (v) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } };
   mu.seek = function (t) { var p = P(), v = V(); if (p && p.seekTo) p.seekTo(t, true); else if (v) v.currentTime = t; setTimeout(function () { tell('time'); }, 150); };
   // 映像を、このページいっぱいに出す（ページは動画の置き場所に移されている）。上にある部品ごと押し広げる
   var staged = false;
@@ -278,13 +321,14 @@ enum MuScript {
   window.addEventListener('webkitendfullscreen', function () { [100, 500].forEach(function (t) { setTimeout(function () { var v = V(); if (v && v.paused && !v.ended && Date.now() - haltedAt < 1200) mu.resume(); }, t); }); }, true);
   mu.full = function () { var v = V(); if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen(); };
   mu.rate = function (r) { rate = r; var v = V(); if (v) v.playbackRate = r; };
+  mu.now = function () { return { id: mine(), v: V(), ad: ad(), since: Date.now() - loadAt }; }; // MuListen が使う
   mu.stop = function () { next = []; over = false; mu.pause(); want = null; };
   mu.state = function () { var v = V(); return JSON.stringify({ player: !!(P() && P().loadVideoById), id: mine(), want: want && want.id, t: v && v.currentTime, d: v && v.duration, paused: v && v.paused, muted: v && v.muted, status: P() && P().getPlayerResponse && (P().getPlayerResponse() || {}).playabilityStatus }); };
   window.addEventListener('ended', function (e) {
     if (!want || e.target !== V() || ad()) return; e.stopImmediatePropagation(); // ページが自分の次の曲へ進まないように
     tell('ended'); over = true; if (!held) step();
   }, true);
-  ['playing', 'pause', 'waiting', 'seeked', 'durationchange'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.target === V()) { if (n === 'playing') { over = held = false; info(); if (e.target.playbackRate !== rate) e.target.playbackRate = rate; } tell(n); } }, true); });
+  ['playing', 'pause', 'waiting', 'seeked', 'durationchange'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.target === V()) { if (n === 'playing' && held && Date.now() - early < 10000) { e.target.pause(); return; } if (n === 'playing') { over = held = false; info(); if (e.target.playbackRate !== rate) e.target.playbackRate = rate; } tell(n); } }, true); });
   window.addEventListener('timeupdate', function (e) { if (e.target === V() && Date.now() - sent > 450) tell('time'); }, true);
   Object.defineProperty(window, '__mu', { value: mu });
 })();

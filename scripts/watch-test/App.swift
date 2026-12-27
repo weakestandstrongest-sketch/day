@@ -11,6 +11,11 @@ var o=document.createElement('div'),q=document.createElement('div');o.style.cssT
 })();
 """#
 
+/// Instagram のリールのページに似せた形：1つの高さは、画面から下のバー（46 と画面のはしの余白）を引いたもの
+let fake = """
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0;background:#000;color:#fff;font:15px sans-serif}.s{height:calc(100dvh - 46px - env(safe-area-inset-bottom));overflow-y:auto;scroll-snap-type:y mandatory}.i{height:100%;position:relative;scroll-snap-align:start;background:linear-gradient(#a33,#36a)}video{width:100%;height:100%;object-fit:cover;display:block}.i:after{content:'';position:absolute;inset:0;border:4px solid #ff0;pointer-events:none}p{position:absolute;left:16px;bottom:14px;margin:0;z-index:2}</style><div class=s><div class=i><video></video><p>● username ・ フォロー<br>説明の文がここに入る</p></div><div class=i><video></video><p>2</p></div></div>
+"""
+
 @main final class Delegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -20,15 +25,16 @@ var o=document.createElement('div'),q=document.createElement('div');o.style.cssT
 
 /// ひび手帳のかわりの画面。すぐにミュージックを開く
 final class Base: UIViewController {
-    var mocked = false
+    var mocked = false, faked = false
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemIndigo
         for k in ["wa.genres", "wa.searches", "wa.going", "wa.later"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1)); EdgeApps.music.open(vc: self)
+            try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); EdgeApps.music.open(vc: self)
             while true {
                 try? await Task.sleep(for: .milliseconds(200))
                 if !mocked, let m = WaHost.model { mocked = true; m.film.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
+                if let m = WaHost.model, let r = m.sites[.reels], !faked { faked = true; r.web.stopLoading(); r.web.loadHTMLString(fake, baseURL: URL(string: "https://www.instagram.com/reels/")!) }
                 guard let m = WaHost.model else { try? "music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen)".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8); continue }
                 let film = (try? await m.film.run("var a=[].map.call(document.querySelectorAll('#movie_player'),function(p){return (p.className||'mock').slice(0,30)});return JSON.stringify({s:window.__mu&&JSON.parse(__mu.state()),err:window.__playErr,loads:window.__loads,players:a,up:document.querySelectorAll('[mu-up]').length,url:location.href})") as? String) ?? "-"
                 let home = m.homeState + " items=\(m.home.items.count) given=\(m.given.count) rows=" + m.rows.map { "\($0.key):\($0.value.items.count)" }.sorted().joined(separator: ",")

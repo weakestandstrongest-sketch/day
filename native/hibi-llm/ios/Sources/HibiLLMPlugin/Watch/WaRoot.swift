@@ -46,7 +46,7 @@ struct WaRoot: View {
         switch tab {
         case .home: WaHome(foot: insets.bottom + 80)
         case .video: WaVideos()
-        case .short: WaShorts()
+        case .short: WaShorts(insets: insets)
         case .dm: WaSiteView(site: model.site(.dm), foot: 0).padding(.bottom, model.chatting || model.typing ? 0 : 66).ignoresSafeArea(.container, edges: model.chatting ? [] : .bottom)
         case .search: WaSearch()
         }
@@ -60,12 +60,39 @@ struct WaBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 0) { ForEach([WaModel.Tab.home, .video, .short, .dm], id: \.self) { button($0) } }
-                .padding(4).glass(Capsule(), interactive: true)
+            tabs
             Button { pick(.search) } label: { icon(.search).frame(width: 60, height: 60).contentShape(Circle()) }
                 .buttonStyle(.plain).glass(Circle(), interactive: true).accessibilityLabel("検索").accessibilityAddTraits(model.tab == .search ? .isSelected : [])
         }
         .padding(.horizontal, 18)
+    }
+
+    /// たて長の動画の形（記号にないので、描いて作る）
+    private static let short: UIImage = {
+        let size = CGSize(width: 20, height: 26)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor.black.set()
+            let frame = UIBezierPath(roundedRect: CGRect(x: 2.5, y: 1.5, width: 15, height: 23), cornerRadius: 4.5)
+            frame.lineWidth = 2
+            frame.stroke()
+            let play = UIBezierPath()
+            play.move(to: CGPoint(x: 8, y: 9.5)); play.addLine(to: CGPoint(x: 8, y: 16.5)); play.addLine(to: CGPoint(x: 13.6, y: 13)); play.close()
+            play.fill()
+        }.withRenderingMode(.alwaysTemplate)
+    }()
+
+    @ViewBuilder private var tabs: some View {
+        let list: [WaModel.Tab] = [.home, .video, .short, .dm]
+        if #available(iOS 26.0, *) {
+            LensTabs(tabs: list.map { t in
+                let n = t == .dm ? model.unread : 0
+                return LensTab(id: t.label, symbol: t.symbol, image: t == .short ? Self.short : nil, badge: n, label: n > 0 ? "メッセージ、未読\(n)" : t.label)
+            }, selected: model.tab.label, tint: .white) { id in if let t = list.first(where: { $0.label == id }) { pick(t) } }
+            .frame(height: LensTabs.height)
+        } else {
+            HStack(spacing: 0) { ForEach(list, id: \.self) { button($0) } }
+                .padding(4).glass(Capsule(), interactive: true)
+        }
     }
 
     private func pick(_ tab: WaModel.Tab) {
@@ -156,6 +183,12 @@ struct WaHome: View {
 @MainActor
 enum WaHost {
     private(set) static weak var model: WaModel?
+    /// 3つのボタンの「戻る」：広げた動画を小さくできたら true
+    static func goBack() -> Bool {
+        guard let m = model, m.wide else { return false }
+        withAnimation(MuLook.spring) { m.wide = false }
+        return true
+    }
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true
         let m = WaModel()

@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testShort", "testTabs"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testFit", "testFit2"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -14,7 +14,7 @@ jobs:
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp -R $P/Watch W/src/Watch; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift W/src/
+          mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp -R $P/Watch W/src/Watch; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift $P/HibiAssist.swift $P/HibiNav.swift $P/HibiSky.swift W/src/
           python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
           cp scripts/watch-test/App.swift W/src/; cp scripts/watch-test/UITests.swift W/tests/; cp scripts/watch-test/project.yml W/
           cd W; xcodegen -q

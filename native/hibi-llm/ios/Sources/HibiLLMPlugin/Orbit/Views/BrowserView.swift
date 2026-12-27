@@ -190,6 +190,7 @@ struct BrowserView: View {
                             .allowsHitTesting(false)
                     }
                     .overlay(alignment: .top) { LoadBar(tab: tab).id(tab.id).padding(.top, -2) }
+                    .overlay { PullDrop(pull: tab.pull, top: geo.safeAreaInsets.top).id(tab.id) }
             } else {
                 StartPageView()
             }

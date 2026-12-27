@@ -59,3 +59,8 @@ final class MuUITests: XCTestCase {
         tap("検索"); sleep(3); shot("search"); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap(); f.typeText("neko"); sleep(3); shot("suggest"); f.typeText("\n") }; sleep(6); tell("results"); shot("results"); tap("X で探す"); sleep(8); shot("x-search"); tell("end")
     }
 }
+
+extension MuUITests {
+    func testFit() { start(); sleep(6); go("短い動画", "tab=short"); sleep(14); tell("short"); shot("short"); app.swipeUp(); sleep(7); shot("short2"); tap("リール"); sleep(9); shot("reels"); sleep(5); shot("reels-later"); tap("ショート"); sleep(4); tell("back"); shot("back") }
+    func testFit2() { testFit() }
+}

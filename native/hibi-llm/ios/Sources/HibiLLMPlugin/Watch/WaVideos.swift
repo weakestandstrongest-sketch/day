@@ -118,7 +118,7 @@ private struct WaFront: View {
             if !model.going.isEmpty { WaRow(title: "続きを見る", items: model.going.map(\.item), going: true) }
             if feed.count > 1 { WaRow(title: "あなたへ", items: Array(feed.dropFirst().prefix(12))) }
             if !model.later.isEmpty { WaRow(title: "あとで見る", items: model.later) }
-            shorts
+            if !model.hideShorts { shorts }
             if let subs = model.rows["subs"]?.videos, !subs.isEmpty { WaRow(title: "登録チャンネルの新作", items: Array(subs.prefix(20))) }
             if model.homeState == "ok" {
                 ForEach(model.genres.dropFirst().prefix(8)) { g in WaGenreRow(genre: g, skip: feed.isEmpty && g == first ? lead?.id : nil) { pick(g) } }
@@ -136,7 +136,12 @@ private struct WaFront: View {
         let list = model.home.shorts.isEmpty ? model.shorts : model.home.shorts
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                WaTitle(text: "ショート")
+                HStack(alignment: .lastTextBaseline) {
+                    WaTitle(text: "ショート")
+                    Spacer()
+                    Menu { Button("ショートを隠す", systemImage: "eye.slash") { withAnimation(MuLook.spring) { model.hideShorts = true }; model.say("ショートを隠しました。検索の画面の、右上の人のマークから戻せます") } } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary).frame(width: 44, height: 30).contentShape(Rectangle()) }
+                        .padding(.trailing, 10).accessibilityLabel("ショートのメニュー")
+                }
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 10) {
                         ForEach(list.prefix(20)) { s in
