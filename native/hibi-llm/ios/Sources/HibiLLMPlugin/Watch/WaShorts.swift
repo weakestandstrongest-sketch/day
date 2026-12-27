@@ -56,15 +56,18 @@ struct WaShortPage: View {
     @State private var channel = false
     @State private var flash = false
     @State private var freeAt = Date.distantPast
+    @State private var tall: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
             // 9:16 の映像を、はしを切らずに横いっぱいまで。たて長の画面では、時計の下から始める
             let h = geo.size.height, high = min(h, geo.size.width * 16 / 9), w = high * 9 / 16, y = min(top, h - high)
+            // コメントを出しているあいだは、映像を縮めて、シートの上に丸ごと見せる
+            let k = talk ? max(0.2, (h * 0.4 - y - 10) / high) : 1, at = UnitPoint(x: 0.5, y: y / max(1, h))
             ZStack {
                 Color.black
-                WaArt(item: item).frame(width: w, height: high).frame(maxHeight: .infinity, alignment: .top).offset(y: y)
-                if on { MuScreen(engine: model.film).frame(width: w, height: high).opacity(model.shown ? 1 : 0).frame(maxHeight: .infinity, alignment: .top).offset(y: y) }
+                WaArt(item: item).frame(width: w, height: high).frame(maxHeight: .infinity, alignment: .top).offset(y: y).scaleEffect(k, anchor: at)
+                if on { MuScreen(engine: model.film).frame(width: w, height: high).opacity(model.shown ? 1 : 0).frame(maxHeight: .infinity, alignment: .top).offset(y: y).scaleEffect(k, anchor: at) }
                 // 右のボタンと下のバーのところでは、長押しを受け取らない
                 if on { WaHold(on: true) { v in model.hold(v); if !v { freeAt = Date() } }.padding(.top, 110).padding(.bottom, 290).padding(.trailing, 70).frame(width: geo.size.width, height: h) }
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18), .init(color: .clear, location: 0.62), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
@@ -72,15 +75,17 @@ struct WaShortPage: View {
                 if on, model.waiting, !model.shown { ProgressView().controlSize(.large).tint(.white) }
                 if flash { Image(systemName: "hand.thumbsup.fill").font(.system(size: 80)).shadow(radius: 12).transition(.scale(scale: 0.5).combined(with: .opacity)).allowsHitTesting(false) }
             }
-            .frame(width: geo.size.width, height: h).clipped()
+            .frame(width: geo.size.width, height: h).clipped().animation(MuLook.spring, value: talk)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { like(true) }
             .onTapGesture { guard on, !model.fast, Date().timeIntervalSince(freeAt) > 0.4 else { return }; Haptic.tap(); withAnimation(MuLook.spring) { model.toggle() } }
-            .overlay(alignment: .bottom) { words.padding(.bottom, 116).opacity(on && model.fast ? 0 : 1) }
+            .overlay(alignment: .bottom) { words.padding(.bottom, 116).opacity(on && model.fast || talk ? 0 : 1) }
             .overlay(alignment: .top) { if on, model.fast { WaFast(speed: model.speed).padding(.top, 120) } }
         }
         .accessibilityElement(children: .contain)
-        .sheet(isPresented: $talk) { WaCommentSheet(token: item.comments ?? "").environment(model) }
+        .sheet(isPresented: $talk) { WaCommentSheet(token: item.comments ?? "", tall: tall * 0.6).environment(model) }
+        .onChange(of: on) { if !on { talk = false } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
         .sheet(isPresented: $channel) { WaChannel(id: item.byId, name: item.by).environment(model) }
     }
 

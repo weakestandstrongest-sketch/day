@@ -398,6 +398,10 @@ struct WaChannel: View {
 struct WaCommentSheet: View {
     @Environment(WaModel.self) private var model
     let token: String
+    /// 画面の下からの高さ（映像が隠れない、いちばん高いところ）
+    var tall: CGFloat = 0
+    /// 高さの指定には、画面のいちばん下のあき（iPhone のバーのところ）を含めない
+    private var foot: CGFloat { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0 }
     @State private var list: [WaComment] = []
     @State private var cont = ""
     @State private var state = "読み込んでいます"
@@ -422,7 +426,8 @@ struct WaCommentSheet: View {
             }
             .navigationTitle("コメント").toolbarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).preferredColorScheme(.dark)
+        .presentationDetents(tall > 260 ? [.height(tall - foot)] : [.medium, .large]).presentationBackgroundInteraction(tall > 260 ? .enabled : .automatic)
+        .presentationDragIndicator(.visible).preferredColorScheme(.dark)
         .task { if list.isEmpty { await load(token) } }
     }
     private func load(_ t: String) async {

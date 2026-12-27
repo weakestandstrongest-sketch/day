@@ -61,8 +61,11 @@ final class MuUITests: XCTestCase {
 }
 
 extension MuUITests {
-    func testFit() { start(); sleep(6); go("短い動画", "tab=short"); sleep(14); tell("short"); shot("short"); app.swipeUp(); sleep(7); shot("short2"); tap("リール"); sleep(9); shot("reels"); sleep(5); shot("reels-later"); tap("ショート"); sleep(4); tell("back"); shot("back") }
+    func testFit() { start(); sleep(6); go("短い動画", "tab=short"); sleep(14); tell("short"); shot("short"); tap("コメント"); sleep(6); shot("short-talk"); drag((0.5, 0.42), (0.5, 0.98)); sleep(2); app.swipeUp(); sleep(7); shot("short2"); tap("リール"); sleep(9); shot("reels"); sleep(5); shot("reels-later"); tap("ショート"); sleep(4); tell("back"); shot("back") }
     func testFit2() { testFit() }
+    func testTalk() {
+        start(); sleep(12); tap("再生"); sleep(10); tell("playing"); tap("コメント"); sleep(7); shot("talk"); app.swipeUp(); sleep(2); shot("talk-scrolled"); p(0.5, 0.18).tap(); sleep(1); shot("talk-tapped")
+    }
     func testChips() {
         start(); sleep(12); tell("before"); shot("chips"); let bs = app.buttons.allElementsBoundByIndex.filter { $0.frame.minY < 130 && $0.frame.minX >= 0 && $0.frame.maxX < 420 && $0.frame.height > 30 }
         say("chips " + bs.map { "\($0.label)@\(Int($0.frame.midX))" }.joined(separator: " "))
