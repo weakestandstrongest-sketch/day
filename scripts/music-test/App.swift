@@ -54,6 +54,12 @@ struct Shell: View {
                 if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
                 player = p
                 if flagged("assist") { assist() }
+                if flagged("listen") { // 本物の再生で、曲の強弱が届くか
+                    OrbitEmbed.defaults.set(true, forKey: "mu.record"); OrbitEmbed.defaults.set(flagged("two") ? "vinyl" : "water", forKey: "mu.recordLook"); OrbitEmbed.defaults.set(1, forKey: "mu.recordSize")
+                    for _ in 0..<20 { if let r = try? await p.search("indigo la End") { let songs = r.shelves.flatMap(\.items).filter { $0.kind == "song" }; if !songs.isEmpty { p.play(songs, source: "t"); break } }; try? await Task.sleep(for: .seconds(2)) }
+                    try? await Task.sleep(for: .seconds(6)); p.showPlayer = true
+                    Task { for i in 0..<30 { try? await Task.sleep(for: .seconds(4)); let h = (try? await p.engine.run("return __mu.heard()")) as? String ?? "?"; let st = (try? await p.engine.run("return __mu.state()")) as? String ?? "?"; note("LISTEN \(i) pos=\(Int(p.position)) on=\(p.playing) sink=\(p.onSound != nil) \(h) \(st.prefix(260))") }; note("LISTEN done") }
+                }
                 if flagged("queue") {
                     func st(_ t: String) { note("Q \(t) auto=\(p.autoplay) cleared=\(p.cleared) n=\(p.queue.count) i=\(p.index) up=\(p.upcoming.count) dup=\(p.queue.count - Set(p.queue.map(\.item.id)).count) now=\(p.current?.title ?? "-")") }
                     var songs: [MuItem] = []

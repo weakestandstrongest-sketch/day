@@ -182,3 +182,9 @@ extension MuUITests {
     func testQueue() { app.launchArguments = ["mock", "queue"]; app.launch(); for _ in 0..<150 { sleep(2); if log().contains("Q done") { break } }; shot("queue") }
     func testQueue2() { testQueue() }
 }
+
+extension MuUITests {
+    func listen(_ a: [String]) { app.launchArguments = ["listen"] + a; app.launch(); var n = 0; for i in 0..<110 { sleep(2); if log().contains("LISTEN done") { break }; if i % 8 == 7, n < 8 { shot("listen-\(n)"); n += 1 } } }
+    func testListen() { listen([]) }
+    func testListen2() { listen(["two"]) }
+}

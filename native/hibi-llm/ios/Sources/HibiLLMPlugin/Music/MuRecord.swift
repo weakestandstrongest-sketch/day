@@ -28,7 +28,9 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     var size = OrbitEmbed.defaults.object(forKey: "mu.recordSize") as? Int ?? (OrbitEmbed.defaults.bool(forKey: "mu.recordBig") ? 1 : 0) { didSet { OrbitEmbed.defaults.set(size, forKey: "mu.recordSize"); push() } }
     /// 「大きな盤」：左にはみ出すか、波を立てるか
     var spill = OrbitEmbed.defaults.object(forKey: "mu.recordSpill") as? Bool ?? true { didSet { OrbitEmbed.defaults.set(spill, forKey: "mu.recordSpill"); push() } }
-    var waves = OrbitEmbed.defaults.object(forKey: "mu.recordWaves") as? Bool ?? true { didSet { OrbitEmbed.defaults.set(waves, forKey: "mu.recordWaves"); push() } }
+    var waves = OrbitEmbed.defaults.object(forKey: "mu.recordWaves") as? Bool ?? true { didSet { OrbitEmbed.defaults.set(waves, forKey: "mu.recordWaves"); push(); listen() } }
+    /// 波を、鳴っている音に合わせる
+    var listens = OrbitEmbed.defaults.object(forKey: "mu.recordListen") as? Bool ?? true { didSet { OrbitEmbed.defaults.set(listens, forKey: "mu.recordListen"); listen(); if !listens { sound("", 0, [], []) } } }
     /// 盤だけの画面（下の道具を隠す）
     var big: Bool { look == .water && size > 0 }
     @ObservationIgnored private var player: MuPlayer?
@@ -137,6 +139,23 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     }
     @ObservationIgnored private var room: [String: CGFloat] = [:]
 
+    // MARK: 音に合わせる
+
+    /// 波のある見た目を出していて、再生画面が開いているあいだだけ読む
+    func listen() {
+        guard let player else { return }
+        let on = listens && ready && player.showPlayer && (look == .water || look == .vinyl && waves)
+        player.onSound = on ? { [weak self] in self?.sound($0, $1, $2, $3) } : nil
+        player.listen(on, keep: listens)
+    }
+
+    func leave() { player?.onSound = nil; player?.listen(false, keep: listens) }
+
+    private func sound(_ song: String, _ from: Int, _ lo: [Int], _ hi: [Int]) {
+        guard ready, let web else { return }
+        Task { _ = try? await web.callAsyncJavaScript("window.Sound && Sound.add(o)", arguments: ["o": ["song": song, "from": from, "lo": lo, "hi": hi]], contentWorld: .page) }
+    }
+
     // MARK: かける
 
     /// 盤・表紙・再生のボタン：鳴っているアルバムなら止める・続ける。ちがうアルバムなら、はじめからかける
@@ -195,7 +214,7 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "ready":
             ready = true
             if !room.isEmpty { frame(foot: room["foot"] ?? 0, head: room["head"] ?? 0, side: room["side"] ?? 0) }
-            push()
+            push(); listen()
         case "open": if let id = o["id"] as? String { Haptic.tick(); shown = id; push() }
         case "browse", "tick": Haptic.tick()
         case "prev": Haptic.tap(); if isPlaying { player?.previous() }
@@ -247,6 +266,7 @@ private struct MuRecordPage: UIViewRepresentable {
 struct MuRecordFace<More: View>: View {
     @Environment(MuPlayer.self) private var player
     @Environment(MuNav.self) private var nav
+    @Environment(\.scenePhase) private var scene
     let insets: EdgeInsets
     /// 下の道具（歌詞・出力先など）の高さ
     let dock: CGFloat
@@ -284,15 +304,20 @@ struct MuRecordFace<More: View>: View {
         .background(.black)
         .onChange(of: model.big) { withAnimation(MuLook.spring) { big = model.big } }
         .onAppear { nav.hold = true; big = model.big; model.start(player) }
+<<<<<<< HEAD
         .onDisappear { nav.hold = false }
         .task {
             guard flagged("auto") else { return }
             for l in [MuRecordLook.desk, .vinyl, .crate, .water, .desk] { try? await Task.sleep(for: .seconds(16)); note("AUTO -> \(l)"); withAnimation(MuLook.spring) { model.look = l } }
         }
+=======
+        .onDisappear { nav.hold = false; model.leave() }
+>>>>>>> a96fa89 (3.6.0 レコードの波を、鳴っている曲の音に合わせる)
         .onChange(of: player.current) { model.follow() }
         .onChange(of: player.playing) { model.push() }
         .onChange(of: player.waiting) { model.push() }
-        .onChange(of: player.showPlayer) { model.push() }
+        .onChange(of: player.showPlayer) { model.push(); model.listen() }
+        .onChange(of: scene) { if scene == .active { model.push(); model.listen() } }
         .onChange(of: player.lyrics.count) { model.push() }
         .onChange(of: Int(player.position / 5)) { model.push() }
         .onChange(of: model.failed) { if model.failed { player.say("この iPhone では、レコードの画面を出せませんでした"); giveUp() } }
@@ -317,6 +342,9 @@ struct MuRecordFace<More: View>: View {
                 }
                 .pickerStyle(.inline)
                 Toggle(isOn: Binding { model.waves } set: { model.waves = $0 }) { Label("波", systemImage: "water.waves") }
+            }
+            if model.look == .water || model.look == .vinyl && model.waves {
+                Toggle(isOn: Binding { model.listens } set: { model.listens = $0 }) { Label("音に合わせる", systemImage: "waveform") }
             }
         } label: {
             Image(systemName: "paintpalette.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 38, height: 38).glass(Circle(), interactive: true).frame(width: 44, height: 44).contentShape(Circle())
