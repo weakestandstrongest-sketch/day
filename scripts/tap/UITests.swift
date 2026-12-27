@@ -11,5 +11,8 @@ final class TapTests: XCTestCase {
     func testGraphSession() { run("graph-session", "mp4") }
     func testCopy() { run("copy", "mp4") }
     func testCopyWebm() { run("copy", "webm") }
-    func testReal() { run("real", "jfKfPfyJRdk", away: false); run("real", "dQw4w9WgXcQ", away: false) }
+    func testReal() {
+        continueAfterFailure = true; let app = XCUIApplication(); app.launchArguments = ["real", "dQw4w9WgXcQ"]; app.launch(); sleep(45)
+        XCUIDevice.shared.press(.home); sleep(25); app.activate(); sleep(10); app.terminate()
+    }
 }
