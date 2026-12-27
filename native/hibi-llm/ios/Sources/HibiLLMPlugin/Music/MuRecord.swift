@@ -318,6 +318,7 @@ struct MuRecordFace<More: View>: View {
         } label: {
             Image(systemName: "paintpalette.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 38, height: 38).glass(Circle(), interactive: true).frame(width: 44, height: 44).contentShape(Circle())
         }
+        .menuOrder(.fixed)
         .accessibilityLabel("レコードの見た目")
     }
 
