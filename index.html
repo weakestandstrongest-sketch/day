@@ -3130,10 +3130,10 @@ button.toggle .ico{width:18px;height:18px;color:var(--ink-3)}
   background:linear-gradient(155deg,color-mix(in srgb,var(--gl) 35%,#fff) 0,var(--gl) 24%,color-mix(in srgb,var(--gl) 78%,transparent) 60%,var(--gl) 82%,color-mix(in srgb,var(--gl) 50%,#fff) 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 :root.hikari:not(.hk-d) .tk-icon .sq::before{background:linear-gradient(155deg,color-mix(in srgb,var(--c) 60%,#fff) 0,var(--c) 26%,color-mix(in srgb,var(--c) 70%,#fff) 60%,var(--c) 100%)}
-/* 予定：アイコンは使わず、色の棒で（長さは予定の長さ、上から下へ光がうすれる）。押せる幅は棒より広く */
-:root.hikari .tl-item{grid-template-columns:48px 28px minmax(0,1fr) 40px;column-gap:4px;align-items:start;padding:7px 0}
+/* 予定：アイコンは使わず、色の棒で（長さは題名と時刻の文字に合わせる。上から下へ光がうすれる）。押せる幅は棒より広く */
+:root.hikari .tl-item{grid-template-columns:48px 28px minmax(0,1fr) 40px;column-gap:4px;align-items:start;padding:9px 0}
 :root.hikari .tl-item .tm{font-size:13.5px;color:var(--ink-2);padding-top:5px}
-:root.hikari #main .tl-item .pill{width:28px;border-radius:10px;background:none;box-shadow:none;filter:none;opacity:1}
+:root.hikari #main .tl-item .pill{height:auto!important;align-self:stretch;width:28px;border-radius:10px;background:none;box-shadow:none;filter:none;opacity:1}
 :root.hikari .tl-item .pill .ico{display:none}
 :root.hikari .tl-item .pill::before{content:"";position:absolute;left:10px;width:8px;top:3px;bottom:3px;border-radius:8px;--b:color-mix(in srgb,var(--c) 88%,#fff);background:linear-gradient(180deg,var(--b),color-mix(in srgb,var(--b) 42%,transparent));box-shadow:0 0 20px color-mix(in srgb,var(--c) 58%,transparent);transition:transform .25s cubic-bezier(.23,1,.32,1),opacity .3s}
 :root.hikari:not(.hk-d) .tl-item .pill::before{--b:var(--c);box-shadow:0 2px 12px color-mix(in srgb,var(--c) 32%,transparent)}
@@ -3152,6 +3152,7 @@ button.toggle .ico{width:18px;height:18px;color:var(--ink-3)}
 :root.hikari .tl-gap{padding:5px 0 5px 84px}
 :root.hikari .tl-now{padding-left:0;gap:10px;font-size:13.5px}
 :root.hikari .tl-now.num{padding-left:2px}
+:root.hikari .tl-now.in{top:calc(12px + (100% - 24px) * var(--nf))!important}
 :root.hikari .tl-now.in::after{flex:0 0 24px;background:linear-gradient(90deg,transparent,var(--accent))}
 :root.hikari .tl-item:has(.tl-now.in) .tm{opacity:0}
 :root.hikari .tl-now.in::before{left:62px;width:9px;height:9px;margin-left:-.5px;box-shadow:0 0 0 2.5px var(--bg)}
@@ -4140,7 +4141,7 @@ function viewDay() {
     const act = ev.cls ? `data-act="clsOcc" data-id="${ev.cls}" data-d="${d}" data-p="${ev.p}" data-x="${ev.extra || ''}"` : `data-act="editEvent" data-id="${ev.id}" data-d="${d}"`;
     const run = S.timer && S.timer.id === ev.id && S.timer.d === d, act2 = ev.actual && ev.actual[d] ? `・実績 ${dur(ev.actual[d])}` : '';
     const notYet = d > T || (d === T && now < s); // the start time has not come yet
-    tl += `<div class="tl-item${done ? ' done' : ''}${run ? ' running' : ''}${ev.off ? ' cancel' : ''}${ev.extra ? ' extra' : ''}${notYet ? ' future' : ''}" data-s="${s}" data-e="${e}" style="--c:${ev.color}">${inNow ? `<div class="tl-now in num" style="top:${(6 + (now - s) / len * H).toFixed(1)}px">${nowHM()}</div>` : ''}
+    tl += `<div class="tl-item${done ? ' done' : ''}${run ? ' running' : ''}${ev.off ? ' cancel' : ''}${ev.extra ? ' extra' : ''}${notYet ? ' future' : ''}" data-s="${s}" data-e="${e}" style="--c:${ev.color}">${inNow ? `<div class="tl-now in num" style="top:${(6 + (now - s) / len * H).toFixed(1)}px;--nf:${((now - s) / len).toFixed(3)}">${nowHM()}</div>` : ''}
       <span class="tm num">${hm(ev.start)}</span>
       <button class="pill" style="height:${H}px" ${act} aria-label="${esc(ev.title)}を開く">${ico(ev.icon)}</button>
       <button class="tl-body" ${act}><div class="meta num">${hm(ev.start)} – ${endLabel(ev)}（${ev.cls ? `${ev.p + 1}限${ev.off ? '・<b class="cl-tag">休講</b>' : ev.extra ? '・<b class="cl-tag">振替</b>' : ''}${ev.memo ? '・' + esc(ev.memo) : ''}` : dur(len) + act2}）</div><div class="tt">${esc(ev.title)}${packBadge(ev, d)}${ev.route ? `<span class="tl-route">${ico('train')}ルート</span>` : ''}</div></button>
