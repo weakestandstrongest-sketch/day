@@ -47,6 +47,7 @@ struct MuNowPlaying: View {
                     if !(face == .lyrics && quiet) { controls(h).transition(.move(edge: .bottom).combined(with: .opacity)) }
                     dock.padding(.bottom, max(insets.bottom, 14))
                 }
+                .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
                 }
             }
             .frame(width: w, height: h)

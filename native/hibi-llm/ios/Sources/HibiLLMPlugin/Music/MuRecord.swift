@@ -274,10 +274,11 @@ struct MuRecordFace<More: View>: View {
                     .font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white.opacity(0.92)).shadow(color: .black.opacity(0.7), radius: 5).contentTransition(.opacity)
             }
         }
-        .padding(.top, insets.top + 4).padding(.horizontal, 30).padding(.bottom, 8).frame(maxWidth: .infinity).contentShape(Rectangle())
+        .padding(.top, 4).padding(.horizontal, 30).padding(.bottom, 8).frame(maxWidth: .infinity).contentShape(Rectangle())
         .onTapGesture { close() }
         .gesture(DragGesture(minimumDistance: 14).onEnded { if $0.translation.height > 30 { Haptic.tap(); close() } })
         .accessibilityElement().accessibilityLabel("再生画面を閉じる").accessibilityAddTraits(.isButton)
+        .padding(.top, insets.top)
     }
 
     private func keys(_ layout: AnyLayout) -> some View {

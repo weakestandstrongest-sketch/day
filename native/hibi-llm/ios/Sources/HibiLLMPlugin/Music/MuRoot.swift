@@ -45,10 +45,10 @@ struct MuRoot: View {
         GeometryReader { geo in
             let i = geo.safeAreaInsets, h = geo.size.height + i.top + i.bottom
             MuNowPlaying(insets: i, close: close)
-                .frame(width: geo.size.width, height: h)
+                .frame(width: geo.size.width + i.leading + i.trailing, height: h)
                 .contentShape(Rectangle())
                 .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
-                .offset(y: (player.showPlayer ? pull : h + 20) - i.top)
+                .offset(x: -i.leading, y: (player.showPlayer ? pull : h + 20) - i.top)
                 .gesture(drag(h), including: player.showPlayer ? (nav.hold ? .subviews : .all) : .none)
                 .allowsHitTesting(player.showPlayer)
                 .accessibilityHidden(!player.showPlayer)
