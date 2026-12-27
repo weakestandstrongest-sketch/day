@@ -207,7 +207,7 @@ struct MuRecordFace<More: View>: View {
     let insets: EdgeInsets
     /// 下の道具（歌詞・出力先など）の高さ
     let dock: CGFloat
-    /// 盤を大きくしているあいだは、下の道具を隠す
+    /// 盤を大きくしているか（下の道具のうしろを暗くする）
     @Binding var big: Bool
     let close: () -> Void
     let giveUp: () -> Void
@@ -230,7 +230,7 @@ struct MuRecordFace<More: View>: View {
                 } else if wide {
                     keys(AnyLayout(VStackLayout(spacing: 9))).frame(maxHeight: .infinity).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, max(insets.trailing, 16))
                 } else if model.big {
-                    keys(AnyLayout(HStackLayout(spacing: 12))).frame(width: w).padding(.top, h - max(insets.bottom, 14) - 62)
+                    keys(AnyLayout(HStackLayout(spacing: 12))).frame(width: w).padding(.top, h - dock - 62)
                 } else {
                     keys(AnyLayout(VStackLayout(spacing: max(2, min(12, (room - 276) / 5))))).frame(height: room).padding(.top, line).padding(.leading, w - 74)
                 }

@@ -28,7 +28,11 @@ struct MuNowPlaying: View {
                     if player.showPlayer || opened {
                         MuRecordFace(insets: insets, dock: 44 + max(insets.bottom, 14) + 8, big: $bigRecord, close: close, giveUp: { set(.cover) }) { menu }.onAppear { opened = true }.transition(.opacity)
                     }
-                    if w <= h, !bigRecord { dock.padding(.bottom, max(insets.bottom, 14)).frame(maxHeight: .infinity, alignment: .bottom) }
+                    if w <= h { // 盤を大きくしていても、下の4つはいつも押せる（明るい絵の上でも読めるよう、うしろを少し暗くする）
+                        dock.shadow(color: .black.opacity(bigRecord ? 0.6 : 0), radius: 4).padding(.bottom, max(insets.bottom, 14)).padding(.top, 40)
+                            .background { LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom).opacity(bigRecord ? 1 : 0).allowsHitTesting(false) }
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
                 } else {
                 MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
                 if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
@@ -201,11 +205,11 @@ struct MuNowPlaying: View {
         HStack {
             tool("opticaldisc", "レコード", on: face == .record) { set(face == .record ? .cover : .record) }
             Spacer()
-            tool("quote.bubble", "歌詞", on: face == .lyrics) { set(face == .lyrics ? .cover : .lyrics) }
+            tool("quote.bubble", "歌詞", on: face == .lyrics) { set(face == .lyrics ? home : .lyrics) }
             Spacer()
             MuRoutes().frame(width: 44, height: 44).accessibilityLabel("出力先")
             Spacer()
-            tool("list.bullet", "再生キュー", on: face == .queue) { set(face == .queue ? .cover : .queue) }
+            tool("list.bullet", "再生キュー", on: face == .queue) { set(face == .queue ? home : .queue) }
         }
         .padding(.horizontal, 44)
     }
@@ -217,6 +221,8 @@ struct MuNowPlaying: View {
         .buttonStyle(MuPress()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// 歌詞・再生キューを閉じたときに戻るところ（レコードから開いたら、レコードへ）
+    private var home: Face { OrbitEmbed.defaults.bool(forKey: "mu.record") ? .record : .cover }
     private func set(_ to: Face) { withAnimation(MuLook.spring) { face = to; quiet = false }; if to == .cover || to == .record { OrbitEmbed.defaults.set(to == .record, forKey: "mu.record") }; if to == .lyrics { wake() } else { quietTask?.cancel() } }
     /// 操作を出し、しばらくしたら隠す
     private func wake() {
