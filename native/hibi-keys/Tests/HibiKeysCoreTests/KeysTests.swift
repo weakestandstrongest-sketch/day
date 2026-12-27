@@ -15,7 +15,7 @@ final class KeysTests: XCTestCase {
         }
     }
     func testMix() {
-        for (a, b) in [("mainnimergeshitekaradeployshimasu", "main|に|merge|して|から|deploy|します"), ("githubnipushsuru", ""), ("youtubewomiru", ""), ("iphonedetoru", ""), ("hello world", ""), ("i am a student", ""), ("thisisapen", ""), ("mainichi", ""), ("mainasu", ""), ("hashitte", ""), ("itta", ""), ("sensei", ""), ("shashin", ""), ("benkyou", ""), ("zoomdekaigi", ""), ("mp3wokiku", ""), ("3jini", ""), ("10ji30pun", ""), ("Tokyo", ""), ("the", ""), ("emailwookuru", ""), ("supa-", ""), ("wifinitunagu", ""), ("kokohakoohii", ""), ("okonomiyaki", ""), ("issho", ""), ("happyou", ""), ("zenzen", ""), ("demo", ""), ("shimeni", ""), ("sukinahito", ""), ("tanosikatta", ""), ("matte", ""), ("appurude", ""), ("pythondekaku", "")] {
+        for (a, b) in [("mainnimergeshitekaradeployshimasu", "main|に|merge|して|から|deploy|します"), ("githubnipushsuru", ""), ("youtubewomiru", ""), ("iphonedetoru", ""), ("hello world", ""), ("i am a student", ""), ("kan", ""), ("konnichiha", ""), ("wifi", ""), ("Tokyoni", ""), ("thisisapen", ""), ("mainichi", ""), ("mainasu", ""), ("hashitte", ""), ("itta", ""), ("sensei", ""), ("shashin", ""), ("benkyou", ""), ("zoomdekaigi", ""), ("mp3wokiku", ""), ("3jini", ""), ("10ji30pun", ""), ("Tokyo", ""), ("the", ""), ("emailwookuru", ""), ("supa-", ""), ("wifinitunagu", ""), ("kokohakoohii", ""), ("okonomiyaki", ""), ("issho", ""), ("happyou", ""), ("zenzen", ""), ("demo", ""), ("shimeni", ""), ("sukinahito", ""), ("tanosikatta", ""), ("matte", ""), ("appurude", ""), ("pythondekaku", "")] {
             let at = c.mixer.split(a).map(\.text).joined(separator: "/"), r = roman(a); print("MIX \(a) → \(r) [\(bars)] {\(at)} \(b.isEmpty || r == b.replacingOccurrences(of: "|", with: "") ? "" : "≠")")
         }
         XCTAssertEqual(roman("mainnimergeshitekara"), "mainにmergeしてから")
@@ -47,6 +47,9 @@ final class KeysTests: XCTestCase {
         _ = flick("きょうはいそがしい。またあした"); print("STOP [\(bars)]"); if let p = c.options(0).dropFirst().first { c.pick(0, p) }; print("STOP picked [\(bars)] \(c.options(0).prefix(5).map(\.text))")
         _ = roman("sushi"); print("LAT \(c.options(0).map(\.text).suffix(3))")
         _ = roman("make"); if let p = c.options(0).last { c.pick(0, p) }; print("TAUGHT [\(bars)]"); print("TAUGHT \(roman("makewotukau"))")
+    }
+    func testData() {
+        for k in ["わたしはあめがすき", "あしたのよていをおしえて", "きのうみたえいがは"] { print("DATA \(c.kanji.peek(k))") }
     }
     func testGuess() {
         _ = flick("ありがとうご"); print("GUESS \(c.guesses.prefix(8).map(\.text))")

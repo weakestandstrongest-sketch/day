@@ -73,6 +73,7 @@ public final class Kanji {
         runs[kana] = (tick, cl, more)
         return (cl, more)
     }
+    func peek(_ k: String) -> String { let r = ask(k); return r.mainResults.first.map { "\($0.text) " + $0.data.map { "\($0.word)/\($0.ruby)/\($0.lcid),\($0.rcid)/t\(DicdataStore.wordTypes[$0.lcid]),\(DicdataStore.wordTypes[$0.rcid])" }.joined(separator: " ") } ?? "-" }
     /// 予測の候補を文節に分ける
     func split(_ p: Pick) -> [Clause] {
         guard let c = p.from else { return [Clause(kana: p.text, text: p.text, from: nil)] }

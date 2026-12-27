@@ -44,7 +44,7 @@ public final class Mixer {
     private var cost: [String: Float] = [:]
     private let proper: [String: String] = ["iphone": "iPhone", "ipad": "iPad", "ios": "iOS", "github": "GitHub", "youtube": "YouTube", "line": "LINE", "wifi": "Wi-Fi", "javascript": "JavaScript", "instagram": "Instagram", "google": "Google", "android": "Android", "airpods": "AirPods", "macbook": "MacBook", "pdf": "PDF", "url": "URL", "gmail": "Gmail", "chatgpt": "ChatGPT", "tiktok": "TikTok", "netflix": "Netflix", "twitter": "Twitter", "zoom": "Zoom", "iphoneair": "iPhone Air"]
     /// ローマ字としても読めるが、英語のことがほとんどの語
-    private let sure: Set<String> = ["main", "issue", "youtube", "notion", "gemini"]
+    private let sure: Set<String> = ["main", "issue", "youtube", "notion", "gemini", "wifi"]
     /// 使う人が「英語」と教えた語
     public var taught: Set<String> = []
     private let maxLen = 16
@@ -102,11 +102,11 @@ public final class Mixer {
                 for l in 1...min(4, n - i) where !(1..<l).contains(where: { src[i + $0] != c[i + $0] }) {
                     let s = String(c[i..<i + l])
                     if let k = Romaji.table[s] { go(i, l, Romaji.odd(s) ? 3.6 : 1, Atom(k, raw: r(l))) }
-                    if i + l == n, Romaji.starts.contains(s) { go(i, l, 0.6 + 0.4 * Float(l - 1), Atom(s, raw: r(l))) }
+                    if i + l == n, s != "n", Romaji.starts.contains(s) { go(i, l, 0.6 + 0.4 * Float(l - 1), Atom(s, raw: r(l))) }
                 }
-                if ch == "n", i + 1 < n, !"aiueoyn'".contains(c[i + 1]) { go(i, 1, 1, Atom("ん", raw: r(1))) }
+                if ch == "n", i + 1 == n || !"aiueoyn'".contains(c[i + 1]) { go(i, 1, 1, Atom("ん", raw: r(1))) }
                 if i + 1 < n, c[i + 1] == ch, !"aiueon".contains(ch) {
-                    if i + 2 < n || true { go(i, 1, 0.5, Atom("っ", raw: r(1))) }
+                    go(i, 1, 0.5, Atom("っ", raw: r(1)))
                 } else if ch == "t", i + 2 < n, c[i + 1] == "c", c[i + 2] == "h" { go(i, 1, 0.5, Atom("っ", raw: r(1))) }
             }
             // 英語
@@ -125,7 +125,7 @@ public final class Mixer {
             }
             if up { // 大文字で始めたら、英字のまま
                 var l = 1
-                while i + l <= n, ascii(c[i + l - 1]) { go(i, l, 1.5 + 0.4 * Float(l), Atom(r(l), latin: true, raw: r(l))); l += 1 }
+                while i + l <= n, ascii(c[i + l - 1]) { go(i, l, 1.2 + 0.3 * Float(l), Atom(r(l), latin: true, raw: r(l))); l += 1 }
             }
             go(i, 1, 8, Atom(r(1), latin: true, raw: r(1)))
         }
