@@ -192,7 +192,9 @@ extension MuUITests {
 extension MuUITests {
     func shelf(_ a: [String]) {
         go(["mock", "hk", "shelf"] + a); sleep(8); search("indigo la End"); if !app.buttons["アーティスト"].waitForExistence(timeout: 30) { tap("検索を消す"); search("indigo la End"); sleep(10) }
-        tap("アーティスト"); sleep(5); p(0.4, 0.36).tap(); sleep(8); app.swipeUp(); sleep(2); shot("artist"); firstRow(); tell("artist song"); openMini(); sleep(2); tap("再生キュー"); sleep(4); shot("queue"); tell("queue")
+        tap("アーティスト"); sleep(5); p(0.4, 0.36).tap(); sleep(8); shot("artist")
+        let rows = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "のメニュー")).allElementsBoundByIndex.map(\.frame).filter { $0.midY > 480 && $0.midY < 760 }
+        say("rows \(rows.map { Int($0.midY) })"); if let f = rows.dropFirst().first ?? rows.first { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: f.midY)).tap() }; sleep(12); tell("artist song"); openMini(); sleep(2); tap("再生キュー"); sleep(4); shot("queue"); tell("queue")
         tap("レコード"); sleep(9); shot("shelf"); for _ in 0..<45 { sleep(2); if log().contains("SHELF done") { break } }; shot("shelf-end")
     }
     func testShelf() { shelf(["look-water"]) }

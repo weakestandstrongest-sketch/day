@@ -144,6 +144,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         guard let v = ensure(), let root = vc.view else { return }
         if !moving { icon = from }
         prepareToShow(v, in: root)
+        closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0 // アイコンから開いたもの・3つのボタンがあるときは、端のスワイプでは閉じない
         if let icon, !moving, let m = mover {
             m.transform = EdgeAppHost.shrunk(to: icon, in: root)
             m.alpha = 0
@@ -252,6 +253,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             icon = nil
             moving = true
             prepareToShow(v, in: root)
+            closePan?.isEnabled = true
         case .changed:
             // 指が進んだぶんだけ、閉じた位置から出てくる（左からなら右へ、右からなら左へ）
             let moved = max(0, -sign * x)
