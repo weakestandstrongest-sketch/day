@@ -42,7 +42,7 @@ const float PI=3.14159265;
 float hash(float n){ return fract(sin(n*91.7)*43758.5); }
 float noise(float x){ float i=floor(x),f=fract(x); return mix(hash(i),hash(i+1.),f*f*(3.-2.*f)); }
 vec3 back(vec2 w){ // 棚（w：横は画面の点、縦は床からの高さ 0〜1）
-  float in_=step(0.,w.y)*smoothstep(1.02,.995,w.y); return texture(wall,vec2(w.x/size.x,clamp(w.y,.002,.998))).rgb*in_; }
+  w.y=abs(w.y);  float in_=smoothstep(1.02,.995,w.y); return texture(wall,vec2(w.x/size.x,clamp(w.y,.002,.998))).rgb*in_; }
 vec3 mirror(vec2 p, vec2 n){ // 水に映った棚
   float y=max(0.,p.y-L), k=1.+y/size.y*mix(.42,.18,big); vec2 w=vec2(size.x*.5+(p.x-size.x*.5)*k, y/(Hw*fold));
   w+=vec2(n.x*70.,n.y*.3); w.y=abs(w.y); float b=.002+.011*clamp(w.y,0.,1.); vec3 s=back(w)*.4+back(w+vec2(b*70.,b))*.15+back(w-vec2(b*70.,b))*.15+back(w+vec2(0.,b*2.))*.15+back(w-vec2(0.,b*2.))*.15;
@@ -126,7 +126,7 @@ function resize() {
 const mix = (a, b, k) => a + (b - a) * k;
 function layout() {
   const wide = W > H, foot = S.foot, b = big * big * (3 - 2 * big);
-  if (!wide) { const hw = Math.min(W * .84, H * .4), l = S.head + hw; G.Hw = hw; G.L = mix(l, 0, b); const room = H - foot - l;
+  if (!wide) { const hw = Math.min(W * .68, H * .36), l = S.head + hw; G.Hw = hw; G.L = mix(l, 0, b); const room = H - foot - l;
     const r = Math.min((W - S.side) * .42, room * .4); G.R = mix(r, W * .43, b); G.cx = mix((W - S.side) * .5 + 4, W * .5, b); G.cy = mix(l + room * .49, H * .5, b); G.fold = mix(1.12, H / hw, b); }
   else { const hw = Math.min(H * .5, W * .4), l = hw + 6; G.Hw = hw; G.L = mix(l, 0, b); G.R = mix((H - l) * .6, H * .4, b); G.cx = mix((W - S.side) * .5, W * .47, b); G.cy = mix(l + (H - l) * .56, H * .5, b); G.fold = mix(1.12, H / hw, b); }
   G.sw = Math.max(26, Math.min(34, W / 13));

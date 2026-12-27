@@ -20,20 +20,17 @@ struct MuNowPlaying: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
+            let film = face == .cover && player.showsVideo
             ZStack(alignment: .top) {
                 if face == .record {
                     // 開くまでは作らない
                     if player.showPlayer || opened {
                         MuRecordFace(insets: insets, dock: 44 + max(insets.bottom, 14) + 8, close: close, giveUp: { set(.cover) }) { menu }.onAppear { opened = true }.transition(.opacity)
                     }
-                } else {
-                let film = face == .cover && player.showsVideo
-                MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
-                if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
-                }
-                if face == .record {
                     if w <= h { dock.padding(.bottom, max(insets.bottom, 14)).frame(maxHeight: .infinity, alignment: .bottom) }
                 } else {
+                MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
+                if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
                 VStack(spacing: 0) {
                     grabber.padding(.top, insets.top + 4)
                     switch face {
