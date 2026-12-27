@@ -57,6 +57,8 @@ struct MuShelfView: View {
     let shelf: MuShelf
     var big = false
     var source = ""
+    /// 押した曲から始めて、あとはおすすめの曲を続ける（アーティストの「トップソング」）
+    var radio = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -88,7 +90,7 @@ struct MuShelfView: View {
 
     private func tap(_ item: MuItem, _ i: Int) {
         guard item.kind == "song" else { return item.kind == "mix" ? player.play(list: item) : nav.go(.item(item)) }
-        if source.isEmpty { player.play(item, source: shelf.title.isEmpty ? "検索" : shelf.title) } else { player.play(shelf.items, from: i, source: source) }
+        if radio { player.play(item, source: source) } else if source.isEmpty { player.play(item, source: shelf.title.isEmpty ? "検索" : shelf.title) } else { player.play(shelf.items, from: i, source: source) }
     }
 
     private var cards: some View {
