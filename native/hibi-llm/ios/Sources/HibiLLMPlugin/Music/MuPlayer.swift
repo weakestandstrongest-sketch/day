@@ -24,7 +24,9 @@ final class MuPlayer {
     @ObservationIgnored private var heardAt = Date()
     private(set) var shuffled = false
     private(set) var repeats = MuRepeat.off
-    var autoplay = true { didSet { store.set(autoplay, forKey: "mu.autoplay"); if autoplay { topUp() } } }
+    var autoplay = true { didSet { store.set(autoplay, forKey: "mu.autoplay"); if autoplay { cleared = false; topUp() } } }
+    /// 「消去」した。次に何かをかけるまでは、似た曲を足さない（自動再生の設定はそのまま）
+    private(set) var cleared = false
     private(set) var rate = 1.0
     /// 動画のある曲で、映像を見るか（ヘッドホンの印を選ぶとジャケットになる）
     private(set) var wantsVideo = true
@@ -37,7 +39,7 @@ final class MuPlayer {
     @ObservationIgnored private var plain: [MuEntry] = []
     @ObservationIgnored private var moreQueue = ""
     @ObservationIgnored private var failures = 0
-    @ObservationIgnored private var toppingUp = false
+    @ObservationIgnored private var toppingUp: UUID?
     @ObservationIgnored private var loadedID: String?
     @ObservationIgnored private var session = UUID()
     /// いま始めようとしている曲の印。用意ができる前に止めたら替えて、あとから鳴り出さないようにする
@@ -186,6 +188,7 @@ final class MuPlayer {
     func play(_ songs: [MuItem], from start: Int = 0, source: String, shuffle: Bool = false) {
         let list = songs.filter { $0.kind == "song" && $0.gone != true }
         guard !list.isEmpty else { return }
+        if list.count == 1, repeats == .off { return play(list[0], source: source) } // シングルも、1曲のときと同じように似た曲へ続ける
         let first = songs.indices.contains(start) ? list.firstIndex(of: songs[start]) ?? 0 : 0
         var entries = list.map { MuEntry(item: $0) }
         plain = entries
@@ -200,8 +203,9 @@ final class MuPlayer {
         begin([MuEntry(item: song)], source)
         let mark = session
         Task {
-            guard let found = try? await queuePage(video: song.id, list: "RDAMVM" + song.id), mark == session else { return }
-            queue = queue + found.items.filter { $0.id != song.id }.map { MuEntry(item: $0) }
+            guard let found = await similar(to: song.id, mark) else { return }
+            let have = Set(queue.map(\.item.id))
+            queue += found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0) }
             fill(song.id, from: found.items.first { $0.id == song.id })
             moreQueue = found.cont
             queueChanged()
@@ -243,7 +247,7 @@ final class MuPlayer {
     }
 
     private func begin(_ entries: [MuEntry], _ name: String) {
-        session = UUID(); queue = entries; source = name; moreQueue = ""; failures = 0
+        session = UUID(); cleared = false; queue = entries; source = name; moreQueue = ""; failures = 0
         start()
     }
 
@@ -356,7 +360,7 @@ final class MuPlayer {
 
     func next() {
         guard let i = following(auto: false) else {
-            if autoplay, current != nil { Task { await fetchMore(); if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }
+            if autoplay, current != nil { Task { let mark = session; while toppingUp == mark { try? await Task.sleep(for: .milliseconds(200)) }; guard mark == session else { return }; if index + 1 >= queue.count { await fetchMore() }; guard mark == session else { return }; if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }
             return
         }
         jump(to: i)
@@ -419,7 +423,7 @@ final class MuPlayer {
         queueChanged()
     }
 
-    func clearUpcoming() { queue = Array(queue.prefix(index + 1)); moreQueue = ""; autoplay = false; queueChanged() }
+    func clearUpcoming() { queue = Array(queue.prefix(index + 1)); moreQueue = ""; cleared = true; queueChanged() }
 
     private func queueChanged() { saveQueue(); syncNext(); topUp() }
 
@@ -431,15 +435,25 @@ final class MuPlayer {
 
     /// 残りが少なくなったら、似た曲を足しておく
     private func topUp() {
-        guard autoplay, repeats == .off, !toppingUp, queue.count - index <= 3, current != nil else { return }
+        guard autoplay, !cleared, repeats == .off, toppingUp != session, queue.count - index <= 3, current != nil else { return }
         Task { await fetchMore() }
     }
 
+    /// 似た曲。つながらなければ少し待ってもう一度。そのあいだに別のものをかけたら、やめる
+    private func similar(to id: String, _ mark: UUID) async -> MuQueuePage? {
+        for wait in [0, 2, 6] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard mark == session else { return nil }
+            if let found = try? await queuePage(video: id, list: "RDAMVM" + id), !found.items.isEmpty { return mark == session ? found : nil }
+        }
+        return nil
+    }
+
     private func fetchMore() async {
-        guard !toppingUp, let last = queue.last?.item else { return }
-        toppingUp = true; defer { toppingUp = false }
+        guard toppingUp != session, let last = queue.last?.item else { return }
         let mark = session
-        guard let found = try? await queuePage(video: last.id, list: "RDAMVM" + last.id), mark == session else { return }
+        toppingUp = mark; defer { if toppingUp == mark { toppingUp = nil } }
+        guard let found = await similar(to: last.id, mark) else { return }
         let have = Set(queue.map(\.item.id))
         let fresh = found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0) }
         guard !fresh.isEmpty else { return }
