@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 動画の絵：大きいものから順に試す
 struct WaArt: View {
@@ -50,7 +49,15 @@ struct WaVideos: View {
     @State private var genre = WaGenre.all
     @State private var asking = false
     @State private var text = ""
-    @State private var held: String?
+    // 並べ替え：つかんでいるボタンと、その位置
+    @State private var held: WaGenre?
+    @State private var heldX: CGFloat = 0
+    @State private var heldFrom: CGFloat = 0
+    @State private var grab: CGFloat = 0
+    @State private var carried = false
+    @State private var movedAt = Date.distantPast
+    @State private var spots: [String: CGRect] = [:]
+    @State private var leaving: WaGenre?
 
     var body: some View {
         ScrollViewReader { top in
@@ -77,7 +84,7 @@ struct WaVideos: View {
             TextField("例：阪神、ギター、カフェ", text: $text)
             Button("足す") { if let g = model.addGenre(text) { choose(g) }; text = "" }
             Button("キャンセル", role: .cancel) { text = "" }
-        } message: { Text("その言葉で見つかった動画が並びます。長く押すと外せます。長く押したまま動かすと、並べ替えられます。") }
+        } message: { Text("その言葉で見つかった動画が並びます。長く押して離すと外せます。長く押したまま動かすと、並べ替えられます。") }
     }
 
     private func choose(_ g: WaGenre) { withAnimation(MuLook.spring) { genre = g } }
@@ -88,59 +95,136 @@ struct WaVideos: View {
                 HStack(spacing: 8) {
                     ForEach(model.genres) { g in
                         let on = g == genre
-                        Button { Haptic.tick(); choose(g) } label: { Text(g.title).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .black : .white).padding(.horizontal, 17).frame(height: 42).background { if on { Capsule().fill(.white) } }.contentShape(Capsule()) }
+                        Button { Haptic.tick(); choose(g) } label: { chip(g) }
                             .buttonStyle(.plain).glass(Capsule(), interactive: true).accessibilityAddTraits(on ? .isSelected : [])
-                            .contextMenu { if g.mine { Button("外す", systemImage: "minus.circle", role: .destructive) { if genre == g { genre = .all }; model.dropGenre(g) } } }
-                            .modifier(WaCarry(id: g.id, fixed: g == .all, held: $held))
+                            .opacity(held == g ? 0 : 1)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("chips")) } action: { spots[g.id] = $0 }
+                            .modifier(WaChipActions(genre: g, drop: drop))
                             .id(g.id)
                     }
                     Button { Haptic.tap(); asking = true } label: { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).frame(width: 42, height: 42).contentShape(Circle()) }
                         .buttonStyle(.plain).glass(Circle(), interactive: true).accessibilityLabel("ジャンルを足す")
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
+                .overlay(alignment: .topLeading) { // つかんでいるボタン
+                    if let held { chip(held).background(.white.opacity(held == genre ? 1 : 0.22), in: Capsule()).glass(Capsule()).scaleEffect(1.1).shadow(color: .black.opacity(0.4), radius: 10, y: 4).position(x: heldX, y: 27).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+                .background { WaCarry(begin: lift, move: carry, end: settle) }
+                .coordinateSpace(.named("chips"))
             }
             .scrollIndicators(.hidden)
             .onChange(of: genre) { withAnimation { bar.scrollTo(genre.id, anchor: .center) } }
         }
+        .confirmationDialog(leaving.map { "「\($0.title)」を外しますか？" } ?? "", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, titleVisibility: .visible, presenting: leaving) { g in
+            Button("外す", role: .destructive) { drop(g) }
+        }
+    }
+
+    private func chip(_ g: WaGenre) -> some View {
+        let on = g == genre
+        return Text(g.title).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .black : .white).padding(.horizontal, 17).frame(height: 42).background { if on { Capsule().fill(.white) } }.contentShape(Capsule())
+    }
+    private func drop(_ g: WaGenre) { if genre == g { genre = .all }; model.dropGenre(g) }
+
+    // 長押しして、左右に並べ替える（「すべて」は動かない）
+    private func lift(_ at: CGPoint) -> Bool {
+        guard let g = model.genres.first(where: { $0 != .all && spots[$0.id]?.insetBy(dx: -4, dy: -8).contains(at) == true }), let spot = spots[g.id] else { return false }
+        Haptic.firm()
+        grab = at.x - spot.midX; heldFrom = at.x; carried = false; heldX = spot.midX
+        withAnimation(.easeOut(duration: 0.12)) { held = g }
+        return true
+    }
+    private func carry(_ x: CGFloat) {
+        guard let held else { return }
+        heldX = x - grab
+        if abs(x - heldFrom) > 8 { carried = true }
+        let all = model.genres
+        guard let i = all.firstIndex(of: held) else { return }
+        // となりのボタンのまんなかを越えたら、入れ替わる
+        let other: WaGenre? = i + 1 < all.count && heldX > (spots[all[i + 1].id]?.midX ?? .infinity) ? all[i + 1] : i > 1 && heldX < (spots[all[i - 1].id]?.midX ?? -.infinity) ? all[i - 1] : nil
+        guard let other, movedAt.timeIntervalSinceNow < -0.06 else { return } // 入れ替わったあとの位置が届くまで待つ
+        movedAt = Date(); Haptic.tick()
+        withAnimation(MuLook.spring) { model.moveGenre(held.id, to: other.id) }
+    }
+    private func settle() {
+        guard let g = held else { return }
+        if !carried, g.mine { leaving = g } // 動かさずに離した：自分で足したものは外せる
+        withAnimation(.easeOut(duration: 0.16)) { heldX = spots[g.id]?.midX ?? heldX } completion: { if held == g { held = nil } }
     }
 }
 
-/// ジャンルのボタンを長押しして、左右に並べ替える（「すべて」は動かない）
-private struct WaCarry: ViewModifier {
+/// 読み上げで使う人のための、並べ替えと外す操作
+private struct WaChipActions: ViewModifier {
     @Environment(WaModel.self) private var model
-    let id: String
-    let fixed: Bool
-    @Binding var held: String?
+    let genre: WaGenre
+    let drop: (WaGenre) -> Void
 
     func body(content: Content) -> some View {
-        if fixed { content } else {
+        if genre == .all { content } else {
             content
-                .contentShape(.dragPreview, Capsule())
-                .onDrag { Haptic.tap(); held = id; return NSItemProvider(object: id as NSString) }
-                .onDrop(of: [UTType.text], delegate: Slot(id: id, held: $held, model: model))
                 .accessibilityAction(named: "左へ動かす") { step(-1) }
                 .accessibilityAction(named: "右へ動かす") { step(1) }
+                .accessibilityActions { if genre.mine { Button("外す") { drop(genre) } } }
         }
     }
 
     private func step(_ d: Int) {
         let all = model.genres
-        guard let i = all.firstIndex(where: { $0.id == id }), i + d > 0, i + d < all.count else { return }
-        withAnimation(MuLook.spring) { model.moveGenre(id, to: all[i + d].id) }
+        guard let i = all.firstIndex(of: genre), i + d > 0, i + d < all.count else { return }
+        withAnimation(MuLook.spring) { model.moveGenre(genre.id, to: all[i + d].id) }
     }
+}
 
-    private struct Slot: DropDelegate {
-        let id: String
-        @Binding var held: String?
-        let model: WaModel
-        func validateDrop(info: DropInfo) -> Bool { held != nil }
-        func dropEntered(info: DropInfo) {
-            guard let held, held != id else { return }
-            Haptic.tick()
-            withAnimation(MuLook.spring) { model.moveGenre(held, to: id) }
+/// 横にめくれる列の中で、長押しからそのまま指の動きを受け取る。つかんだあとは、めくる動き・ボタンの押しは起きない。はしに寄せると列が流れる
+private struct WaCarry: UIViewRepresentable {
+    let begin: (CGPoint) -> Bool
+    let move: (CGFloat) -> Void
+    let end: () -> Void
+
+    func makeUIView(context: Context) -> Hands { Hands() }
+    func updateUIView(_ v: Hands, context: Context) { v.begin = begin; v.move = move; v.end = end }
+
+    final class Hands: UIView, UIGestureRecognizerDelegate {
+        var begin: ((CGPoint) -> Bool)?
+        var move: ((CGFloat) -> Void)?
+        var end: (() -> Void)?
+        private weak var row: UIScrollView?
+        private lazy var press: UILongPressGestureRecognizer = {
+            let g = UILongPressGestureRecognizer(target: self, action: #selector(pressed)); g.minimumPressDuration = 0.35; g.delegate = self; return g
+        }()
+        private var link: CADisplayLink?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isUserInteractionEnabled = false
+            press.view?.removeGestureRecognizer(press); link?.invalidate(); link = nil; row = nil
+            guard window != nil else { return }
+            var v = superview
+            while let now = v, !(now is UIScrollView) { v = now.superview }
+            row = v as? UIScrollView
+            row?.addGestureRecognizer(press)
         }
-        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-        func performDrop(info: DropInfo) -> Bool { held = nil; return true }
+
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g !== press || begin?(press.location(in: self)) == true }
+
+        @objc private func pressed() {
+            switch press.state {
+            case .began: let l = CADisplayLink(target: self, selector: #selector(flow)); l.add(to: .main, forMode: .common); link = l
+            case .changed: move?(press.location(in: self).x)
+            case .ended, .cancelled, .failed: link?.invalidate(); link = nil; end?()
+            default: break
+            }
+        }
+
+        @objc private func flow() {
+            guard let row else { return }
+            let x = press.location(in: row).x - row.contentOffset.x, w = row.bounds.width, side: CGFloat = 46
+            let pull = x < side ? (x - side) / side : x > w - side ? (x - w + side) / side : 0
+            let most = max(0, row.contentSize.width - w), to = min(most, max(0, row.contentOffset.x + max(-1, min(1, pull)) * 9))
+            guard pull != 0, to != row.contentOffset.x else { return }
+            row.contentOffset.x = to
+            move?(press.location(in: self).x)
+        }
     }
 }
 
