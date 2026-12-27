@@ -198,5 +198,16 @@ extension MuUITests {
         tap("レコード"); sleep(9); shot("shelf"); for _ in 0..<45 { sleep(2); if log().contains("SHELF done") { break } }; shot("shelf-end")
     }
     func testShelf() { shelf(["look-water"]) }
+    func testDock() {
+        openRecord(["look-water"]); sleep(3)
+        func four(_ n: String) { say("DOCK \(n) " + ["レコード", "歌詞", "再生キュー"].map { "\($0)=\(app.buttons[$0].exists && app.buttons[$0].isHittable)" }.joined(separator: " ")); shot("dock-\(n)") }
+        four("棚")
+        for (label, n) in [("盤を大きくする", "大きい"), ("盤をさらに大きくする", "はみ出す")] {
+            tap(label); sleep(3); four(n)
+            tap("歌詞"); sleep(2); say("DOCK \(n) 歌詞 selected=\(app.buttons["歌詞"].isSelected)"); shot("dock-lyrics"); if !app.buttons["歌詞"].isHittable { p(0.5, 0.4).tap(); sleep(1) }; tap("歌詞"); sleep(3); say("DOCK \(n) back record=\(app.buttons["レコード"].isSelected)")
+            tap("再生キュー"); sleep(2); say("DOCK \(n) キュー selected=\(app.buttons["再生キュー"].isSelected)"); tap("再生キュー"); sleep(3); say("DOCK \(n) back record=\(app.buttons["レコード"].isSelected)")
+        }
+        tap("次の曲"); sleep(3); say("DOCK next hittable=\(app.buttons["次の曲"].isHittable)"); shot("dock-end"); tap("レコード"); sleep(2); say("DOCK off record=\(app.buttons["レコード"].isSelected)")
+    }
     func testShelf2() { shelf(["look-crate"]) }
 }
