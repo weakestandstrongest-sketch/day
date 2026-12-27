@@ -12,6 +12,7 @@ public struct Seg: Equatable {
     var raw = ""
     var from: Candidate?
     var picked = false
+    var abc = false
     /// ふりがな（漢字が入っているときだけ）
     public var ruby: String? { !latin && kana != text && kana.kata != text ? kana : nil }
     public static func == (a: Seg, b: Seg) -> Bool { a.kana == b.kana && a.text == b.text && a.latin == b.latin && a.fixed == b.fixed }
@@ -48,6 +49,13 @@ public final class Composer {
     public func typeRoman(_ s: String) { raw += s; rebuild(); punct(Mixer.mark[s.first ?? "a"] ?? s) }
     /// 記号・絵文字・定型文など、変換しないもの
     public func typePlain(_ s: String) { freeze(); done.append(Seg(kana: s, text: s, latin: true, fixed: true)); trim() }
+    /// ABC のとき：打ったまま
+    public func typeAbc(_ s: String) {
+        freeze()
+        if s != " ", s.first?.isLetter == true || s.first?.isNumber == true, let l = done.last, l.latin, l.abc { done[done.count - 1].kana += s; done[done.count - 1].text += s }
+        else { var x = Seg(kana: s, text: s, latin: true, fixed: true); x.abc = s.first?.isLetter == true; done.append(x) }
+        trim()
+    }
     private func punct(_ s: String) {
         guard ["。", "！", "？", "\n"].contains(s) else { return }
         if atoms().last?.latin == true { return } // 3.5 や a.b のとき
@@ -184,10 +192,13 @@ public final class Composer {
         if i == nil { liveSegs = []; solid = []; raw = ""; tail = ""; guesses = [] } else { rebuild() }
         if i == nil { trim() }
     }
-    private func trim() { if done.count > keep { learn(done.prefix(done.count - keep)); done.removeFirst(done.count - keep) } }
+    private func trim() { if done.count > keep { learn(done.prefix(done.count - keep)); dropped += done.prefix(done.count - keep).map(\.text).joined(); done.removeFirst(done.count - keep) } }
+    private var dropped = ""
+    /// 直せなくなった（前のほうの）字
+    public func takeDropped() -> String { defer { dropped = "" }; return dropped }
     private func learn(_ s: some Collection<Seg>) { kanji.learn(s.filter(\.picked).compactMap(\.from)) }
     /// ここまでで一区切り（場所を動かした・送った・閉じた）
     public func settle() {
-        learn(done); done = []; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
+        learn(done); done = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
     }
 }

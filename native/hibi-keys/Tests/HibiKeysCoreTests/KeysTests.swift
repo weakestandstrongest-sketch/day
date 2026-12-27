@@ -4,7 +4,7 @@ import XCTest
 final class KeysTests: XCTestCase {
     static let shared = Composer(memory: nil)
     var c: Composer { Self.shared }
-    override func setUp() { c.settle(); c.mixer.taught = [] }
+    override func setUp() { setvbuf(stdout, nil, _IONBF, 0); c.settle(); c.mixer.taught = [] }
     func roman(_ s: String) -> String { c.settle(); for x in s { c.typeRoman(String(x)) }; return c.text }
     func flick(_ s: String) -> String { c.settle(); for x in s { c.typeKana(String(x)) }; return c.text }
     var bars: String { c.segs.map(\.text).joined(separator: "|") }
@@ -37,13 +37,13 @@ final class KeysTests: XCTestCase {
         print("FIX moved [\(bars)]"); XCTAssertEqual(c.segs.first?.kana, "ここで")
         c.typeKana("な"); c.typeKana("ら"); print("FIX typed on [\(bars)]")
         _ = flick("わたしはあめがすき"); let k = c.segs.firstIndex { $0.kana.hasPrefix("あめ") } ?? 1
-        print("OPT \(c.options(k).prefix(12).map(\.text))"); c.pick(k, c.options(k)[3]); print("PICK [\(bars)]"); XCTAssertTrue(c.segs[k].fixed)
+        print("OPT \(c.options(k).prefix(12).map(\.text))"); c.pick(k, c.options(k).dropFirst(3).first ?? c.options(k)[0]); print("PICK [\(bars)]"); XCTAssertTrue(c.segs[k].fixed)
         let t = c.text; c.typeKana("で"); c.typeKana("す"); XCTAssertTrue(c.text.hasPrefix(String(t.prefix(3)))); print("PICK on [\(bars)]")
         for _ in 0..<30 { c.backspace() }; XCTAssertTrue(c.isEmpty)
         for x in "kyaku" { c.typeRoman(String(x)) }; c.backspace(); print("BACK \(c.text)"); c.typeRoman("t"); c.typeRoman("a"); print("BACK \(c.text)")
         for x in "merg" { c.typeRoman(String(x)) }; c.backspace(); c.typeRoman("r"); c.typeRoman("g"); c.typeRoman("e"); print("BACK \(c.text)")
         _ = flick("かき"); c.changeLast { $0 == "き" ? "ぎ" : nil }; print("DAKU \(c.text)")
-        _ = flick("きょうはいそがしい。またあした"); print("STOP [\(bars)]"); c.pick(0, c.options(0)[1]); print("STOP picked [\(bars)] \(c.options(0).prefix(5).map(\.text))")
+        _ = flick("きょうはいそがしい。またあした"); print("STOP [\(bars)]"); c.pick(0, c.options(0).dropFirst().first!); print("STOP picked [\(bars)] \(c.options(0).prefix(5).map(\.text))")
         _ = roman("sushi"); print("LAT \(c.options(0).map(\.text).suffix(3))")
         _ = roman("make"); if let p = c.options(0).last { c.pick(0, p) }; print("TAUGHT [\(bars)]"); print("TAUGHT \(roman("makewotukau"))")
     }
@@ -65,7 +65,7 @@ final class KeysTests: XCTestCase {
     func testLearn() {
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("keys-\(UUID().uuidString)"); let k = Composer(memory: u)
         func t(_ s: String) -> String { k.settle(); for x in s { k.typeKana(String(x)) }; return k.text }
-        let a = t("はしをわたる"); _ = t("こうか"); let o = k.options(0); k.pick(0, o[4]); let want = k.text; k.settle(); print("LEARN \(a) want \(want) now \(t("こうか")) from \(o.prefix(6).map(\.text))")
+        let a = t("はしをわたる"); _ = t("こうか"); let o = k.options(0); k.pick(0, o.dropFirst(4).first ?? o[0]); let want = k.text; k.settle(); print("LEARN \(a) want \(want) now \(t("こうか")) from \(o.prefix(6).map(\.text))")
     }
     func testSpeed() {
         let s = "きのうのよるはともだちといっしょにえいがをみてかららーめんをたべてかえった"; c.settle(); var worst = 0.0; let t0 = Date()

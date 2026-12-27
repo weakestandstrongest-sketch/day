@@ -12,6 +12,8 @@ public struct KeysConfig: Codable, Equatable {
     public var dim: Double?
     public var buzz: Bool?
     public var learn: Bool?
+    /// 変わったら、覚えたことを消す
+    public var forget: String?
     public var words: [UserWord]?
     public var phrases: [String]?
     public var plans: [Plan]?
