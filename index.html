@@ -3119,18 +3119,18 @@ button.toggle .ico{width:18px;height:18px;color:var(--ink-3)}
 :root.hikari .tl-grab::after{background:var(--ink-3)}
 :root.hikari .ws-day .dots i{border-color:transparent;width:7px;height:7px;margin:2px 1.5px 0}
 :root.hikari .ws-day .n{font-weight:550}
-/* 丸いアイコン：中は空が透けるガラス、縁だけその予定の色。始まった予定は色が満ち、まだの予定は縁が細くうすい */
-:root.hikari :is(#main .tl-item .pill,#main .ad-item .circ,.tk-icon .sq){--gl:color-mix(in srgb,var(--c) 72%,#fff);--gi:color-mix(in srgb,var(--c) 34%,#fff);--ga:30%;--gw:2px;position:relative;color:var(--gi);filter:none;
-  background:radial-gradient(120% 46px at 50% 0,rgba(255,255,255,.2),transparent 72%),radial-gradient(130% 54px at 50% 100%,color-mix(in srgb,var(--gl) 38%,transparent),transparent 76%),color-mix(in srgb,var(--c) var(--ga),transparent);
-  box-shadow:inset 0 0 14px color-mix(in srgb,var(--gl) 26%,transparent),0 6px 18px -8px rgba(0,0,0,.5)}
-:root.hikari:not(.hk-d) :is(#main .tl-item .pill,#main .ad-item .circ,.tk-icon .sq){--gl:color-mix(in srgb,var(--c) 92%,#fff);--gi:color-mix(in srgb,var(--c) 66%,#15161a);--ga:20%;
-  background:radial-gradient(120% 46px at 50% 0,rgba(255,255,255,.85),transparent 74%),radial-gradient(130% 54px at 50% 100%,color-mix(in srgb,var(--c) 26%,transparent),transparent 76%),color-mix(in srgb,var(--c) var(--ga),rgba(255,255,255,.5));
-  box-shadow:inset 0 0 12px rgba(255,255,255,.6),0 6px 16px -8px color-mix(in srgb,var(--c) 50%,transparent)}
+/* 丸いアイコン：中は無色透明のガラス（色は縁とアイコンだけ）。上に光、下のふちに返り。まだの予定は縁が細くうすい */
+:root.hikari :is(#main .tl-item .pill,#main .ad-item .circ,.tk-icon .sq){--gl:color-mix(in srgb,var(--c) 76%,#fff);--gi:color-mix(in srgb,var(--c) 62%,#fff);--gw:2px;position:relative;color:var(--gi);filter:none;
+  background:radial-gradient(88% 26px at 50% 3px,rgba(255,255,255,.3),transparent 78%),radial-gradient(100% 30px at 50% 100%,rgba(255,255,255,.13),transparent 80%),linear-gradient(100deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 26%,rgba(255,255,255,.03) 72%,rgba(255,255,255,.1));
+  box-shadow:inset 0 0 0 3px rgba(255,255,255,.05),inset 0 0 10px rgba(255,255,255,.07),0 8px 20px -10px rgba(0,0,0,.55)}
+:root.hikari:not(.hk-d) :is(#main .tl-item .pill,#main .ad-item .circ,.tk-icon .sq){--gl:var(--c);--gi:color-mix(in srgb,var(--c) 86%,#15161a);
+  background:radial-gradient(88% 26px at 50% 3px,#fff,transparent 80%),radial-gradient(100% 30px at 50% 100%,rgba(255,255,255,.75),transparent 80%),linear-gradient(100deg,rgba(255,255,255,.6),rgba(255,255,255,.2) 28%,rgba(255,255,255,.18) 70%,rgba(255,255,255,.5));
+  box-shadow:inset 0 0 0 3px rgba(255,255,255,.3),inset 0 0 10px rgba(255,255,255,.5),0 8px 18px -10px rgba(40,50,80,.35)}
 :root.hikari :is(#main .tl-item .pill,#main .ad-item .circ,.tk-icon .sq)::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gw);pointer-events:none;
   background:linear-gradient(155deg,color-mix(in srgb,var(--gl) 35%,#fff) 0,var(--gl) 24%,color-mix(in srgb,var(--gl) 78%,transparent) 60%,var(--gl) 82%,color-mix(in srgb,var(--gl) 50%,#fff) 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 :root.hikari:not(.hk-d) :is(#main .tl-item .pill,#main .ad-item .circ,.tk-icon .sq)::before{background:linear-gradient(155deg,color-mix(in srgb,var(--c) 60%,#fff) 0,var(--c) 26%,color-mix(in srgb,var(--c) 70%,#fff) 60%,var(--c) 100%)}
-:root.hikari #main .tl-item.future .pill{--ga:9%;--gw:1.5px}
+:root.hikari #main .tl-item.future .pill{--gw:1.5px}
 :root.hikari #main .tl-item.future .pill::before{opacity:.72}
 :root.hikari #main .tl-item.running .pill{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent),0 0 26px color-mix(in srgb,var(--c) 45%,transparent)}
 :root.hikari #main .tl-item.dragging .pill{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 14px 30px rgba(0,0,0,.35)}
@@ -3197,7 +3197,7 @@ button.toggle .ico{width:18px;height:18px;color:var(--ink-3)}
 :root.hikari .tk-grab{background:var(--ink-3)}
 :root.hikari .tk-head .tk-x,:root.hikari .tk-icon .pal{background:rgba(255,255,255,.13);border:0;box-shadow:var(--ed);color:var(--ink)}
 :root.hikari:not(.hk-d) .tk-head .tk-x,:root.hikari:not(.hk-d) .tk-icon .pal{background:rgba(255,255,255,.7)}
-:root.hikari .tk-icon .sq{border:0;--ga:34%}
+:root.hikari .tk-icon .sq{border:0}
 :root.hikari .tk-icon .sq .ico{stroke-width:1.8}
 :root.hikari .tk-icon .pal{z-index:1;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 :root.hikari .tk-tt input{color:var(--ink);font-weight:600;font-size:24px;letter-spacing:-.01em;border-bottom:1px solid var(--ink-3)}
