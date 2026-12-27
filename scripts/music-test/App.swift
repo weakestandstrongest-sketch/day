@@ -54,6 +54,21 @@ struct Shell: View {
                 if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
                 player = p
                 if flagged("assist") { assist() }
+                if flagged("queue") {
+                    func st(_ t: String) { note("Q \(t) auto=\(p.autoplay) cleared=\(p.cleared) n=\(p.queue.count) i=\(p.index) up=\(p.upcoming.count) dup=\(p.queue.count - Set(p.queue.map(\.item.id)).count) now=\(p.current?.title ?? "-")") }
+                    var songs: [MuItem] = []
+                    for _ in 0..<20 { if let r = try? await p.search("indigo la End") { songs = r.shelves.flatMap(\.items).filter { $0.kind == "song" }; if songs.count > 2 { break } }; try? await Task.sleep(for: .seconds(2)) }
+                    note("Q songs=\(songs.count)")
+                    if songs.count > 2 {
+                        let wait = { (n: Double) in try? await Task.sleep(for: .seconds(n)) }
+                        p.autoplay = false; p.play([songs[0]], source: "single"); _ = await wait(14); st("single, auto off")
+                        p.autoplay = true; p.play([songs[1]], source: "a"); _ = await wait(0.3); p.play([songs[2], songs[0]], source: "b"); _ = await wait(14); st("quick change")
+                        p.clearUpcoming(); _ = await wait(6); st("cleared")
+                        p.play([songs[1]], source: "after"); _ = await wait(14); st("after clear")
+                        p.clearUpcoming(); p.next(); _ = await wait(12); st("next after clear")
+                    }
+                    note("Q done")
+                }
                 if flagged("auto") {
                     for _ in 0..<20 { if let r = try? await p.search("indigo la End") { let songs = r.shelves.flatMap(\.items).filter { $0.kind == "song" }; if !songs.isEmpty { p.play(songs, source: "t"); break } }; try? await Task.sleep(for: .seconds(2)) }
                     try? await Task.sleep(for: .seconds(4)); p.showPlayer = true; note("AUTO shown")

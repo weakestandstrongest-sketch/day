@@ -177,3 +177,8 @@ extension MuUITests {
     func testAuto() { continueAfterFailure = true; app.launchArguments = ["mock", "auto"]; app.launch(); for _ in 0..<60 { sleep(2); if log().contains("AUTO shown") { break } }; for i in 0..<24 { sleep(4); shot("t\(i)"); say("SHOT \(i)") } }
     func testAuto2() { testAuto() }
 }
+
+extension MuUITests {
+    func testQueue() { app.launchArguments = ["mock", "queue"]; app.launch(); for _ in 0..<150 { sleep(2); if log().contains("Q done") { break } }; shot("queue") }
+    func testQueue2() { testQueue() }
+}
