@@ -181,7 +181,7 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     }
 
     private func load() {
-        ready = false; sentAlbums = []; sentMarks = ""
+        ready = false; sentAlbums = []; sentMarks = ""; note("REC \(Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) load \(look) web=\(web != nil)")
         let dir = Bundle.main.bundleURL.appending(path: "public/record")
         web?.loadFileURL(dir.appending(path: look.page + ".html"), allowingReadAccessTo: dir)
     }
@@ -190,6 +190,7 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let o = message.body as? [String: Any], let k = o["k"] as? String else { return }
+        if k != "need" { note("REC \(Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) \(k) \(o["m"] ?? "") look=\(look) alpha=\(web?.alpha ?? -1) url=\(web?.url?.lastPathComponent ?? "-")") }
         switch k {
         case "ready":
             ready = true
