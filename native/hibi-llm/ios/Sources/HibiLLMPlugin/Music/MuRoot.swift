@@ -49,7 +49,7 @@ struct MuRoot: View {
                 .contentShape(Rectangle())
                 .clipShape(RoundedRectangle(cornerRadius: pull > 0 || !player.showPlayer ? 44 : 0, style: .continuous))
                 .offset(y: (player.showPlayer ? pull : h + 20) - i.top)
-                .gesture(drag(h), including: player.showPlayer ? .all : .none)
+                .gesture(drag(h), including: player.showPlayer ? (nav.hold ? .subviews : .all) : .none)
                 .allowsHitTesting(player.showPlayer)
                 .accessibilityHidden(!player.showPlayer)
             if let toast = player.toast {

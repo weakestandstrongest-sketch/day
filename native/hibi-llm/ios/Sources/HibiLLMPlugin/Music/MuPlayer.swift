@@ -69,6 +69,8 @@ final class MuPlayer {
     var account = ""
     var accountArt = ""
     var showPlayer = false
+    /// ライブラリの「レコード棚」から：再生画面をレコードで開く
+    var wantsRecord = false
     var toast: String?
     /// プレイリストに入れようとしている曲（入っているあいだ、選ぶ画面が出る）
     var adding: MuItem?
