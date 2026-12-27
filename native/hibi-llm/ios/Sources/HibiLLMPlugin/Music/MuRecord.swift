@@ -182,7 +182,6 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 
     private func load() {
         ready = false; sentAlbums = []; sentMarks = ""
-        web?.layer.removeAllAnimations(); web?.alpha = 0
         let dir = Bundle.main.bundleURL.appending(path: "public/record")
         web?.loadFileURL(dir.appending(path: look.page + ".html"), allowingReadAccessTo: dir)
     }
@@ -196,7 +195,6 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             ready = true
             if !room.isEmpty { frame(foot: room["foot"] ?? 0, head: room["head"] ?? 0, side: room["side"] ?? 0) }
             push()
-            UIView.animate(withDuration: 0.45, delay: look == .desk ? 0.4 : 0.12, options: [.allowUserInteraction, .curveEaseOut]) { [weak web] in web?.alpha = 1 }
         case "open": if let id = o["id"] as? String { Haptic.tick(); shown = id; push() }
         case "browse", "tick": Haptic.tick()
         case "prev": Haptic.tap(); if isPlaying { player?.previous() }
