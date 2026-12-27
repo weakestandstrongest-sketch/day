@@ -99,6 +99,7 @@ public final class Mixer {
             }
             // 日本語
             if !up {
+                for (w, k) in Self.easy where i + w.count <= n && String(c[i..<i + w.count]) == w { go(i, w.count, Float(k.count) * 0.8, Atom(k, raw: r(w.count))) }
                 for l in 1...min(4, n - i) where !(1..<l).contains(where: { src[i + $0] != c[i + $0] }) {
                     let s = String(c[i..<i + l])
                     if let k = Romaji.table[s] { go(i, l, Romaji.odd(s) ? 3.6 : 1, Atom(k, raw: r(l))) }
@@ -117,7 +118,7 @@ public final class Mixer {
                 if taught.contains(w) { go(i, l, max(0.4, (morae(w) ?? 9) * 0.9 - 0.4), Atom(show(w, r(l)), latin: true, raw: r(l))) }
                 else if let lv = cost[w] {
                     let m = sure.contains(w) ? morae(w) : nil
-                    if up { go(i, l, 0.5, Atom(show(w, r(l)), latin: true, raw: r(l))) }
+                    if up { go(i, l, l < 3 ? 2 : 0.5, Atom(show(w, r(l)), latin: true, raw: r(l))) }
                     else if let m { go(i, l, m * 0.9 - 0.3, Atom(show(w, r(l)), latin: true, raw: r(l))) }
                     else if morae(w) == nil { go(i, l, 2.8 + 0.4 * lv, Atom(show(w, r(l)), latin: true, raw: r(l))) }
                 } else if end, l >= 3, !up, isPrefix(w), morae(w) == nil { go(i, l, 3.4, Atom(r(l), latin: true, raw: r(l))) }
@@ -133,6 +134,8 @@ public final class Mixer {
         while i > 0 { a.append(out[i]!); i = from[i] }
         return tidy(a.reversed())
     }
+    /// 「nn」のあとに母音が続くと、きまりどおりでは「みんあ」になる語
+    static let easy: [(String, String)] = [("konnichi", "こんにち"), ("minna", "みんな"), ("onna", "おんな"), ("anna", "あんな"), ("donna", "どんな"), ("konna", "こんな"), ("sonna", "そんな")]
     static let mark: [Character: String] = [",": "、", ".": "。", "!": "！", "?": "？", "[": "「", "]": "」", "/": "・", "~": "〜", " ": " "]
 
     private func show(_ w: String, _ typed: String) -> String { typed == w ? (proper[w] ?? typed) : typed }

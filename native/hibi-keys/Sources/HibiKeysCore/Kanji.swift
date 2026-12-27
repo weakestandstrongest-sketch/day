@@ -45,20 +45,28 @@ public final class Kanji {
     }
     private func covers(_ c: Candidate, _ n: Int) -> Bool { c.composingCount == .surfaceCount(n) || c.composingCount == .inputCount(n) }
 
-    /// 文節に分ける
+    /// 語の並びを、選び直しやすい大きさに分ける。辞書には「は雨」「を教えて」のように助詞から始まる語もあるので、助詞のところで切る
     private func clauses(_ c: Candidate, _ kana: String) -> [Clause] {
-        var out: [Clause] = [], rest = Array(c.data), left = Array(kana)
-        guard c.data.map(\.word).joined() == c.text else { return [Clause(kana: kana, text: c.text, from: c)] }
-        while !rest.isEmpty {
-            let p = Candidate.makePrefixClauseCandidate(data: rest)
-            guard !p.data.isEmpty else { break }
-            rest.removeFirst(p.data.count)
-            let n = min(p.data.reduce(0) { $0 + $1.ruby.count }, left.count)
-            let k = String(left.prefix(n)); left.removeFirst(n)
-            out.append(Clause(kana: k, text: p.data.map(\.word).joined(), from: p))
+        guard c.data.map(\.word).joined() == c.text, c.data.map(\.ruby).joined().hira == kana.hira else { return [Clause(kana: kana, text: c.text, from: c)] }
+        var out: [Clause] = [], left = Array(kana), data: [DicdataElement] = [], whole = true, before: UInt8 = 3
+        func take(_ n: Int) -> String { let k = String(left.prefix(n)); left.removeFirst(min(n, left.count)); return k }
+        func open() { close(); out.append(Clause(kana: "", text: "", from: nil)) }
+        func close() {
+            if !out.isEmpty, whole, let l = data.last { let i = out.count - 1; out[i].from = Candidate(text: out[i].text, value: -5, composingCount: .surfaceCount(out[i].kana.count), lastMid: l.mid, data: data) }
+            data = []; whole = true
         }
-        guard left.isEmpty, out.map(\.kana).joined() == kana else { return [Clause(kana: kana, text: c.text, from: c)] }
-        return out
+        func add(_ k: String, _ t: String) { out[out.count - 1].kana += k; out[out.count - 1].text += t }
+        for e in c.data {
+            let l = UInt8(DicdataStore.wordTypes[e.lcid]), r = UInt8(DicdataStore.wordTypes[e.rcid]), w = Array(e.word), y = Array(e.ruby.hira)
+            if out.isEmpty || (l < 2 && before != 0) { open() }
+            var n = 0; while n < min(w.count, y.count), w[n] == y[n] { n += 1 }
+            if l == 2, n > 0, n < w.count, !out[out.count - 1].text.isEmpty { // 助詞＋漢字
+                add(take(n), String(w[..<n])); whole = false; open(); whole = false; add(take(y.count - n), String(w[n...]))
+            } else { add(take(y.count), e.word); data.append(e) }
+            before = r
+        }
+        close()
+        return left.isEmpty ? out : [Clause(kana: kana, text: c.text, from: c)]
     }
     /// ひと続きのかなを変換する（打つたびに呼ぶ）
     func run(_ kana: String) -> (clauses: [Clause], more: [Pick]) {

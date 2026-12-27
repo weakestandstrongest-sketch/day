@@ -50,6 +50,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "alarmRing", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmQuiet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "widgetSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keysSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keysInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "siriSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeIntent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "liveSet", returnType: CAPPluginReturnPromise),
@@ -247,6 +249,40 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         #endif
         call.resolve(["ok": true, "group": HibiGroup.id])
+    }
+
+    // MARK: - キーボード「ひび」に渡すもの（App Group の hibi-keys.json と hibi-keys.jpg）
+
+    @objc func keysSet(_ call: CAPPluginCall) {
+        guard let dir = HibiGroup.folder, let d = call.getString("json")?.data(using: .utf8), var o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return call.resolve(["ok": false]) }
+        let titles = call.getArray("titles", String.self) ?? [], photo = call.getString("photo")
+        DispatchQueue.global(qos: .utility).async {
+            // 予定の名前に、よみをつける
+            let own = (o["words"] as? [[String: Any]]) ?? [], has = Set(own.compactMap { $0["w"] as? String })
+            o["words"] = own + titles.filter { !has.contains($0) }.compactMap { t in Self.reading(t).map { ["w": t, "r": $0] } }
+            do {
+                if let photo, let p = Data(base64Encoded: photo) { try p.write(to: dir.appendingPathComponent("hibi-keys.jpg"), options: .atomic) }
+                else if (o["photo"] as? Bool) != true { try? FileManager.default.removeItem(at: dir.appendingPathComponent("hibi-keys.jpg")) }
+                try JSONSerialization.data(withJSONObject: o).write(to: dir.appendingPathComponent("hibi-keys.json"), options: .atomic)
+                call.resolve(["ok": true])
+            } catch { call.resolve(["ok": false, "error": error.localizedDescription]) }
+        }
+    }
+    private static func reading(_ s: String) -> String? {
+        let c = s as CFString, all = CFRange(location: 0, length: CFStringGetLength(c))
+        guard let z = CFStringTokenizerCreate(nil, c, all, kCFStringTokenizerUnitWordBoundary, Locale(identifier: "ja") as CFLocale) else { return nil }
+        var out = ""
+        while CFStringTokenizerAdvanceToNextToken(z) != [] {
+            guard let l = CFStringTokenizerCopyCurrentTokenAttribute(z, kCFStringTokenizerAttributeLatinTranscription) as? String, let h = l.applyingTransform(.latinToHiragana, reverse: false) else { return nil }
+            out += h
+        }
+        let ok = !out.isEmpty && out.unicodeScalars.allSatisfy { (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }
+        return ok && out != s ? out : nil
+    }
+    /// 「ひび」のキーボードが、iPhone の設定でオンになっているか
+    @objc func keysInfo(_ call: CAPPluginCall) {
+        let a = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String] ?? [], me = Bundle.main.bundleIdentifier ?? "-"
+        call.resolve(["on": a.contains { $0.hasPrefix(me) && $0.hasSuffix(".keys") }])
     }
 
     // MARK: - what Siri / Shortcuts read without opening the app
