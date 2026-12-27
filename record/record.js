@@ -37,17 +37,25 @@ void main(){ vec4 s=texture(a,uv); float n=texture(a,uv+vec2(px.x,0.)).r+texture
 float h=s.r*2.-s.g+(n-4.*s.r)*.4; h*=damp; vec2 p=vec2(uv.x,1.-uv.y)*size; float d=length(p-c);
 h+=amp*exp(-pow((d-R*1.03)/3.2,2.)); h*=mix(.972,1.,smoothstep(R*.8,R*1.02,d)); h-=press*exp(-pow(seg(p,was,touch)/11.,2.));
 vec2 e=min(uv,1.-uv); h*=mix(.9,1.,smoothstep(0.,.05,min(e.x,e.y))); o=vec4(clamp(h,-3.,3.),s.r,0.,1.); }`);
-const pView = prog(`uniform sampler2D wall, wave, label; uniform vec2 size, wpx, c, pv, tip; uniform vec2 wall0; uniform float turn, L, Hw, fold, R, ang, up, still, big; uniform vec3 tint;
+const pView = prog(`uniform sampler2D wall, wave, label; uniform vec2 size, wpx, c, pv, tip; uniform vec2 wall0; uniform float tm, stir, turn, L, Hw, fold, R, ang, up, still, big; uniform vec3 tint;
 const float PI=3.14159265;
 float hash(float n){ return fract(sin(n*91.7)*43758.5); }
 float noise(float x){ float i=floor(x),f=fract(x); return mix(hash(i),hash(i+1.),f*f*(3.-2.*f)); }
+float grain(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float a=hash(i.x+i.y*57.),b=hash(i.x+1.+i.y*57.),c1=hash(i.x+i.y*57.+57.),d1=hash(i.x+i.y*57.+58.); return mix(mix(a,b,f.x),mix(c1,d1,f.x),f.y); }
 vec3 back(vec2 w){ // 棚（w：横は画面の点、縦は床からの高さ 0〜1）
   w.y=abs(w.y);  float in_=smoothstep(1.02,.995,w.y); return texture(wall,vec2((w.x-wall0.x)/wall0.y,clamp(w.y,.002,.998))).rgb*in_; }
 vec3 soft(vec2 w){ float b=.001+.008*clamp(w.y,0.,1.); return back(w)*.4+(back(w+vec2(b*60.,b))+back(w-vec2(b*60.,b))+back(w+vec2(0.,b*2.))+back(w-vec2(0.,b*2.)))*.15; }
+vec2 tear(vec2 p, vec2 n, float far){ // 波がアルバムの絵にぶつかって、輪にそってちぎれて流れる。棚から遠いほど大きく乱れる
+  vec2 q=p-c; float dd=length(q); vec2 di=q/max(dd,1.); float near=smoothstep(3.1,1.05,dd/R);
+  float g1=grain(vec2(dd/9.-tm*2.6+di.x*2.,di.y*3.4+40.))-.5, g2=grain(vec2(dd/3.6-tm*4.2+di.x*4.,di.y*7.+90.))-.5;
+  return n*(.7+1.1*far)+di*(g1*1.1+g2*.75)*stir*(.12+1.05*far*far+.35*near*far); }
 vec3 mirror(vec2 p, vec2 n){ // 水に映った棚。大きくしたとき（縦画面）は、棚が右どなりに立っているように映る
   vec3 a=vec3(0.),t=vec3(0.);
-  if(turn<1.){ float y=max(0.,p.y-L); vec2 w=vec2(size.x*.5+(p.x-size.x*.5)*(1.+y/size.y*mix(.55,.2,big)), y/(Hw*fold)); w+=vec2(n.x*60.,n.y*.24); w.y=abs(w.y); a=soft(w)*mix(.92,.5,smoothstep(0.,1.,w.y))*smoothstep(1.03,.86,w.y); }
-  if(turn>0.){ float x=size.x-p.x; vec2 w=vec2(size.x*.5+(p.y-size.y*.25)*(.86+x/size.x*.22), (x+4.)/(size.x*.98)); w+=vec2(n.y*60.,-n.x*.24); w.y=abs(w.y); t=soft(w)*mix(.95,.6,smoothstep(0.,1.,w.y))*smoothstep(1.02,.8,w.y); }
+  if(turn<1.){ float y=max(0.,p.y-L); vec2 w=vec2(size.x*.5+(p.x-size.x*.5)*(1.+y/size.y*mix(.55,.2,big)), y/(Hw*fold)); vec2 k=n; if(big>0.) k=mix(n,tear(p,n,y/size.y),big); w+=vec2(k.x*60.,k.y*mix(.24,.34,big)); w.y=abs(w.y); a=soft(w)*mix(.92,.5,smoothstep(0.,1.,w.y))*smoothstep(1.03,.86,w.y); }
+  if(turn>0.){ // 大きくしたとき：波がアルバムの絵にぶつかって、輪にそってちぎれて流れる。棚から遠いほど大きく乱れる
+    float x=size.x-p.x, far=x/size.x; vec2 k=tear(p,n,far);
+    vec2 w=vec2(size.x*.5+(p.y-size.y*.25)*(.8+far*.36), (x+3.)/(size.x*.8)); w+=vec2(k.y*62.,-k.x*.34); w.y=abs(w.y);
+    t=back(w)*.7+(back(w+vec2(0.,.004))+back(w-vec2(0.,.004)))*.15; t*=mix(1.05,.7,smoothstep(0.,1.,w.y)); }
   return mix(a,t,turn); }
 void main(){ vec2 p=vec2(uv.x,1.-uv.y)*size; vec3 col;
   float hC=texture(wave,uv).r, hX=texture(wave,uv+vec2(wpx.x,0.)).r-texture(wave,uv-vec2(wpx.x,0.)).r, hY=texture(wave,uv-vec2(0.,wpx.y)).r-texture(wave,uv+vec2(0.,wpx.y)).r;
@@ -61,7 +69,7 @@ void main(){ vec2 p=vec2(uv.x,1.-uv.y)*size; vec3 col;
     col+=(vec3(.4)+tint*.4)*men*smoothstep(.1,1.,dot(dir,normalize(vec2(-.5,-.85))))*up*.3;
     // 盤
     float aa=1.3/R, on=up*smoothstep(1.+aa,.985-aa,d);
-    if(on>0.){ float a=atan(q.y,q.x), r=d; float air=.5+.5*sin(a*2.+ang*.31+r*3.)*sin(a-ang*.17); vec3 v=col*mix(.34,.2,smoothstep(.98,.5,r))*(1.-.2*air)+tint*.012;  // 水が透けて見える、うすい膜
+    if(on>0.){ float a=atan(q.y,q.x), r=d; float air=.5+.5*sin(a*2.+ang*.31+r*3.)*sin(a-ang*.17); vec3 v=col*mix(.34,.2,smoothstep(.98,.5,r))*mix(1.,1.5,turn)*(1.-.2*air)+tint*.012;  // 水が透けて見える、うすい膜
       float g=.72+.28*noise(r*330.), fine=.86+.14*sin(r*R*3.1);                       // 溝
       float wob=.035*sin(a+ang)+.02*noise(r*14.)*sin(a*2.-ang);
       float h1=pow(abs(cos(a-2.18+wob)),26.), h2=pow(abs(cos(a-.72+wob)),70.), h3=pow(abs(cos(a-2.18+wob)),5.);
@@ -130,7 +138,7 @@ function layout() {
   const wide = W > H, foot = S.foot, b = big * big * (3 - 2 * big);
   if (!wide) { const hw = Math.min(W * .88, H * .42), l = S.head + hw; G.Hw = hw; G.L = mix(l, 0, b); const room = H - foot - l;
     const r = Math.min((W - S.side) * .42, room * .4); G.R = mix(r, W * .42, b); G.cx = mix((W - S.side) * .5 + 4, W * .5, b); G.cy = mix(l + room * .5, H * .57, b); G.fold = mix(.8, H / hw, b); }
-  else { const hw = Math.min(H * .5, W * .4), l = hw + 6; G.Hw = hw; G.L = mix(l, 0, b); G.R = mix((H - l) * .6, H * .4, b); G.cx = mix((W - S.side) * .5, W * .47, b); G.cy = mix(l + (H - l) * .56, H * .5, b); G.fold = mix(1, H / hw, b); }
+  else { const hw = Math.min(H * .5, W * .4), l = hw + 6; G.Hw = hw; G.L = mix(l, 0, b); G.R = mix((H - l) * .6, H * .4, b); G.cx = mix((W - S.side) * .5, W * .47, b); G.cy = mix(l + (H - l) * .56, H * .5, b); G.fold = mix(1, H * .9 / hw, b); }
   G.sw = Math.max(19, Math.min(24, W / 21));
 G.turn = wide ? 0 : b; const e = mix(-.68, 1.117, G.turn), f = G.R * mix(1.31, 1.458, G.turn); G.px = G.cx + f * Math.cos(e); G.py = G.cy + f * Math.sin(e); G.x0 = -W * .25; G.ww = wide ? W * 1.5 : W * 2.3;
 }
@@ -154,10 +162,11 @@ function step(dt) {
   if (labelOf !== S.shown && box.has(S.shown)) { if (disc < .03 && !browse) { setLabel(S.shown); discTo = 1; dead = true; } else discTo = 0; } else discTo = browse && !S.spin ? 0 : 1; // 盤が替わるときは、沈んで、新しいのが浮かぶ
   disc += (discTo - disc) * k(discTo ? 5 : 9); if (dead && disc > .5) { dead = false; kick(.9); }
   tint = tint.map((x, i) => x + (tintTo[i] - x) * k(3));
+  stir += ((S.spin ? (S.still ? .3 : .7 + env * .55) : .1) - stir) * k(S.spin ? 5 : 1.2); flow = (flow + dt * (.15 + stir * .85)) % 900;
   speed += ((S.spin ? 1 : 0) - speed) * k(S.spin ? 2 : 1.4); ang = (ang + dt * speed * 33.33 / 60 * Math.PI * 2 * (S.still ? .3 : 1)) % (Math.PI * 200);
   const to = seekAt !== null ? mix(.94, .42, seekAt) : disc > .5 && discTo && (S.spin || speed > .3 || now() > 1) ? mix(.94, .42, played()) : 1.16; armR += (to - armR) * k(seekAt !== null ? 24 : 4);
 }
-let env = 0, pulse = 0; const kick = a => { pulse = Math.max(pulse, a); };
+let env = 0, pulse = 0, stir = .1, flow = 0; const kick = a => { pulse = Math.max(pulse, a); };
 function ripple() { // 曲が鳴っているあいだ、ふちから波を出す。歌詞の行が変わるところでは大きめに
   let amp = 0; const t = now();
   if (S.spin && speed > .5 && !S.still) { const m = S.marks; while (mark < m.length && m[mark] <= t) { if (t - m[mark] < .4) { env = 1.3; kick(.6); } mark++; } while (mark > 0 && m[mark - 1] > t) mark--;
@@ -171,9 +180,11 @@ function draw() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, wallT.f); gl.viewport(0, 0, wallT.w, wallT.h); gl.clearColor(.012, .012, .014, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(pQuad.g); const q = pQuad.u, need = [];
   const put = (t, x, w, lit, edge) => { if (w < .5) return; bind(0, t, q.a); gl.uniform4f(q.box, (x - G.x0) / G.ww, 0, w / G.ww, 1); gl.uniform1f(q.lit, lit); gl.uniform1f(q.edge, edge); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
   each((a, b, x, s, c) => { if (x > G.x0 + G.ww) return true; if (x + s + c < -200) return; if (!b.img && !b.asked) { b.asked = true; need.push(a.id); } const far = Math.min(1, Math.abs(x + (s + c) / 2 - W / 2) / (W * .62)); put(b.spine, x, s, mix(1, .8, far * far) * mix(1, .45, b.o), .06); put(b.cover, x + s, c, mix(.4, 1, b.o), .004); });
+  // 大きくしたとき、棚の右はしに空きがあれば、はじめの本から並べて下まで続ける（映り込みだけに見える）
+  if (big > 0 && G.turn > 0 && S.albums.length > 2) { let x = W / 2 - scroll + total(); for (let i = 0; x < G.x0 + G.ww && i < 60; i++, x += G.sw) { const b = box.get(S.albums[i % S.albums.length].id); if (b && x > W) put(b.spine, x, G.sw, .9 * big, .06); } }
   if (need.length) tell('need', { ids: need });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(pView.g); const u = pView.u, tip = arm(armR); bind(0, wallT.t, u.wall); bind(1, wave[0].t, u.wave); bind(2, label, u.label);
-  gl.uniform4f(u.box, 0, 0, 1, 1); gl.uniform2f(u.size, W, H); gl.uniform2f(u.wpx, 1 / wave[0].w, 1 / wave[0].h); gl.uniform2f(u.c, G.cx, G.cy); gl.uniform2f(u.pv, G.px, G.py); gl.uniform2f(u.tip, tip[0], tip[1]); gl.uniform2f(u.wall0, G.x0, G.ww); gl.uniform1f(u.turn, G.turn); gl.uniform1f(u.L, G.L); gl.uniform1f(u.Hw, G.Hw); gl.uniform1f(u.fold, G.fold); gl.uniform1f(u.R, G.R * mix(.9, 1, disc)); gl.uniform1f(u.ang, ang); gl.uniform1f(u.up, disc); gl.uniform1f(u.big, big); gl.uniform3f(u.tint, ...tint); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.uniform4f(u.box, 0, 0, 1, 1); gl.uniform2f(u.size, W, H); gl.uniform2f(u.wpx, 1 / wave[0].w, 1 / wave[0].h); gl.uniform2f(u.c, G.cx, G.cy); gl.uniform2f(u.pv, G.px, G.py); gl.uniform2f(u.tip, tip[0], tip[1]); gl.uniform2f(u.wall0, G.x0, G.ww); gl.uniform1f(u.turn, G.turn); gl.uniform1f(u.tm, flow); gl.uniform1f(u.stir, stir); gl.uniform1f(u.L, G.L); gl.uniform1f(u.Hw, G.Hw); gl.uniform1f(u.fold, G.fold); gl.uniform1f(u.R, G.R * mix(.9, 1, disc)); gl.uniform1f(u.ang, ang); gl.uniform1f(u.up, disc); gl.uniform1f(u.big, big); gl.uniform3f(u.tint, ...tint); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 let slow = 16, seen = 0, skip = false, woke = 0;
 function frame(t) {
