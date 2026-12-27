@@ -119,10 +119,10 @@ function setLabel(id) { const b = box.get(id); if (!b) return; labelOf = id; con
     l.forEach((x, i) => g.fillText(cut(g, x.trim(), 214), 160, 92 + (i - (l.length - 1) / 2) * 27)); g.font = '500 16px Futura,"Avenir Next",-apple-system,sans-serif'; g.fillStyle = `rgba(${ink},.7)`; g.fillText(cut(g, caps(a.by || ''), 200), 160, 242); } label = tex(c, true); }
 
 // ---- 並べる
-var W = 1, H = 1, D = 1, wallT, wave = [], big = 0, scroll = 0, vel = 0, follow = true, disc = 0, discTo = 1, ang = 0, speed = 0, armR = 1.16, dead = true;
+var W = 1, H = 1, D = 1, wallT, wave = [], big = 0, scroll = 0, vel = 0, follow = true, disc = 0, discTo = 1, ang = 0, speed = 0, armR = 1.16, dead = true, fine = 2;
 const G = {}; // いまの配置
 function resize() {
-  W = innerWidth; H = innerHeight; if (!W || !H) return; D = Math.min(devicePixelRatio || 1, 2); cv.width = W * D | 0; cv.height = H * D | 0; layout();
+  W = innerWidth; H = innerHeight; if (!W || !H) return; D = Math.min(devicePixelRatio || 1, fine); cv.width = W * D | 0; cv.height = H * D | 0; layout();
   drop(wallT); wallT = target(Math.min(2048, G.ww * D | 0), Math.min(1024, G.Hw * D | 0)); wave.forEach(drop); const q = Math.max(W, H) / 440; wave = [0, 1].map(() => target(W / q | 0, H / q | 0, true));
 }
 const mix = (a, b, k) => a + (b - a) * k;
@@ -175,11 +175,17 @@ function draw() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(pView.g); const u = pView.u, tip = arm(armR); bind(0, wallT.t, u.wall); bind(1, wave[0].t, u.wave); bind(2, label, u.label);
   gl.uniform4f(u.box, 0, 0, 1, 1); gl.uniform2f(u.size, W, H); gl.uniform2f(u.wpx, 1 / wave[0].w, 1 / wave[0].h); gl.uniform2f(u.c, G.cx, G.cy); gl.uniform2f(u.pv, G.px, G.py); gl.uniform2f(u.tip, tip[0], tip[1]); gl.uniform2f(u.wall0, G.x0, G.ww); gl.uniform1f(u.turn, G.turn); gl.uniform1f(u.L, G.L); gl.uniform1f(u.Hw, G.Hw); gl.uniform1f(u.fold, G.fold); gl.uniform1f(u.R, G.R * mix(.9, 1, disc)); gl.uniform1f(u.ang, ang); gl.uniform1f(u.up, disc); gl.uniform1f(u.big, big); gl.uniform3f(u.tint, ...tint); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
+let slow = 16, seen = 0, skip = false, woke = 0;
 function frame(t) {
-  raf = 0; if (!S.run || document.hidden) return; raf = requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; if (!wallT) return;
+  raf = 0; if (!S.run || document.hidden) return;
+  // 止めてあって、水も静まったら、描くのをやめる（触ると、また動く）
+  if (!S.spin && speed < .01 && !drag && !browse && t - woke > 6000) return;
+  raf = requestAnimationFrame(frame); if (skip && t - last < 30) return; const gap = t - last, dt = Math.min(.05, gap / 1000 || .016); last = t; if (!wallT) return;
+  // 追いつかないときは、絵の細かさを下げる。それでも重ければ、コマ数を半分に
+  if (gap < 1000) slow += (gap - slow) * .06; if (++seen > 40 && !skip && slow > 24) { seen = 0; slow = 16; if (fine > 1) { fine -= .5; resize(); } else skip = true; }
   step(dt); acc = Math.min(acc + dt, .05); while (acc >= 1 / 60 - .001) { ripple(); acc -= 1 / 60; } draw();
 }
-const go = () => { if (!raf && S.run && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+const go = () => { woke = performance.now(); if (!raf && S.run && !document.hidden) { last = woke; seen = 0; raf = requestAnimationFrame(frame); } };
 
 // ---- さわる
 let drag = null; function shelve() { if (!browse) { browse = true; tell('browse'); } browsed = performance.now(); }
@@ -211,7 +217,7 @@ window.rec = {
     if (o.song !== undefined) { tempo = 78 + hashOf(o.song) % 40; beat = 0; } go();
   },
   art(id, src) { const b = box.get(id), a = S.albums.find(x => x.id === id); if (!b || !a || !src) return; const im = new Image(); im.onload = () => { if (!box.has(id)) return; b.img = im; b.col = pickColor(im); gl.deleteTexture(b.cover); b.cover = tex(im, true); gl.deleteTexture(b.spine); b.spine = tex(spine(a, b), true); if (labelOf === id) setLabel(id); go(); }; im.src = src; },
-  state: () => ({ G, scroll, big, disc, armR, shown: S.shown, tip: arm(armR), fps: 0 }),
+  state: () => ({ G, scroll, big, disc, armR, shown: S.shown, tip: arm(armR), fine, skip, running: !!raf }),
 };
 addEventListener('resize', () => { resize(); go(); }); document.addEventListener('visibilitychange', go);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); tell('lost'); });
