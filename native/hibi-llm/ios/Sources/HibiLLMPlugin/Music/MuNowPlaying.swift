@@ -365,7 +365,7 @@ struct MuQueueList: View {
             HStack(spacing: 10) {
                 mode("shuffle", "シャッフル", player.shuffled) { player.toggleShuffle() }
                 mode(player.repeats == .one ? "repeat.1" : "repeat", "リピート", player.repeats != .off) { player.toggleRepeat() }
-                mode("infinity", "自動再生", player.autoplay) { player.autoplay.toggle() }
+                mode("infinity", "自動再生", player.autoplay && !player.cleared) { player.autoplay = !player.autoplay || player.cleared }
             }
             .padding(.horizontal, 28).padding(.vertical, 8)
             HStack {
