@@ -11,7 +11,8 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     /// 表紙を向けているアルバム
     private(set) var shown = ""
     private(set) var failed = false
-    var big = false
+    /// 水面だけにして、盤とアルバムの波を大きく見せる（最後に使ったほうで開く）
+    var big = OrbitEmbed.defaults.bool(forKey: "mu.recordBig") { didSet { OrbitEmbed.defaults.set(big, forKey: "mu.recordBig") } }
     @ObservationIgnored private var player: MuPlayer?
     @ObservationIgnored private weak var web: WKWebView?
     @ObservationIgnored private var ready = false
