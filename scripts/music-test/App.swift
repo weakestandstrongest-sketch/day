@@ -61,7 +61,7 @@ struct Shell: View {
                     Task { for i in 0..<30 { try? await Task.sleep(for: .seconds(4)); let h = (try? await p.engine.run("return __mu.heard()")) as? String ?? "?"; let st = (try? await p.engine.run("return __mu.state()")) as? String ?? "?"; note("LISTEN \(i) pos=\(Int(p.position)) on=\(p.playing) sink=\(p.onSound != nil) \(h) \(st.prefix(260))") }; note("LISTEN done") }
                 }
                 if flagged("queue") {
-                    func st(_ t: String) { note("Q \(t) auto=\(p.autoplay) cleared=\(p.cleared) n=\(p.queue.count) i=\(p.index) up=\(p.upcoming.count) dup=\(p.queue.count - Set(p.queue.map(\.item.id)).count) now=\(p.current?.title ?? "-")") }
+                    @MainActor func st(_ t: String) { note("Q \(t) auto=\(p.autoplay) cleared=\(p.cleared) n=\(p.queue.count) i=\(p.index) up=\(p.upcoming.count) dup=\(p.queue.count - Set(p.queue.map(\.item.id)).count) now=\(p.current?.title ?? "-")") }
                     var songs: [MuItem] = []
                     for _ in 0..<20 { if let r = try? await p.search("indigo la End") { songs = r.shelves.flatMap(\.items).filter { $0.kind == "song" }; if songs.count > 2 { break } }; try? await Task.sleep(for: .seconds(2)) }
                     note("Q songs=\(songs.count)")
