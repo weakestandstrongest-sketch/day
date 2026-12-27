@@ -64,6 +64,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "navSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "assistSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
@@ -87,6 +89,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -366,7 +369,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
     @objc func edgeOpen(_ call: CAPPluginCall) {
-        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false
         let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         var rect: CGRect?
         if let r = call.getObject("rect") {
@@ -383,6 +386,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
+                if app == "music", player { MuHost.reveal() }
                 if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
                 else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
                 else { t.open(vc: vc, from: rect) }
@@ -390,6 +394,17 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve(["ok": true, "open": open])
         }
+    }
+
+    /// ミュージックのいまの曲 → { title, artist, art, playing }（鳴らしていなければ空）
+    @objc func musicNow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.now }) }
+    }
+
+    /// { key: "toggle" | "next" | "prev" } → 操作したあとの曲
+    @objc func musicDo(_ call: CAPPluginCall) {
+        let key = call.getString("key") ?? ""
+        DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.press(key); return MuHost.now }) }
     }
 
     /// 3つのボタンの「戻る」：上に出ているアプリの中で1つ戻る → { handled }（戻るところがなければ false）

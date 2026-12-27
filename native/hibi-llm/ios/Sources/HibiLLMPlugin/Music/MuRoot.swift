@@ -221,6 +221,18 @@ enum MuHost {
     private static weak var player: MuPlayer?
     static func stage(_ on: Bool) { player?.onStage = on }
     static func halt() { player?.halt() }
+    static var playing: Bool { player?.playing ?? false }
+    /// 再生画面を出す（曲があるときだけ）
+    static func reveal() { if let p = player, p.current != nil { p.showPlayer = true } }
+    /// いまの曲（ホーム画面の通知に出す）。何もなければ空
+    static var now: [String: Any] {
+        guard let p = player, let song = p.current else { return [:] }
+        return ["title": song.title, "artist": song.artist, "art": song.art, "playing": p.playing]
+    }
+    static func press(_ key: String) {
+        guard let p = player, p.current != nil else { return }
+        switch key { case "toggle": p.toggle(); case "next": p.next(); case "prev": p.previous(); default: break }
+    }
     /// 3つのボタンの「戻る」：再生画面・奥の画面を1つ戻れたら true
     static var back: (() -> Bool)?
 
