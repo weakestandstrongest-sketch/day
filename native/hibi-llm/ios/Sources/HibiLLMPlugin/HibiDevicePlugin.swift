@@ -438,6 +438,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// { on, light, height }：ホーム画面とそこから開いたアプリの、下の3つのボタン。押されたら "nav" { key, shot }
     @objc func navSet(_ call: CAPPluginCall) {
         let on = call.getBool("on") ?? false, light = call.getBool("light") ?? false, height = CGFloat(call.getDouble("height") ?? 56)
+        let clock = call.getString("clock") ?? "" // 時計や電波の色：いま出ている画面の明るさに合わせる（"dark"＝黒い字）
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
             MainActor.assumeIsolated {
@@ -445,6 +446,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 let n = HibiNav.shared
                 if n.onTap == nil { n.onTap = { [weak self] key, shot in self?.notifyListeners("nav", data: ["key": key, "shot": shot ?? ""]) } }
                 n.set(on: on, light: light, height: height, in: root)
+                let style: UIStatusBarStyle = clock == "dark" ? .darkContent : clock == "light" ? .lightContent : .default
+                if self.bridge?.statusBarStyle != style { self.bridge?.statusBarStyle = style }
             }
             call.resolve()
         }

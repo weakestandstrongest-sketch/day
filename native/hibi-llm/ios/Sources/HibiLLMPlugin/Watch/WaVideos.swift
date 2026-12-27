@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 動画の絵：大きいものから順に試す
 struct WaArt: View {
@@ -49,6 +50,7 @@ struct WaVideos: View {
     @State private var genre = WaGenre.all
     @State private var asking = false
     @State private var text = ""
+    @State private var held: String?
 
     var body: some View {
         ScrollViewReader { top in
@@ -75,7 +77,7 @@ struct WaVideos: View {
             TextField("例：阪神、ギター、カフェ", text: $text)
             Button("足す") { if let g = model.addGenre(text) { choose(g) }; text = "" }
             Button("キャンセル", role: .cancel) { text = "" }
-        } message: { Text("その言葉で見つかった動画が並びます。長く押すと外せます。") }
+        } message: { Text("その言葉で見つかった動画が並びます。長く押すと外せます。長く押したまま動かすと、並べ替えられます。") }
     }
 
     private func choose(_ g: WaGenre) { withAnimation(MuLook.spring) { genre = g } }
@@ -89,6 +91,7 @@ struct WaVideos: View {
                         Button { Haptic.tick(); choose(g) } label: { Text(g.title).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .black : .white).padding(.horizontal, 17).frame(height: 42).background { if on { Capsule().fill(.white) } }.contentShape(Capsule()) }
                             .buttonStyle(.plain).glass(Capsule(), interactive: true).accessibilityAddTraits(on ? .isSelected : [])
                             .contextMenu { if g.mine { Button("外す", systemImage: "minus.circle", role: .destructive) { if genre == g { genre = .all }; model.dropGenre(g) } } }
+                            .modifier(WaCarry(id: g.id, fixed: g == .all, held: $held))
                             .id(g.id)
                     }
                     Button { Haptic.tap(); asking = true } label: { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).frame(width: 42, height: 42).contentShape(Circle()) }
@@ -99,6 +102,45 @@ struct WaVideos: View {
             .scrollIndicators(.hidden)
             .onChange(of: genre) { withAnimation { bar.scrollTo(genre.id, anchor: .center) } }
         }
+    }
+}
+
+/// ジャンルのボタンを長押しして、左右に並べ替える（「すべて」は動かない）
+private struct WaCarry: ViewModifier {
+    @Environment(WaModel.self) private var model
+    let id: String
+    let fixed: Bool
+    @Binding var held: String?
+
+    func body(content: Content) -> some View {
+        if fixed { content } else {
+            content
+                .contentShape(.dragPreview, Capsule())
+                .onDrag { Haptic.tap(); held = id; return NSItemProvider(object: id as NSString) }
+                .onDrop(of: [UTType.text], delegate: Slot(id: id, held: $held, model: model))
+                .accessibilityAction(named: "左へ動かす") { step(-1) }
+                .accessibilityAction(named: "右へ動かす") { step(1) }
+        }
+    }
+
+    private func step(_ d: Int) {
+        let all = model.genres
+        guard let i = all.firstIndex(where: { $0.id == id }), i + d > 0, i + d < all.count else { return }
+        withAnimation(MuLook.spring) { model.moveGenre(id, to: all[i + d].id) }
+    }
+
+    private struct Slot: DropDelegate {
+        let id: String
+        @Binding var held: String?
+        let model: WaModel
+        func validateDrop(info: DropInfo) -> Bool { held != nil }
+        func dropEntered(info: DropInfo) {
+            guard let held, held != id else { return }
+            Haptic.tick()
+            withAnimation(MuLook.spring) { model.moveGenre(held, to: id) }
+        }
+        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+        func performDrop(info: DropInfo) -> Bool { held = nil; return true }
     }
 }
 
