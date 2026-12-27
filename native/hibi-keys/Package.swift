@@ -8,7 +8,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v13)],
     products: [.library(name: "HibiKeysCore", targets: ["HibiKeysCore"])],
     dependencies: [
-        .package(url: "https://github.com/azooKey/AzooKeyKanaKanjiConverter", exact: "0.11.2")
+        .package(url: "https://github.com/azooKey/AzooKeyKanaKanjiConverter", revision: "6da817432df43103904332a237a424a1ff015d14")
     ],
     targets: [
         .target(
