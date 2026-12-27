@@ -176,7 +176,8 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             if !room.isEmpty { frame(foot: room["foot"] ?? 0, head: room["head"] ?? 0, side: room["side"] ?? 0) }
             push()
         case "open": if let id = o["id"] as? String { Haptic.tick(); shown = id; push() }
-        case "cover", "disc": Haptic.firm(); press()
+        case "browse": Haptic.tick()
+        case "disc": Haptic.firm(); press()
         case "seek": if let f = o["f"] as? Double, let player, isPlaying { Haptic.tap(); player.seek(f * player.duration) }
         case "need": for id in o["ids"] as? [String] ?? [] { send(id) }
         case "lost": load()
@@ -222,6 +223,8 @@ struct MuRecordFace<More: View>: View {
     let insets: EdgeInsets
     /// 下の道具（歌詞・出力先など）の高さ
     let dock: CGFloat
+    /// 盤を大きくしているあいだは、下の道具を隠す
+    @Binding var big: Bool
     let close: () -> Void
     let giveUp: () -> Void
     @ViewBuilder let more: More
@@ -231,7 +234,7 @@ struct MuRecordFace<More: View>: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height, wide = w > h, head = insets.top + 50, foot = wide ? 0 : dock
             // ページ（record.js の layout）と同じ計算：棚の下のはし
-            let line = head + min(w * 0.68, h * 0.36), room = h - foot - line
+            let line = head + min(w * 0.88, h * 0.42), room = h - foot - line
             ZStack(alignment: .topLeading) {
                 MuRecordPage(model: model).frame(width: w, height: h)
                     .accessibilityElement().accessibilityLabel("レコード棚").accessibilityValue(model.current.map { "\($0.title)、\($0.by)" } ?? "")
@@ -241,16 +244,17 @@ struct MuRecordFace<More: View>: View {
                 if wide {
                     keys(AnyLayout(VStackLayout(spacing: 9))).frame(maxHeight: .infinity).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, max(insets.trailing, 16))
                 } else if model.big {
-                    keys(AnyLayout(HStackLayout(spacing: 16))).frame(width: w).padding(.top, h - foot - 72)
+                    keys(AnyLayout(HStackLayout(spacing: 16))).frame(width: w).padding(.top, h - max(insets.bottom, 14) - 62)
                 } else {
-                    keys(AnyLayout(VStackLayout(spacing: max(2, min(12, (room - 246) / 4))))).frame(height: room).padding(.top, line).padding(.leading, w - 74)
+                    keys(AnyLayout(VStackLayout(spacing: max(2, min(12, (room - 232) / 4))))).frame(height: room).padding(.top, line).padding(.leading, w - 74)
                 }
                 if model.albums.isEmpty { Text("聴いた曲のアルバムが、ここに並びます").font(.subheadline).foregroundStyle(.white.opacity(0.6)).frame(width: w).padding(.top, h * 0.3) }
             }
             .onChange(of: geo.size, initial: true) { model.frame(foot: foot, head: head, side: 74) }
         }
         .background(.black)
-        .onAppear { nav.hold = true; model.start(player) }
+        .onChange(of: model.big) { withAnimation(MuLook.spring) { big = model.big } }
+        .onAppear { nav.hold = true; big = model.big; model.start(player) }
         .onDisappear { nav.hold = false }
         .onChange(of: player.current) { model.follow() }
         .onChange(of: player.playing) { model.push() }
@@ -282,7 +286,7 @@ struct MuRecordFace<More: View>: View {
             key(model.big ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", model.big ? "棚を出す" : "盤を大きくする", 44) { withAnimation(MuLook.spring) { model.big.toggle() }; model.push() }
             more.frame(width: 44, height: 44)
             key("backward.end.fill", "前の曲", 44) { player.previous() }.disabled(!model.isPlaying).opacity(model.isPlaying ? 1 : 0.4)
-            key(on ? "pause.fill" : "play.fill", on ? "一時停止" : model.isPlaying ? "再生" : "このアルバムをかける", 58) { model.press() }
+            key(on ? "pause.fill" : "play.fill", on ? "一時停止" : model.isPlaying ? "再生" : "このアルバムをかける", 52) { model.press() }
                 .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1.5) }
                 .overlay { if model.isPlaying, player.waiting, player.playing { ProgressView().tint(.white).scaleEffect(1.7) } }
             key("forward.end.fill", "次の曲", 44) { player.next() }.disabled(!model.isPlaying).opacity(model.isPlaying ? 1 : 0.4)
@@ -291,7 +295,7 @@ struct MuRecordFace<More: View>: View {
 
     private func key(_ symbol: String, _ label: String, _ size: CGFloat, action: @escaping () -> Void) -> some View {
         Button { Haptic.tap(); action() } label: {
-            Image(systemName: symbol).font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(.white).contentTransition(.symbolEffect(.replace)).frame(width: size, height: size).glass(Circle(), interactive: true).contentShape(Circle())
+            Image(systemName: symbol).font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(.white).contentTransition(.symbolEffect(.replace)).frame(width: size > 44 ? size : 38, height: size > 44 ? size : 38).glass(Circle(), interactive: true).frame(width: size, height: size).contentShape(Circle())
         }
         .buttonStyle(MuPress()).accessibilityLabel(label)
     }

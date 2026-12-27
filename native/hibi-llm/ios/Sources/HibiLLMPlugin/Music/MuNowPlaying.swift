@@ -15,6 +15,7 @@ struct MuNowPlaying: View {
     @State private var filmTouched = false
     @State private var fixing = false
     @State private var opened = false
+    @State private var bigRecord = false
     @Namespace private var space
 
     var body: some View {
@@ -25,9 +26,9 @@ struct MuNowPlaying: View {
                 if face == .record {
                     // 開くまでは作らない
                     if player.showPlayer || opened {
-                        MuRecordFace(insets: insets, dock: 44 + max(insets.bottom, 14) + 8, close: close, giveUp: { set(.cover) }) { menu }.onAppear { opened = true }.transition(.opacity)
+                        MuRecordFace(insets: insets, dock: 44 + max(insets.bottom, 14) + 8, big: $bigRecord, close: close, giveUp: { set(.cover) }) { menu }.onAppear { opened = true }.transition(.opacity)
                     }
-                    if w <= h { dock.padding(.bottom, max(insets.bottom, 14)).frame(maxHeight: .infinity, alignment: .bottom) }
+                    if w <= h, !bigRecord { dock.padding(.bottom, max(insets.bottom, 14)).frame(maxHeight: .infinity, alignment: .bottom) }
                 } else {
                 MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
                 if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
