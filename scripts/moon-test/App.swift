@@ -28,7 +28,7 @@ final class Base: UIViewController {
             let i = UIView(frame: r); i.backgroundColor = .white; view.addSubview(i)
             HibiNav.shared.set(on: true, light: false, height: 48, in: view)
             say("ready=\(MoonOpen.ready) bounds=\(b)")
-            func open(_ n: String) async {
+            @MainActor func open(_ n: String) async {
                 gaps = []; let t = CACurrentMediaTime(); EdgeApps.orbit.open(vc: self, from: r)
                 say("\(n) call=\(Int((CACurrentMediaTime() - t) * 1000))ms open=\(EdgeApps.orbit.isOpen)")
                 while !EdgeApps.orbit.isOpen, CACurrentMediaTime() - t < 8 { await wait(0.02) }

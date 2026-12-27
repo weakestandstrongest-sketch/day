@@ -37,6 +37,4 @@ jobs:
           sed 's/^/TEST /' /tmp/moon/log.txt
           for f in ~/Library/Logs/DiagnosticReports/Moon*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
           swift ../scripts/moon-test/frames.swift v.mp4
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: moon-ui, path: /tmp/moon }
+          for f in /tmp/moon/sheet*.jpg; do echo "IMG $(basename $f .jpg) BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done
