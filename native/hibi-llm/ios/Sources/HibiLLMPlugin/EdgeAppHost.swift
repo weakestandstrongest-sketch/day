@@ -269,7 +269,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         }
         root.endEditing(true)
         HibiNav.shared.front()
-        HibiNav.shared.setCovered(true, dark: dark)
+        if !(moonrise && !moving && MoonOpen.ready) { HibiNav.shared.setCovered(true, dark: dark) } // 夜明けの空のあいだは、ボタンの下に地を敷かない（空がそこで切れて見える）。開ききったら arrive で敷く
     }
 
     // MARK: Gestures
