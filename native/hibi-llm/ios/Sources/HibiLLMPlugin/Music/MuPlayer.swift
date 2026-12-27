@@ -485,6 +485,7 @@ final class MuPlayer {
         case "next": next()
         case "previous": previous()
         case "lost": loadedID = nil; playing = false; waiting = false
+        case "dark": break // 映像だけが止まっている（音は続いているので、曲はそのまま）
         case "fail":
             guard e["want"] as? String == current?.id else { return }
             failures += 1

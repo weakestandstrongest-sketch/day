@@ -26,6 +26,8 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     var onReady: ((Bool) -> Void)?
     private(set) var signedIn = false
     private var opening: Task<Void, Error>?
+    /// いま映像を出している置き場所
+    weak var front: MuScreen.Holder?
 
     init(home: URL = URL(string: "https://music.youtube.com/")!, scripts: [String] = []) {
         self.home = home
@@ -48,6 +50,22 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         webView.navigationDelegate = self
         webView.isUserInteractionEnabled = false
         webView.accessibilityElementsHidden = true
+        NotificationCenter.default.addObserver(self, selector: #selector(returned), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(left), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    }
+
+    private var wasAway = false
+    @objc private func left() { wasAway = true }
+    /// 画面を離れて戻ると、音だけが続いて映像が黒いままになることがある：映像を出し直す
+    @objc private func returned() {
+        guard wasAway else { return }
+        wasAway = false
+        Task { try? await Task.sleep(for: .milliseconds(350)); redraw() }
+    }
+    func redraw() {
+        guard let front, front.window != nil else { return }
+        front.claim()
+        Task { _ = try? await run("return window.__mu && __mu.redraw()") }
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

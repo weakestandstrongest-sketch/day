@@ -242,6 +242,12 @@ struct MuScreen: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
         override func didMoveToWindow() {
             guard window != nil else { return }
+            engine.front = self
+            claim()
+        }
+        /// 映像をここへ持ってくる（ほかの置き場所に行ってしまっていたときも）
+        func claim() {
+            guard window != nil, engine.webView.superview !== self else { return }
             engine.webView.scrollView.contentInsetAdjustmentBehavior = .never
             fit()
             addSubview(engine.webView)
