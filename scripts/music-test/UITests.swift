@@ -209,7 +209,7 @@ extension MuUITests {
         }
         tap("次の曲"); sleep(3); say("DOCK next hittable=\(app.buttons["次の曲"].isHittable)"); shot("dock-end"); tap("レコード"); sleep(2); say("DOCK off record=\(app.buttons["レコード"].isSelected)")
     }
-    func testQueue() {
+    func testQueuePast() {
         openRecord(["look-water"]); tap("再生キュー"); sleep(3)
         func rows() -> [String] { app.cells.allElementsBoundByIndex.prefix(12).map { c in let b = c.buttons.firstMatch; return (b.isSelected ? "*" : "") + String(b.label.prefix(14)) + "@\(Int(c.frame.midY))" } }
         say("QUEUE start \(rows())"); shot("queue-start")
