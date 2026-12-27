@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-struct MuEntry: Identifiable, Hashable { let id = UUID(); var item: MuItem }
+struct MuEntry: Identifiable, Hashable { let id = UUID(); var item: MuItem; /// 自動再生で足した曲
+    var auto = false }
 
 enum MuRepeat: Int { case off, all, one }
 
@@ -122,7 +123,7 @@ final class MuPlayer {
     private func save<T: Encodable>(_ value: T, _ key: String) { if let data = try? JSONEncoder().encode(value) { store.set(data, forKey: key) } }
     private func saveQueue() {
         // 長いキューは、いまの曲の前後だけ
-        let from = max(0, index - 20), to = min(queue.count, index + 80)
+        let from = max(0, index - 100), to = min(queue.count, index + 100)
         guard from < to else { return }
         save(queue[from..<to].map(\.item), "mu.queue"); store.set(index - from, forKey: "mu.index"); store.set(source, forKey: "mu.source")
     }
@@ -422,11 +423,12 @@ final class MuPlayer {
         queueChanged()
     }
 
-    /// 「次に再生」の並べかえ（offset は次の曲から数える）
+    /// 並べかえ（聴き終わった曲も入れた、いちばん上から数える）。いまの曲は鳴ったまま
     func move(_ from: IndexSet, _ to: Int) {
-        var list = Array(upcoming)
-        list.move(fromOffsets: from, toOffset: to)
-        queue = Array(queue[...index]) + list
+        guard queue.indices.contains(index) else { return }
+        let now = queue[index].id
+        queue.move(fromOffsets: from, toOffset: to)
+        index = queue.firstIndex { $0.id == now } ?? 0
         queueChanged()
     }
 
@@ -462,7 +464,7 @@ final class MuPlayer {
         toppingUp = mark; defer { if toppingUp == mark { toppingUp = nil } }
         guard let found = await similar(to: last.id, mark) else { return }
         let have = Set(queue.map(\.item.id))
-        let fresh = found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0) }
+        let fresh = found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0, auto: true) }
         guard !fresh.isEmpty else { return }
         queue += fresh
         saveQueue(); syncNext()
