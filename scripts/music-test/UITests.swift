@@ -118,7 +118,7 @@ final class MuUITests: XCTestCase {
     }
     func testRecord2() {
         go(["mock"]); search("indigo la End"); if !app.buttons["曲"].waitForExistence(timeout: 25) { tap("検索を消す"); app.terminate(); go(["mock"]); search("indigo la End") }; tap("曲"); sleep(4); firstRow(); sleep(6); openMini(); tap("レコード"); sleep(20)
-        XCUIDevice.shared.orientation = .landscapeLeft; sleep(4); shot("wide"); XCUIDevice.shared.orientation = .portrait; sleep(3); shot("portrait")
-        tap("再生画面を閉じる"); sleep(2); shot("closed"); tap("ライブラリ"); sleep(2); tap("レコード棚"); sleep(4); shot("from-library"); tell("end")
+        tap("盤を大きくする"); sleep(5); shot("big"); sleep(4); shot("big-2"); XCUIDevice.shared.orientation = .landscapeLeft; sleep(5); shot("big-wide"); XCUIDevice.shared.orientation = .portrait; sleep(3)
+        tap("再生画面を閉じる"); sleep(2); app.terminate(); go(["mock", "keep"]); tap("ライブラリ"); sleep(2); tap("レコード棚"); sleep(8); shot("kept-big"); tap("棚を出す"); sleep(4); shot("shelf"); tell("end")
     }
 }
