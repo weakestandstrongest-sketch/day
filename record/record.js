@@ -35,7 +35,7 @@ const pWave = prog(`uniform sampler2D a; uniform vec2 px, size, c, touch, was; u
 float seg(vec2 p,vec2 a,vec2 b){ vec2 d=b-a; float l=dot(d,d); return length(p-a-d*(l>0.?clamp(dot(p-a,d)/l,0.,1.):0.)); }
 void main(){ vec4 s=texture(a,uv); float n=texture(a,uv+vec2(px.x,0.)).r+texture(a,uv-vec2(px.x,0.)).r+texture(a,uv+vec2(0.,px.y)).r+texture(a,uv-vec2(0.,px.y)).r;
 float h=s.r*2.-s.g+(n-4.*s.r)*.22; h*=damp; vec2 p=vec2(uv.x,1.-uv.y)*size; float d=length(p-c);
-h+=amp*exp(-pow((d-R*1.03)/(R*.035),2.)); h*=smoothstep(R*.72,R*.98,d); h-=press*exp(-pow(seg(p,was,touch)/11.,2.));
+h+=amp*exp(-pow((d-R*1.03)/(R*.035),2.)); h*=mix(.972,1.,smoothstep(R*.8,R*1.02,d)); h-=press*exp(-pow(seg(p,was,touch)/11.,2.));
 vec2 e=min(uv,1.-uv); h*=mix(.9,1.,smoothstep(0.,.05,min(e.x,e.y))); o=vec4(clamp(h,-3.,3.),s.r,0.,1.); }`);
 const pView = prog(`uniform sampler2D wall, wave, label; uniform vec2 size, wpx, c, pv, tip; uniform float L, Hw, fold, R, ang, up, still, big; uniform vec3 tint;
 const float PI=3.14159265;
@@ -51,35 +51,34 @@ void main(){ vec2 p=vec2(uv.x,1.-uv.y)*size; vec3 col;
   float hC=texture(wave,uv).r, hX=texture(wave,uv+vec2(wpx.x,0.)).r-texture(wave,uv-vec2(wpx.x,0.)).r, hY=texture(wave,uv-vec2(0.,wpx.y)).r-texture(wave,uv+vec2(0.,wpx.y)).r;
   vec2 n=vec2(hX,hY); float shore=smoothstep(L,L+14.,p.y); n*=mix(.25,1.,shore);
   if(p.y<L){ col=back(vec2(p.x,(L-p.y)/Hw)); }
-  else { vec2 q=p-c; float d=length(q)/R; vec2 dir=q/max(length(q),.001);
-    float men=smoothstep(1.13,1.0,d)*smoothstep(.97,1.0,d); vec2 m=n-dir*men*.55*up;            // 盤のふちで、水が少し持ち上がる
+  else { vec2 q=p-c+n*R*.16; float d=length(q)/R; vec2 dir=q/max(length(q),.001);
+    float men=smoothstep(1.09,1.0,d)*smoothstep(.95,1.0,d); vec2 m=n-dir*men*.3*up;            // 盤のふちで、水が少し持ち上がる
     col=mirror(p,m); col+=tint*.012;
     vec3 N=normalize(vec3(-m*2.6,1.)); vec3 H=normalize(vec3(-.35,-.62,.72)); float sp=pow(max(dot(N,H),0.),46.); float sp2=pow(max(dot(N,normalize(vec3(.6,.3,.75))),0.),70.);
     float face=clamp(length(m)*3.,0.,1.); float slope=dot(m,vec2(-.5,-.85)); col*=1.+clamp(slope*3.2,-.55,1.1); col+=(tint*.10+.035)*max(0.,slope)*2.2*smoothstep(.02,.25,face); col+=(vec3(.92,.96,1.)*sp*.85+mix(vec3(1.),tint*1.6,.6)*sp2*.4)*face; col*=1.-.4*face*(1.-sp);
-    col*=mix(1.,.42,up*smoothstep(1.2,1.,d)); col+=vec3(.55)*men*smoothstep(.2,1.,dot(dir,normalize(vec2(-.5,-.85))))*up*.55;
+    col+=(vec3(.4)+tint*.4)*men*smoothstep(.1,1.,dot(dir,normalize(vec2(-.5,-.85))))*up*.3;
     // 盤
-    float aa=1.3/R, on=up*smoothstep(1.+aa,1.-aa,d);
-    if(on>0.){ float a=atan(q.y,q.x), r=d; vec3 v=vec3(.014);
+    float aa=1.3/R, on=up*smoothstep(1.+aa,.985-aa,d);
+    if(on>0.){ float a=atan(q.y,q.x), r=d; float air=.5+.5*sin(a*2.+ang*.31+r*3.)*sin(a-ang*.17); vec3 v=col*mix(.5,.3,smoothstep(.98,.45,r))*(1.-.18*air)+tint*.035;  // 水が透けて見える、うすい膜
       float g=.55+.45*noise(r*210.), fine=.7+.3*sin(r*R*2.6);                       // 溝
       float wob=.035*sin(a+ang)+.02*noise(r*14.)*sin(a*2.-ang);
       float h1=pow(abs(cos(a-2.18+wob)),26.), h2=pow(abs(cos(a-.72+wob)),70.), h3=pow(abs(cos(a-2.18+wob)),5.);
       float gap=1.; for(int i=0;i<5;i++){ float gr=.47+.105*float(i)+.018*hash(float(i)+3.); gap*=1.-.6*smoothstep(.0055,.002,abs(r-gr)); }
       float play=smoothstep(.37,.4,r)*smoothstep(.985,.965,r);
-      v+=vec3(.92,.95,1.)*(h1*.34+h2*.2+h3*.05)*g*fine*gap*mix(.35,1.,play);
-      v+=mirror(vec2(p.x,L+(p.y-L)*.8),vec2(0.))*.16*mix(.5,1.,g);
-      v+=vec3(.7)*smoothstep(.03,0.,abs(r-.986))*(.1+.75*pow(max(0.,cos(a+2.05)),6.)+.25*pow(max(0.,cos(a-.95)),8.));
+      v+=mix(vec3(.92,.95,1.),tint+.35,.35)*(h1*.3+h2*.2+h3*.07+.022)*g*fine*gap*mix(.35,1.,play)*(.75+.5*air); v+=vec3(.8,.9,1.)*(sp*.22+max(0.,slope)*.16);
+      v+=vec3(.7)*smoothstep(.016,0.,abs(r-.986))*(.16+.75*pow(max(0.,cos(a+2.05)),6.)+.25*pow(max(0.,cos(a-.95)),8.));
       if(r<.345){ float s=sin(-ang),k=cos(-ang); vec2 lq=mat2(k,s,-s,k)*q/(R*.335); vec3 lb=texture(label,vec2(lq.x*.5+.5,.5-lq.y*.5)).rgb; float le=smoothstep(.335+aa,.335-aa,r);
-        lb*=.86+.16*h3; lb=mix(lb,lb*.72,smoothstep(.012,.0,abs(r-.315))*.5); v=mix(v,lb,le); v*=1.-.35*smoothstep(.02,0.,abs(r-.34));
-        v=mix(v,vec3(.015),smoothstep(.024+aa,.024-aa,r)); v=mix(v,vec3(.85),smoothstep(.013+aa,.013-aa,r)*(.55+.45*dot(dir,vec2(-.6,-.8)))); }
+        lb*=.86+.16*h3; lb=mix(lb,lb*.72,smoothstep(.012,.0,abs(r-.315))*.5); v=mix(v,lb*.8+col*.18,le*(.66-.12*air)); v+=vec3(.5)*smoothstep(.007,0.,abs(r-.338))*.3;
+        v=mix(v,vec3(.02),smoothstep(.022+aa,.022-aa,r)*.8); }
       col=mix(col,v,on); }
     // 針の腕：軸・まっすぐな管・先の箱・うしろのおもり
-    vec2 A=tip-pv; float len=length(A); vec2 t=A/len, s=vec2(-t.y,t.x), w=p-pv; float x=dot(w,t), y=dot(w,s), S=R/122.;
-    vec2 sh=w-vec2(7.,11.)*S; float sx=dot(sh,t), sy=dot(sh,s); col*=1.-.5*smoothstep(6.*S,0.,abs(sy)-1.5*S)*step(-22.*S,sx)*step(sx,len)*.8;
-    float pw=1.9*S, tube=smoothstep(pw+.7,pw-.7,abs(y))*smoothstep(-26.*S,-25.*S,x)*smoothstep(len-14.*S,len-15.*S,x); float cy=y/pw; col=mix(col,vec3(.12)+vec3(.95)*pow(max(0.,1.-abs(cy+.3)),1.4)+.25*max(0.,cy-.5),tube);
+    vec3 under=col; vec2 A=tip-pv; float len=length(A); vec2 t=A/len, s=vec2(-t.y,t.x), w=p-pv; float x=dot(w,t), y=dot(w,s), S=R/122.;
+    vec2 sh=w-vec2(7.,11.)*S; float sx=dot(sh,t), sy=dot(sh,s); col*=1.-.5*smoothstep(6.*S,0.,abs(sy)-1.5*S)*step(-22.*S,sx)*step(sx,len)*.4;
+    float pw=1.35*S, tube=smoothstep(pw+.7,pw-.7,abs(y))*smoothstep(-26.*S,-25.*S,x)*smoothstep(len-14.*S,len-15.*S,x); float cy=y/pw; col=mix(col,vec3(.12)+vec3(.95)*pow(max(0.,1.-abs(cy+.3)),1.4)+.25*max(0.,cy-.5),tube);
     vec2 hb=abs(vec2(x-(len-7.*S),y))-vec2(10.,4.6)*S; float hd=length(max(hb,0.))+min(max(hb.x,hb.y),0.)-1.4*S; col=mix(col,mix(vec3(.09),vec3(.5),smoothstep(.4,-1.,y/(4.6*S)))+.35*smoothstep(1.2,0.,abs(hd+1.2)),smoothstep(.8,-.8,hd));
     vec2 wb=abs(vec2(x+25.*S,y))-vec2(8.,6.4)*S; float wd=length(max(wb,0.))+min(max(wb.x,wb.y),0.)-1.6*S; float wy=y/(7.6*S); col=mix(col,vec3(.05)+vec3(.8)*pow(max(0.,1.-abs(wy+.35)*1.3),2.)+.14*max(0.,wy),smoothstep(.8,-.8,wd));
     float pd=length(w)/(12.5*S); vec3 bn=vec3(w/(12.5*S),sqrt(max(0.,1.-pd*pd))); vec3 ball=vec3(.05)+.75*pow(max(0.,dot(bn,normalize(vec3(-.45,-.6,.65)))),9.)+.3*smoothstep(.72,.95,pd)*smoothstep(-.2,.9,dot(normalize(w+.001),vec2(.5,.8)))+tint*.12*(1.-pd);
-    float rg=length(w)/(17.5*S); col=mix(col,vec3(.07)+.35*pow(max(0.,dot(normalize(w+.001),normalize(vec2(-.5,-.85)))),3.),smoothstep(1.+.05/S,1.-.05/S,rg)*.9); col=mix(col,ball,smoothstep(1.+.07/S,1.-.07/S,pd));
+    float rg=length(w)/(17.5*S); col=mix(col,vec3(.07)+.35*pow(max(0.,dot(normalize(w+.001),normalize(vec2(-.5,-.85)))),3.),smoothstep(1.+.05/S,1.-.05/S,rg)*.9); col=mix(col,ball,smoothstep(1.+.07/S,1.-.07/S,pd)); col=mix(under,col,.74);
   }
   float top=smoothstep(0.,size.y*.12,p.y); col*=mix(.55,1.,mix(1.,top,step(L,30.))); col*=1.-.35*smoothstep(.8,1.,uv.y<.2?1.-uv.y:0.);
   col=pow(max(col,0.),vec3(.96)); col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5)/255.; o=vec4(col,1.); }`);
