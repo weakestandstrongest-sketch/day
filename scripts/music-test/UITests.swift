@@ -160,3 +160,8 @@ extension MuUITests {
     func testCrate() { openRecord(["look-crate"]); shot("crate"); p(0.5, 0.35).press(forDuration: 0.05, thenDragTo: p(0.5, 0.5)); sleep(4); shot("crate-2"); tell("crate"); p(0.5, 0.4).tap(); sleep(9); tell("picked"); shot("crate-3") }
     func testMenu() { openRecord(["wide", "look-water"]); shot("wide"); tell("wide"); tap("レコードの見た目"); sleep(4); shot("menu"); p(0.55, 0.62).tap(); sleep(9); shot("after-menu") }
 }
+
+extension MuUITests {
+    func testPick() { openRecord(["wide", "look-water"]); sleep(6); shot("wide"); tap("レコードの見た目"); sleep(4); shot("menu"); p(0.55, 0.706).tap(); sleep(14); shot("picked-desk"); tap("レコードの見た目"); sleep(4); shot("menu-2") }
+    func testPick2() { testPick() }
+}
