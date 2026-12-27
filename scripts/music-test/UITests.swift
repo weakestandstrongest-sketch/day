@@ -209,5 +209,14 @@ extension MuUITests {
         }
         tap("次の曲"); sleep(3); say("DOCK next hittable=\(app.buttons["次の曲"].isHittable)"); shot("dock-end"); tap("レコード"); sleep(2); say("DOCK off record=\(app.buttons["レコード"].isSelected)")
     }
+    func testQueue() {
+        openRecord(["look-water"]); tap("再生キュー"); sleep(3)
+        func rows() -> [String] { app.cells.allElementsBoundByIndex.prefix(12).map { c in let b = c.buttons.firstMatch; return (b.isSelected ? "*" : "") + String(b.label.prefix(14)) + "@\(Int(c.frame.midY))" } }
+        say("QUEUE start \(rows())"); shot("queue-start")
+        for _ in 0..<4 { tap("次の曲"); sleep(3) }; say("QUEUE after4 \(rows())"); shot("queue-after4")
+        p(0.5, 0.45).press(forDuration: 0.05, thenDragTo: p(0.5, 0.75)); sleep(2); say("QUEUE scrolled up \(rows())"); shot("queue-up")
+        let c = app.cells.element(boundBy: 0); if c.exists { c.tap(); sleep(4) }; say("QUEUE jumped back \(rows())"); shot("queue-back"); tell("queue back")
+        let d = app.cells.element(boundBy: 2); if d.exists { d.press(forDuration: 1.0, thenDragTo: app.cells.element(boundBy: 0)); sleep(2) }; say("QUEUE moved up \(rows())"); shot("queue-moved")
+    }
     func testShelf2() { shelf(["look-crate"]) }
 }
