@@ -66,12 +66,15 @@ extension MuUITests {
     func testTalk() {
         start(); sleep(12); tap("再生"); sleep(10); tell("playing"); tap("コメント"); sleep(7); shot("talk"); app.swipeUp(); sleep(2); shot("talk-scrolled"); p(0.5, 0.18).tap(); sleep(1); shot("talk-tapped")
     }
+    func chip(_ t: String) -> XCUIElement { app.buttons[t].firstMatch }
+    func pull(_ a: String, _ b: String, _ dx: CGFloat, _ name: String) {
+        guard chip(a).exists, chip(b).exists else { return say("MISSING chip \(a) \(b)") }
+        chip(a).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: chip(b).coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)), withVelocity: 160, thenHoldForDuration: 0.6); sleep(2); tell(name); shot(name)
+    }
     func testChips() {
-        start(); sleep(12); tell("before"); shot("chips"); let bs = app.buttons.allElementsBoundByIndex.filter { $0.frame.minY < 130 && $0.frame.minX >= 0 && $0.frame.maxX < 420 && $0.frame.height > 30 }
-        say("chips " + bs.map { "\($0.label)@\(Int($0.frame.midX))" }.joined(separator: " "))
-        guard bs.count >= 3 else { return }
-        let a = bs[1].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), b = bs[2].coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-        a.press(forDuration: 1.2, thenDragTo: b, withVelocity: 120, thenHoldForDuration: 1.0); sleep(2); tell("after"); shot("chips-moved")
+        start(); sleep(12); tell("before"); shot("chips"); pull("音楽", "野球", 0.8, "right two"); pull("野球", "すべて", 0.5, "野球 to front (すべて stays first)")
+        let x = chip("ゲーム").frame.midX; p(0.8, 0.075).press(forDuration: 0.02, thenDragTo: p(0.3, 0.075)); sleep(2); say("row scrolled=\(abs(chip("ゲーム").frame.midX - x) > 40)"); p(0.3, 0.075).press(forDuration: 0.02, thenDragTo: p(0.9, 0.075)); sleep(2)
+        chip("ニュース").tap(); sleep(5); say("tap selects=\(chip("ニュース").isSelected)"); shot("tapped"); chip("ニュース").press(forDuration: 1); sleep(1); say("held only, order below should not change"); tell("held")
         app.terminate(); app.launch(); sleep(14); tell("reopened")
     }
 }

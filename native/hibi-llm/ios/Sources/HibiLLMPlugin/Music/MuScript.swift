@@ -255,7 +255,12 @@ enum MuScript {
   // ---- プレーヤー
   var want = null, next = [], over = false, held = false, early = 0, loadAt = 0, rate = 1, sent = 0, loads = 0;
   function P() { return document.getElementById('movie_player'); }
-  function V() { return document.querySelector('#movie_player video') || document.querySelector('video'); }
+  // 映像の部品が2つあるとき（入れ替えの途中・次の用意）は、いま鳴っているほう
+  var lastV = null;
+  function V() {
+    var l = document.querySelectorAll('#movie_player video'); if (l.length < 2) return lastV = l[0] || document.querySelector('video');
+    l = Array.from(l); return lastV = l.find(function (v) { return !v.paused && v.readyState > 1; }) || l.find(function (v) { return v === lastV; }) || l.find(function (v) { return v.currentSrc; }) || l[0];
+  }
   function post(o) { try { window.webkit.messageHandlers.muEvent.postMessage(o); } catch (e) {} }
   function mine() { var p = P(), d = p && p.getVideoData && p.getVideoData(); return d ? d.video_id : ''; }
   function ad() { var p = P(); return !!(p && /\bad-(showing|interrupting)\b/.test(p.className)); }
@@ -303,7 +308,38 @@ enum MuScript {
   function stage() {
     var v = V(); if (!v) return;
     for (var e = v; e && e !== document.documentElement; e = e.parentElement) if (!e.hasAttribute('mu-up')) e.setAttribute('mu-up', '');
+    // 入れ替わる前の部品に印が残っていると、黒いまま上にかぶさる
+    document.querySelectorAll('[mu-up]').forEach(function (e) { if (!e.contains(v)) e.removeAttribute('mu-up'); });
   }
+  // ---- 音は進んでいるのに、映像だけ黒い・止まっているとき
+  // （このあとに入る MediaKeeper が、画面を離れたこと・小窓のことを、ページから隠す。その前に、本当のことを聞く方法を取っておく）
+  var truly = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState'), form = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'webkitPresentationMode');
+  function away() { return !!truly && truly.get.call(document) === 'hidden'; }
+  function outside(v) { try { return !!form && form.get.call(v) !== 'inline'; } catch (e) { return false; } }
+  // 映像の部品を一瞬だけ外して、iPhone に映像の層を作り直させる（音は続く）
+  mu.redraw = function () {
+    var v = V(); if (!staged || !v || away() || outside(v)) return 'no';
+    stage(); v.style.setProperty('display', 'none', 'important'); void v.offsetHeight;
+    setTimeout(function () { v.style.removeProperty('display'); }, 60);
+    return 'ok';
+  };
+  function frames(v) { try { if (v.getVideoPlaybackQuality) return v.getVideoPlaybackQuality().totalVideoFrames; } catch (e) {} return typeof v.webkitDecodedFrameCount === 'number' ? v.webkitDecodedFrameCount : -1; }
+  var eye = {};
+  function watch() {
+    var v = V(); if (!staged || !want || !v || v.paused || v.seeking || v.readyState < 3 || away() || outside(v) || ad()) { eye.t = v ? v.currentTime : 0; return; }
+    var f = frames(v), t = v.currentTime;
+    if (eye.v !== v || eye.id !== want.id) { eye = { v: v, id: want.id, f: f, t: t, seen: false, step: 0, since: t }; return; }
+    if (f !== eye.f) { if (f > eye.f && eye.f >= 0) eye.seen = true; eye.f = f; eye.t = t; if (eye.step && t - eye.since > 20) eye.step = 0; return; }
+    if (t < eye.t) eye.t = t;
+    if (!eye.seen && v.videoWidth) return; // コマの数を数えられないとき
+    if (t - eye.t < 3 * Math.max(1, v.playbackRate)) return;
+    eye.t = eye.since = t; eye.step++;
+    if (eye.step === 1) mu.redraw(); else if (eye.step === 2) v.currentTime = t; else if (eye.step === 3) post({ name: 'dark', id: mine(), want: want.id, t: t });
+  }
+  setInterval(watch, 1000);
+  // 小窓や全画面から戻ったあと
+  window.addEventListener('webkitpresentationmodechanged', function (e) { if (e.target === V() && !outside(e.target)) setTimeout(mu.redraw, 500); }, true);
+  window.addEventListener('webkitendfullscreen', function () { setTimeout(mu.redraw, 800); }, true);
   mu.stage = function (on) {
     staged = on;
     if (on && !document.getElementById('mu-up')) {

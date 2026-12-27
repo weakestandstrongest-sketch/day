@@ -11,13 +11,13 @@ enum MuRecordLook: String, CaseIterable, Identifiable {
     var page: String { self == .water ? "index" : rawValue }
 }
 
-/// レコード：アルバムと、回る盤。絵は record/（ひび手帳のページ）が描く。「水面」のボタンはここで重ね、ほかの見た目のボタンはページの中にある
+/// レコード：これから流れる曲の盤と、回る盤。絵は record/（ひび手帳のページ）が描く。「水面」のボタンはここで重ね、ほかの見た目のボタンはページの中にある
 @MainActor
 @Observable
 final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     struct Album: Equatable { var id: String; var title: String; var by: String; var art: String }
     private(set) var albums: [Album] = []
-    /// 表紙を向けているアルバム
+    /// 表紙を向けている盤
     private(set) var shown = ""
     private(set) var failed = false
     /// 見た目（最後に使ったもので開く）
@@ -37,85 +37,35 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     @ObservationIgnored private weak var web: WKWebView?
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var was = ""
-    @ObservationIgnored private var filling = false
     @ObservationIgnored private var sentAlbums: [Album] = []
     @ObservationIgnored private var sentMarks = ""
-    @ObservationIgnored private var starting: Task<Void, Never>?
-    /// 名前の書かれていないアルバムの、調べた名前
-    @ObservationIgnored private var names = OrbitEmbed.defaults.dictionary(forKey: "mu.albumNames") as? [String: [String]] ?? [:]
+    /// 棚の盤が、再生キューの何番目か
+    @ObservationIgnored private var places: [String: Int] = [:]
 
     var current: Album? { albums.first { $0.id == shown } }
-    /// いま鳴っている曲の入っているアルバム
-    var playing: String { player?.current.map(key) ?? "" }
+    /// いま鳴っている曲
+    private(set) var playing = ""
     var isPlaying: Bool { !shown.isEmpty && shown == playing }
-
-    /// アルバムがわからない曲は、同じジャケットのものにまとめる
-    private func key(_ song: MuItem) -> String {
-        if let id = song.album?.id, !id.isEmpty { return id }
-        return albums.first { !$0.art.isEmpty && $0.art == song.art }?.id ?? "art:" + (song.art.isEmpty ? song.id : song.art)
-    }
 
     // MARK: 棚に並べる
 
-    func start(_ player: MuPlayer) {
-        self.player = player
-        collect()
-        follow()
-        guard !filling else { return }
-        filling = true
-        Task { await fill() }
-    }
+    func start(_ player: MuPlayer) { self.player = player; follow() }
 
-    private func album(_ song: MuItem) -> Album {
-        let id = key(song), known = names[id], name = song.album?.name ?? ""
-        return Album(id: id, title: known?.first ?? (name.isEmpty ? song.title : name), by: known?.last ?? song.artist, art: song.art)
-    }
-
-    private func add(_ list: [Album], front: Bool = false) {
-        var have = Set(albums.map(\.id)), new: [Album] = []
-        for a in list where !a.id.isEmpty && have.insert(a.id).inserted { new.append(a) }
-        guard !new.isEmpty else { return }
-        albums = front ? new + albums : Array((albums + new).prefix(80))
-    }
-
-    private func collect() {
-        guard let player else { return }
-        add(player.favorites.filter { $0.kind == "album" }.map { Album(id: $0.id, title: $0.title, by: $0.artist, art: $0.art) })
-        for song in player.history.prefix(120) where albums.count < 60 { add([album(song)]) }
-    }
-
-    /// ログインしていれば、ライブラリのアルバムも。名前のわからないものは調べる
-    private func fill() async {
-        guard let player else { return }
-        for _ in 0..<40 where !player.signedIn { try? await Task.sleep(for: .milliseconds(500)) }
-        if player.signedIn, var page = try? await player.page("FEmusic_liked_albums") {
-            for _ in 0..<4 {
-                add(page.shelves.flatMap(\.items).filter { $0.kind == "album" }.map { Album(id: $0.id, title: $0.title, by: $0.artist, art: $0.art) })
-                let cont = page.shelves.last { !($0.cont ?? "").isEmpty }?.cont ?? page.cont
-                guard !cont.isEmpty, albums.count < 80, let next = try? await player.more(cont) else { break }
-                page = next
-            }
-            push()
-        }
-        let nameless = player.history.compactMap { s -> String? in guard let a = s.album, !a.id.isEmpty, a.name.isEmpty, names[a.id] == nil else { return nil }; return a.id }
-        var seen = Set<String>()
-        for id in nameless.filter({ seen.insert($0).inserted }).prefix(12) {
-            try? await Task.sleep(for: .milliseconds(400))
-            guard let page = try? await player.page(id), !page.title.isEmpty else { continue }
-            names[id] = [page.title, page.by]
-            OrbitEmbed.defaults.set(names, forKey: "mu.albumNames")
-            if let i = albums.firstIndex(where: { $0.id == id }) { albums[i].title = page.title; if !page.by.isEmpty { albums[i].by = page.by }; push() }
-        }
-    }
-
-    // MARK: 曲に合わせる
-
-    /// 曲が替わったら、そのアルバムを出す（ほかの盤をえらんでいるあいだは、そのまま）
+    /// 棚は「次に再生」と同じ並び：まんなかがいまの曲、右へ次の曲から順に。左は、その前の曲
+    /// 曲が替わったら、その盤を出す（ほかの盤をえらんでいるあいだは、そのまま）
     func follow() {
         guard let player else { return }
-        if let song = player.current { add([album(song)], front: true) }
-        let now = playing
-        if shown.isEmpty || shown == was || !albums.contains(where: { $0.id == shown }) { shown = now.isEmpty ? albums.first?.id ?? "" : now }
+        var times: [String: Int] = [:], list: [Album] = [], at: [String: Int] = [:], now = ""
+        for (i, e) in player.queue.enumerated() {
+            let n = times[e.item.id, default: 0]; times[e.item.id] = n + 1 // 同じ曲が2回入っていることもある
+            let id = n == 0 ? e.item.id : "\(e.item.id)#\(n)"
+            if i == player.index { now = id }
+            guard i >= player.index - 20, i <= player.index + 60 else { continue }
+            list.append(Album(id: id, title: e.item.title, by: e.item.artist, art: e.item.art)); at[id] = i
+        }
+        if albums != list { albums = list }
+        places = at; playing = now
+        if shown.isEmpty || shown == was || at[shown] == nil { shown = now }
         was = now
         push()
     }
@@ -158,22 +108,10 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 
     // MARK: かける
 
-    /// 盤・表紙・再生のボタン：鳴っているアルバムなら止める・続ける。ちがうアルバムなら、はじめからかける
+    /// 盤・表紙・再生のボタン：鳴っている曲なら止める・続ける。ちがう曲なら、並びはそのままで、そこへ飛ぶ
     func press() {
-        guard let player, let a = current else { return }
-        if isPlaying { player.toggle(); return }
-        starting?.cancel()
-        starting = Task {
-            if a.id.hasPrefix("art:") {
-                let songs = player.history.filter { key($0) == a.id }
-                player.play(songs, source: a.title)
-                return
-            }
-            guard let page = try? await player.page(a.id), !Task.isCancelled else { if !Task.isCancelled { player.say("アルバムを開けませんでした") }; return }
-            let songs = page.songs.map { s -> MuItem in var s = s; s.album = .init(name: a.title, id: a.id); if s.art.isEmpty { s.art = a.art }; return s }
-            guard !songs.isEmpty else { return player.say("曲が見つかりませんでした") }
-            player.play(songs, source: a.title)
-        }
+        guard let player else { return }
+        if isPlaying { player.toggle() } else if let i = places[shown] { player.jump(to: i) }
     }
 
     func turn(_ by: Int) {
@@ -296,7 +234,7 @@ struct MuRecordFace<More: View>: View {
                 } else {
                     keys(AnyLayout(VStackLayout(spacing: max(2, min(12, (room - 276) / 5))))).frame(height: room).padding(.top, line).padding(.leading, w - 74)
                 }
-                if model.albums.isEmpty { Text("聴いた曲のアルバムが、ここに並びます").font(.subheadline).foregroundStyle(.white.opacity(0.6)).frame(width: w).padding(.top, h * 0.3) }
+                if model.albums.isEmpty { Text("これから流れる曲が、ここに並びます").font(.subheadline).foregroundStyle(.white.opacity(0.6)).frame(width: w).padding(.top, h * 0.3) }
             }
             .onChange(of: geo.size, initial: true) { model.frame(foot: foot, head: head, side: 74) }
         }
@@ -304,7 +242,8 @@ struct MuRecordFace<More: View>: View {
         .onChange(of: model.big) { withAnimation(MuLook.spring) { big = model.big } }
         .onAppear { nav.hold = true; big = model.big; model.start(player) }
         .onDisappear { nav.hold = false; model.leave() }
-        .onChange(of: player.current) { model.follow() }
+        .onChange(of: player.queue) { model.follow() }
+        .onChange(of: player.index) { model.follow() }
         .onChange(of: player.playing) { model.push() }
         .onChange(of: player.waiting) { model.push() }
         .onChange(of: player.showPlayer) { model.push(); model.listen() }
@@ -367,7 +306,7 @@ struct MuRecordFace<More: View>: View {
             key(model.size == 2 ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", ["盤を大きくする", "盤をさらに大きくする", "棚を出す"][min(2, max(0, model.size))], 44) { withAnimation(MuLook.spring) { model.size = (model.size + 1) % 3 } }
             more.frame(width: 44, height: 44)
             key("backward.end.fill", "前の曲", 44) { player.previous() }.disabled(!model.isPlaying).opacity(model.isPlaying ? 1 : 0.4)
-            key(on ? "pause.fill" : "play.fill", on ? "一時停止" : model.isPlaying ? "再生" : "このアルバムをかける", 52) { model.press() }
+            key(on ? "pause.fill" : "play.fill", on ? "一時停止" : model.isPlaying ? "再生" : "この曲をかける", 52) { model.press() }
                 .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1.5) }
                 .overlay { if model.isPlaying, player.waiting, player.playing { ProgressView().tint(.white).scaleEffect(1.7) } }
             key("forward.end.fill", "次の曲", 44) { player.next() }.disabled(!model.isPlaying).opacity(model.isPlaying ? 1 : 0.4)

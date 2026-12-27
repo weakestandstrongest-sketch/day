@@ -169,6 +169,7 @@ final class WaModel {
     @ObservationIgnored private var loaded: String?
     @ObservationIgnored private var turn = UUID()
     @ObservationIgnored private var keptAt = Date.distantPast
+    @ObservationIgnored private var redrawnAt = Date.distantPast
 
     // ショート
     private(set) var shorts: [WaItem] = []
@@ -348,6 +349,13 @@ final class WaModel {
 
     func stop() { keep(); pause(); withAnimation(MuLook.spring) { current = nil; wide = false }; loaded = nil; shown = false }
 
+    /// 映像を出し直す：いまの場所から読み込み直す
+    func again() {
+        guard let item = tab == .short ? shorts.first(where: { $0.id == shortID }) : current else { return }
+        redrawnAt = Date(); film.front?.claim()
+        start(item, at: tab == .short || item.live ? 0 : time(at: Date()), loop: tab == .short)
+    }
+
     private func start(_ item: WaItem, at: Double, loop: Bool = false) {
         MuHost.halt()
         let mark = UUID(); turn = mark; fast = false
@@ -447,6 +455,9 @@ final class WaModel {
         case "ended": if tab != .short { over = true; playing = false; waiting = false; position = duration; keep() }
         case "next": if tab == .short { nextShort() } else if let n = detail?.items.first(where: { $0.kind == "video" }) { play(n) }
         case "previous": seek(0)
+        case "dark": // 映像だけ止まっている：同じところから開き直す（続けては、しない）
+            guard e["want"] as? String == loaded, playing, Date().timeIntervalSince(redrawnAt) > 60 else { return }
+            again()
         case "lost": loaded = nil; playing = false; waiting = false; shown = false
         case "fail":
             guard e["want"] as? String == loaded else { return }

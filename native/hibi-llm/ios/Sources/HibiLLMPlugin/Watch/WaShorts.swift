@@ -67,7 +67,8 @@ struct WaShortPage: View {
             ZStack {
                 Color.black
                 WaArt(item: item).frame(width: w, height: high).frame(maxHeight: .infinity, alignment: .top).offset(y: y).scaleEffect(k, anchor: at)
-                if on { MuScreen(engine: model.film).frame(width: w, height: high).opacity(model.shown ? 1 : 0).frame(maxHeight: .infinity, alignment: .top).offset(y: y).scaleEffect(k, anchor: at) }
+                // ほかの画面へ移ったら外す（残っていると、次に開いたときに、動画の映像をこちらへ持ってきてしまう）
+                if on, model.tab == .short { MuScreen(engine: model.film).frame(width: w, height: high).opacity(model.shown ? 1 : 0).frame(maxHeight: .infinity, alignment: .top).offset(y: y).scaleEffect(k, anchor: at) }
                 // 右のボタンと下のバーのところでは、長押しを受け取らない
                 if on { WaHold(on: true) { v in model.hold(v); if !v { freeAt = Date() } }.padding(.top, 110).padding(.bottom, 290).padding(.trailing, 70).frame(width: geo.size.width, height: h) }
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18), .init(color: .clear, location: 0.62), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
