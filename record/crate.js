@@ -43,7 +43,9 @@ stage.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.i
   const k = 1 / (s * .3); let to = pos + dy * k; if (to < 0 || to > top_()) to = pos + dy * k * .3; drag.v = mix(drag.v, dy * k / Math.max(.004, (t - drag.t) / 1000), .45); pos = clamp(to, -.6, top_() + .6); drag.y = e.clientY; drag.t = t; go(); });
 const end = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; go();
   if (d.on) { const v = performance.now() - d.t < 70 ? clamp(d.v, -26, 26) : 0; vel = v; goal = clamp(Math.round(pos + v * .16), 0, top_()); return; } if (e.type !== 'pointerup') { goal = Math.round(pos); return; }
-  const hit = document.elementsFromPoint(d.x0, d.y0).map(x => x.closest('.lp')).find(Boolean); if (!hit) { goal = Math.round(pos); return; } for (const [id, c] of cells) if (c.el === hit) { const i = idx(id); if (Math.abs(i - pos) < .4) { goal = i; tell('disc'); } else { settled = false; goal = i; } } };
+  // 手前にあるものから順に、押した所に見えているものを探す
+  const n = Math.round(clamp(pos, 0, top_())), order = [...cells.keys()].map(id => [idx(id), id]).filter(x => x[0] >= n).sort((a, b) => a[0] - b[0]).concat([...cells.keys()].map(id => [idx(id), id]).filter(x => x[0] < n).sort((a, b) => b[0] - a[0]));
+  for (const [i, id] of order) { const r = cells.get(id).el.querySelector(i < n ? '.b' : '.f').getBoundingClientRect(); if (d.x0 < r.left || d.x0 > r.right || d.y0 < r.top || d.y0 > r.bottom) continue; if (i === n) { goal = i; tell('disc'); } else { settled = false; goal = i; } return; } goal = n; };
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
 rec.hooks.set = o => {
   if (o.albums) { const have = new Set(S.albums.map(a => a.id)); for (const [id, c] of cells) if (have.has(id)) dress(c, id); else { c.el.remove(); cells.delete(id); } }
