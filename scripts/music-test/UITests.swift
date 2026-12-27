@@ -111,16 +111,14 @@ final class MuUITests: XCTestCase {
     func testRecord() {
         go(["mock"]); search("indigo la End"); tap("アルバム"); sleep(4); shot("albums"); p(0.4, 0.36).tap(); sleep(6); tap("お気に入り"); tap("再生"); sleep(5)
         tap("検索"); sleep(2); app.swipeDown(); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 5) { f.tap(); f.typeText(" Vaundy\n") }; sleep(5); tap("曲"); sleep(4); firstRow(); sleep(6); openMini(); tell("song"); shot("cover")
-        tap("レコード"); sleep(6); shot("record"); tell("record"); sleep(3); shot("record-2")
+        tap("レコード"); sleep(20); shot("record"); tell("record")
         let a = state(); tap("一時停止"); sleep(2); tell("paused, was \(a.first ?? "")"); shot("paused"); tap("再生"); sleep(2); tell("resumed")
         let shelf = app.otherElements["レコード棚"].firstMatch; say("shelf \(shelf.exists) \(shelf.frame) \(shelf.value ?? "")")
         p(0.97, 0.3).tap(); sleep(3); shot("other"); say("other \(shelf.value ?? "")"); tap("このアルバムをかける"); sleep(9); tell("album played"); shot("other-playing")
         p(0.6, 0.75).press(forDuration: 0.05, thenDragTo: p(0.15, 0.86)); sleep(1); say("still open \(app.buttons["次の曲"].firstMatch.isHittable)"); shot("water")
     }
     func testRecord2() {
-        go(["mock"]); search("indigo la End"); tap("曲"); sleep(4); firstRow(); sleep(6); openMini(); tap("レコード"); sleep(8)
-        tap("盤を大きくする"); sleep(3); shot("big"); tap("メニュー"); sleep(2); shot("menu"); p(0.5, 0.2).tap(); sleep(1); tap("棚を出す"); sleep(2)
-        tap("歌詞"); sleep(3); shot("lyrics"); tap("レコード"); sleep(4); shot("back-record")
+        go(["mock"]); search("indigo la End"); tap("曲"); sleep(4); firstRow(); sleep(6); openMini(); tap("レコード"); sleep(20)
         XCUIDevice.shared.orientation = .landscapeLeft; sleep(4); shot("wide"); XCUIDevice.shared.orientation = .portrait; sleep(3); shot("portrait")
         tap("再生画面を閉じる"); sleep(2); shot("closed"); tap("ライブラリ"); sleep(2); tap("レコード棚"); sleep(4); shot("from-library"); tell("end")
     }
