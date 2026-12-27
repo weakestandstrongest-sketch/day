@@ -17,6 +17,8 @@ final class MuNav {
     /// 下へ読み進めているあいだ、バーを小さくする
     var small = false
     var showAccount = false
+    /// 再生画面の中で、下へ引いて閉じるのを止める（レコードの水面をなぞるとき）
+    var hold = false
 
     func go(_ route: MuRoute) { paths[tab, default: []].append(route); small = false }
     func binding(_ tab: Tab) -> Binding<[MuRoute]> { Binding { self.paths[tab] ?? [] } set: { self.paths[tab] = $0 } }

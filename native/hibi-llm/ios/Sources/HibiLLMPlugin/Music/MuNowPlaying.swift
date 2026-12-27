@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 再生画面：ジャケットが上いっぱいに広がり、その色が下へにじむ。歌詞・再生キューに切りかえられる
 struct MuNowPlaying: View {
-    enum Face { case cover, lyrics, queue }
+    enum Face { case cover, lyrics, queue, record }
     @Environment(MuPlayer.self) private var player
     @Environment(MuNav.self) private var nav
     /// 時計とホームバーの分（この画面は端まで広がるので、外から受け取る）
@@ -14,15 +14,26 @@ struct MuNowPlaying: View {
     @State private var quietTask: Task<Void, Never>?
     @State private var filmTouched = false
     @State private var fixing = false
+    @State private var opened = false
     @Namespace private var space
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {
+                if face == .record {
+                    // 開くまでは作らない
+                    if player.showPlayer || opened {
+                        MuRecordFace(insets: insets, dock: 44 + max(insets.bottom, 14) + 8, close: close, giveUp: { set(.cover) }) { menu }.onAppear { opened = true }.transition(.opacity)
+                    }
+                } else {
                 let film = face == .cover && player.showsVideo
                 MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
                 if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
+                }
+                if face == .record {
+                    if w <= h { dock.padding(.bottom, max(insets.bottom, 14)).frame(maxHeight: .infinity, alignment: .bottom) }
+                } else {
                 VStack(spacing: 0) {
                     grabber.padding(.top, insets.top + 4)
                     switch face {
@@ -32,16 +43,19 @@ struct MuNowPlaying: View {
                         if film { screen(w); Spacer(minLength: 0) }
                     case .lyrics: smallHead; MuLyrics(touched: { wake() }, fix: { fixing = true }).transition(.opacity)
                     case .queue: smallHead; MuQueueList().transition(.opacity)
+                    case .record: EmptyView()
                     }
                     if face == .cover { titleRow.padding(.bottom, 12); lyricLine.padding(.bottom, 10) }
                     if !(face == .lyrics && quiet) { controls(h).transition(.move(edge: .bottom).combined(with: .opacity)) }
                     dock.padding(.bottom, max(insets.bottom, 14))
                 }
+                }
             }
             .frame(width: w, height: h)
         }
         .sheet(isPresented: $fixing) { MuLyricsFix().environment(player).preferredColorScheme(.dark) }
-        .onAppear { player.loadLyrics() }
+        .onAppear { player.loadLyrics(); if OrbitEmbed.defaults.bool(forKey: "mu.record") { face = .record } }
+        .onChange(of: player.wantsRecord) { if player.wantsRecord { player.wantsRecord = false; set(.record) } }
         .onChange(of: player.current?.id) { player.loadLyrics() }
         .onChange(of: player.showPlayer) { if player.showPlayer { player.findPair() } }
     }
@@ -186,13 +200,15 @@ struct MuNowPlaying: View {
 
     private var dock: some View {
         HStack {
+            tool("opticaldisc", "レコード", on: face == .record) { set(face == .record ? .cover : .record) }
+            Spacer()
             tool("quote.bubble", "歌詞", on: face == .lyrics) { set(face == .lyrics ? .cover : .lyrics) }
             Spacer()
             MuRoutes().frame(width: 44, height: 44).accessibilityLabel("出力先")
             Spacer()
             tool("list.bullet", "再生キュー", on: face == .queue) { set(face == .queue ? .cover : .queue) }
         }
-        .padding(.horizontal, 54)
+        .padding(.horizontal, 44)
     }
 
     private func tool(_ symbol: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -202,7 +218,7 @@ struct MuNowPlaying: View {
         .buttonStyle(MuPress()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func set(_ to: Face) { withAnimation(MuLook.spring) { face = to; quiet = false }; if to == .lyrics { wake() } else { quietTask?.cancel() } }
+    private func set(_ to: Face) { withAnimation(MuLook.spring) { face = to; quiet = false }; if to == .cover || to == .record { OrbitEmbed.defaults.set(to == .record, forKey: "mu.record") }; if to == .lyrics { wake() } else { quietTask?.cancel() } }
     /// 操作を出し、しばらくしたら隠す
     private func wake() {
         quietTask?.cancel()

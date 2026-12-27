@@ -355,6 +355,7 @@ struct MuLibraryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 row("star.fill", "お気に入り") { nav.go(.liked) }
                 row("clock.arrow.circlepath", "履歴") { nav.go(.history) }
+                row("opticaldisc.fill", "レコード棚") { player.wantsRecord = true; player.loadLyrics(); withAnimation(MuLook.spring) { player.showPlayer = true } }
                 if player.signedIn {
                     row("hand.thumbsup.fill", "高く評価した曲") { nav.go(.item(MuItem(kind: "playlist", id: "VLLM", title: "高く評価した曲", playlist: "LM"))) }
                     row("music.note.list", "プレイリスト") { nav.go(.page(id: "FEmusic_liked_playlists", params: "", title: "プレイリスト")) }
