@@ -153,7 +153,7 @@ extension MuUITests {
 
 extension MuUITests {
     func openRecord(_ a: [String]) {
-        go(["mock", "hk"] + a); sleep(8); search("indigo la End"); if !app.buttons["曲"].waitForExistence(timeout: 30) { tap("検索を消す"); search("indigo la End"); sleep(10) }; tap("曲"); sleep(5); firstRow(); sleep(6); openMini(); sleep(2); tap("レコード"); sleep(12)
+        go(["mock", "hk"] + a); sleep(8); search("indigo la End"); if !app.buttons["曲"].waitForExistence(timeout: 30) { tap("検索を消す"); search("indigo la End"); sleep(10) }; tap("曲"); sleep(5); firstRow(); sleep(6); openMini(); sleep(3); for _ in 0..<3 where !app.buttons["レコード"].waitForExistence(timeout: 12) { openMini(); sleep(4) }; tap("レコード"); sleep(12)
     }
     func testVinyl() { openRecord(["look-vinyl"]); shot("vinyl"); tell("vinyl"); p(0.22, 0.45).tap(); sleep(3); tell("disc tapped"); shot("vinyl-paused"); p(0.22, 0.45).tap(); sleep(3); tell("again") }
     func testDesk() { openRecord(["look-desk"]); sleep(5); shot("desk"); tell("desk"); p(0.35, 0.66).tap(); sleep(3); tell("disc tapped"); shot("desk-paused") }
@@ -165,3 +165,5 @@ extension MuUITests {
     func testPick() { openRecord(["wide", "look-water"]); sleep(6); shot("wide"); tap("レコードの見た目"); sleep(4); shot("menu"); p(0.55, 0.706).tap(); sleep(14); shot("picked-desk"); tap("レコードの見た目"); sleep(4); shot("menu-2") }
     func testPick2() { testPick() }
 }
+
+extension MuUITests { func testCrate2() { testCrate() } }
