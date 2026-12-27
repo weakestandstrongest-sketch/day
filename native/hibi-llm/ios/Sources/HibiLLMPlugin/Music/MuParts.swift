@@ -29,11 +29,14 @@ struct MuGround: View {
     var body: some View { if HibiSky.shared.on { HibiSkyView() } else { Color.black.ignoresSafeArea() } }
 }
 
-/// 時計の下に、流れてきた文字が重ならないようにする地。「光」では空の色が見えるように、ぼかしだけにする
+/// 時計の下に、流れてきた文字が重ならないようにする地。「光」では、うしろと同じ空をもう一度描いて、つなぎ目を見せない
 struct MuVeil: View {
     var body: some View {
         if HibiSky.shared.on {
-            Rectangle().fill(.ultraThinMaterial).mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            Color.clear.overlay(alignment: .top) {
+                HibiSkyPaint().frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
+            }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         } else {
             LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.8), location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
         }
