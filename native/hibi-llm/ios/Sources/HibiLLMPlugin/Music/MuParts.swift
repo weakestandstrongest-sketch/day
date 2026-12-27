@@ -156,13 +156,13 @@ struct MuBackdrop: View {
 
 // MARK: 小さな部品
 
-/// 高く評価した曲・お気に入りの印（名前の前に出す、小さな ♥）
+/// 高く評価した曲の印（名前の前に出す、小さな ♥）
 struct MuHeart: View {
     @Environment(MuPlayer.self) private var player
     let item: MuItem
     var body: some View {
         if item.kind == "song", player.isFavorite(item) {
-            Image(systemName: "heart.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.7)).accessibilityLabel("お気に入り").transition(.scale.combined(with: .opacity))
+            Image(systemName: "heart.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.7)).accessibilityLabel("高く評価した曲").transition(.scale.combined(with: .opacity))
         }
     }
 }
@@ -213,7 +213,8 @@ struct MuMenu: View {
             Button("シャッフル", systemImage: "shuffle") { player.play(list: item, shuffle: true) }
         }
         if item.kind != "mix" {
-            Button(player.isFavorite(item) ? "お気に入りから外す" : "お気に入りに追加", systemImage: player.isFavorite(item) ? "star.slash" : "star") { Haptic.tap(); player.toggleFavorite(item) }
+            let on = player.isFavorite(item)
+            Button(item.kind == "song" ? (on ? "高評価を取り消す" : "高く評価") : on ? "お気に入りから外す" : "お気に入りに追加", systemImage: item.kind == "song" ? (on ? "heart.slash" : "heart") : on ? "star.slash" : "star") { Haptic.tap(); player.toggleFavorite(item) }
         }
         Divider()
         if let album = item.album { Button("アルバムを開く", systemImage: "square.stack") { open(MuItem(kind: "album", id: album.id, title: album.name)) } }

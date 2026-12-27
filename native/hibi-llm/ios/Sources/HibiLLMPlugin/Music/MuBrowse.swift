@@ -355,11 +355,10 @@ struct MuLibraryView: View {
     var body: some View {
         MuScroll(title: "ライブラリ", trailing: { MuAccountButton() }) {
             VStack(alignment: .leading, spacing: 0) {
-                row("star.fill", "お気に入り") { nav.go(.liked) }
+                row("heart.fill", "高く評価した曲") { nav.go(player.signedIn ? .item(MuItem(kind: "playlist", id: "VLLM", title: "高く評価した曲", playlist: "LM")) : .liked) }
                 row("clock.arrow.circlepath", "履歴") { nav.go(.history) }
                 row("opticaldisc.fill", "レコード棚") { player.wantsRecord = true; player.loadLyrics(); withAnimation(MuLook.spring) { player.showPlayer = true } }
                 if player.signedIn {
-                    row("hand.thumbsup.fill", "高く評価した曲") { nav.go(.item(MuItem(kind: "playlist", id: "VLLM", title: "高く評価した曲", playlist: "LM"))) }
                     row("music.note.list", "プレイリスト") { nav.go(.page(id: "FEmusic_liked_playlists", params: "", title: "プレイリスト")) }
                     row("music.mic", "アーティスト") { nav.go(.page(id: "FEmusic_library_corpus_track_artists", params: "", title: "アーティスト")) }
                     row("square.stack.fill", "アルバム") { nav.go(.page(id: "FEmusic_liked_albums", params: "", title: "アルバム")) }
@@ -367,6 +366,13 @@ struct MuLibraryView: View {
                 } else {
                     Button { nav.showAccount = true } label: {
                         Label("YouTube にログインすると、プレイリストや登録したアーティストもここに出ます", systemImage: "person.crop.circle.badge.plus").font(.subheadline).multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain).padding(MuLook.edge)
+                }
+                if !player.strays.isEmpty {
+                    Button { Haptic.tap(); player.sendStrays() } label: {
+                        Label("この iPhone だけで ♡ を付けた \(player.strays.count)曲を、「高く評価した曲」に入れる", systemImage: "heart.circle").font(.subheadline).multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain).padding(MuLook.edge)
@@ -390,16 +396,16 @@ struct MuLibraryView: View {
     }
 }
 
-/// お気に入り・履歴（この iPhone に残しているもの）
+/// 高く評価した曲（ログインしていないとき）・履歴（この iPhone に残しているもの）
 struct MuLocalList: View {
     @Environment(MuPlayer.self) private var player
     let liked: Bool
     @State private var asks = false
     var body: some View {
-        let songs = liked ? player.favorites.filter { $0.kind == "song" } : player.history, name = liked ? "お気に入り" : "履歴"
+        let songs = liked ? player.favorites.filter { $0.kind == "song" } : player.history, name = liked ? "高く評価した曲" : "履歴"
         MuScroll(title: name, small: true, trailing: { if !liked, !songs.isEmpty { Button("消去") { asks = true }.foregroundStyle(MuLook.accent) } }) {
             if songs.isEmpty {
-                Text(liked ? "☆ を押した曲がここに入ります" : "まだ何も再生していません").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 120)
+                Text(liked ? "♡ を押した曲がここに入ります" : "まだ何も再生していません").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 120)
             } else {
                 HStack(spacing: 12) {
                     MuWide(symbol: "play.fill", title: "再生") { player.play(songs, source: name) }
