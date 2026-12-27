@@ -46,7 +46,7 @@ struct Shell: View {
             .task {
                 guard player == nil else { return }
                 OrbitEmbed.embedded = true; if flagged("hk") { sky(true) }
-                if !flagged("keep") { for k in ["mu.queue", "mu.history", "mu.favorites", "mu.searches", "mu.autoplay", "mu.record", "mu.albumNames"] { OrbitEmbed.defaults.removeObject(forKey: k) } }
+                if !flagged("keep") { for k in ["mu.queue", "mu.history", "mu.favorites", "mu.searches", "mu.autoplay", "mu.record", "mu.recordLook", "mu.recordSize", "mu.recordBig", "mu.recordSpill", "mu.recordWaves", "mu.albumNames"] { OrbitEmbed.defaults.removeObject(forKey: k) } }
                 let p = MuPlayer()
                 if flagged("mock") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
                 if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }

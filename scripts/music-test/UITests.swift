@@ -137,3 +137,16 @@ extension MuUITests {
 }
 
 extension MuUITests { func testHkYoi2() { testHkYoi() } }
+
+extension MuUITests {
+    func look(_ name: String) { tap("レコードの見た目"); sleep(2); let b = app.buttons[name].firstMatch; if b.waitForExistence(timeout: 4) { b.tap() } else { say("MISSING look \(name)") } }
+    func testLooks() {
+        go(["mock", "hk"]); sleep(10); search("indigo la End"); if !app.buttons["曲"].waitForExistence(timeout: 30) { tap("検索を消す"); search("indigo la End"); sleep(10) }; tap("曲"); sleep(5); firstRow(); sleep(6); openMini(); sleep(2)
+        tap("レコード"); sleep(9); shot("water"); tap("レコードの見た目"); sleep(2); shot("menu"); app.buttons["はみ出す"].firstMatch.tap(); sleep(7); shot("water-wide"); tell("water")
+        look("大きな盤"); sleep(9); shot("vinyl"); tell("vinyl"); tap("レコードの見た目"); sleep(2); shot("vinyl-menu"); app.buttons["全体"].firstMatch.tap(); sleep(5); shot("vinyl-all")
+        look("机のプレーヤー"); sleep(12); shot("desk"); tap("一時停止"); sleep(3); tell("desk paused"); shot("desk-paused"); tap("再生"); sleep(3); tell("desk resumed")
+        look("レコード店"); sleep(8); shot("crate"); p(0.5, 0.35).press(forDuration: 0.05, thenDragTo: p(0.5, 0.52)); sleep(4); shot("crate-2"); tell("crate")
+        tap("再生画面を閉じる"); sleep(2); app.terminate(); go(["mock", "hk", "keep"]); tap("ライブラリ"); sleep(2); tap("レコード棚"); sleep(9); shot("kept")
+    }
+    func testLooks2() { testLooks() }
+}
