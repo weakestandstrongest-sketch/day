@@ -136,6 +136,7 @@ final class WaModel {
     private(set) var signedIn = false
     private(set) var given: [WaGenre] = []
     private(set) var mine: [WaGenre] = []
+    private(set) var order: [String] = []
     private(set) var rows: [String: WaPage] = [:]
     @ObservationIgnored private var asking: Set<String> = []
     private(set) var searches: [String] = []
@@ -177,6 +178,7 @@ final class WaModel {
 
     init() {
         mine = (store.stringArray(forKey: "wa.genres") ?? []).map { WaGenre(title: $0, mine: true) }
+        order = store.stringArray(forKey: "wa.order") ?? []
         searches = store.stringArray(forKey: "wa.searches") ?? []
         going = load("wa.going") ?? []; later = load("wa.later") ?? []
         quality = store.string(forKey: "wa.quality").flatMap(Quality.init) ?? .full
@@ -230,7 +232,26 @@ final class WaModel {
     var genres: [WaGenre] {
         let usual = ["音楽", "ニュース", "野球", "ゲーム", "料理", "旅行", "アニメ", "動物"].map { WaGenre(title: $0) }
         let mid = given.count >= 3 ? given : given + usual.filter { u in !given.contains { $0.title == u.title } }
-        return [.all] + mine + mid.filter { g in !mine.contains { $0.title == g.title } }
+        let list = mine + mid.filter { g in !mine.contains { $0.title == g.title } }
+        guard !order.isEmpty else { return [.all] + list }
+        // 並べ替えたあと：覚えている順に。はじめて出てきたものは、もともとの場所のあたりに入れる
+        var out = order.compactMap { id in list.first { $0.id == id } }
+        for (i, g) in list.enumerated() where !out.contains(where: { $0.id == g.id }) { out.insert(g, at: min(i, out.count)) }
+        return [.all] + out
+    }
+
+    /// 長押しして動かした：id のボタンを、target のボタンの場所へ（「すべて」はいつも左はし）
+    func moveGenre(_ id: String, to target: String) {
+        var now = genres.dropFirst().map(\.id)
+        guard id != target, let from = now.firstIndex(of: id), let to = now.firstIndex(of: target) else { return }
+        now.insert(now.remove(at: from), at: to)
+        // いまは出ていないもの（YouTube が日によって変える）の場所も、手前のものに続けて覚えておく
+        for (i, old) in order.enumerated() where !now.contains(old) {
+            let at = i > 0 ? now.firstIndex(of: order[i - 1]).map { $0 + 1 } : 0
+            now.insert(old, at: at ?? now.count)
+        }
+        order = Array(now.prefix(80))
+        store.set(order, forKey: "wa.order")
     }
 
     func loadHome(force: Bool = false) async {

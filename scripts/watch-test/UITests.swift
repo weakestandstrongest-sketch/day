@@ -14,7 +14,7 @@ final class MuUITests: XCTestCase {
         for i in 0..<min(q.count, 6) { let b = q.element(boundBy: i); if b.isHittable { b.tap(); return true } }
         say("NOT HITTABLE \(label)"); return false
     }
-    func start() { continueAfterFailure = true; app.launch(); sleep(6); tell("music"); for n in 1...3 { drag((0.0, 0.45), (0.85, 0.45)); sleep(3); if ((try? String(contentsOfFile: "/tmp/mu/state.txt", encoding: .utf8)) ?? "").contains("watch=true") { if n > 1 { say("EDGE took \(n)") }; break } }; tell("opened by edge") }
+    func start() { continueAfterFailure = true; app.launch(); sleep(6); tell("music"); if state().contains("watch=true") { return }; for n in 1...3 { drag((0.0, 0.45), (0.85, 0.45)); sleep(3); if ((try? String(contentsOfFile: "/tmp/mu/state.txt", encoding: .utf8)) ?? "").contains("watch=true") { if n > 1 { say("EDGE took \(n)") }; break } }; tell("opened by edge") }
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
     func testVideo() {
@@ -63,4 +63,12 @@ final class MuUITests: XCTestCase {
 extension MuUITests {
     func testFit() { start(); sleep(6); go("短い動画", "tab=short"); sleep(14); tell("short"); shot("short"); app.swipeUp(); sleep(7); shot("short2"); tap("リール"); sleep(9); shot("reels"); sleep(5); shot("reels-later"); tap("ショート"); sleep(4); tell("back"); shot("back") }
     func testFit2() { testFit() }
+    func testChips() {
+        start(); sleep(12); tell("before"); shot("chips"); let bs = app.buttons.allElementsBoundByIndex.filter { $0.frame.minY < 130 && $0.frame.minX >= 0 && $0.frame.maxX < 420 && $0.frame.height > 30 }
+        say("chips " + bs.map { "\($0.label)@\(Int($0.frame.midX))" }.joined(separator: " "))
+        guard bs.count >= 3 else { return }
+        let a = bs[1].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), b = bs[2].coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        a.press(forDuration: 1.2, thenDragTo: b, withVelocity: 120, thenHoldForDuration: 1.0); sleep(2); tell("after"); shot("chips-moved")
+        app.terminate(); app.launch(); sleep(14); tell("reopened")
+    }
 }

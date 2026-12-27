@@ -1,1 +1,1 @@
-c58764e86bfa67c9f1f55fec25ca1891d506ba13 合奏モード: the room level no longer learns the player's own tone (falls fast, rises ≈1.5 dB/s), a slightly lower bar, a gliding threshold line; mic off: a 止める button by the input meter and a chip on the other pages, and the audio is rebuilt for playback so the metronome stops sounding like a phone call
+144b8a6b0f1ad54bc4e5ffc714b800aa963b9db6 コード・純正律を組み込んだことを知らせる（ひび手帳の見た目を入れるため）

@@ -11,7 +11,7 @@ import Capacitor
 
 /// ひび手帳を開いて、決まった画面にする（ひび手帳は開いたときに hibi.intent を読む）
 enum HibiIntentBox {
-    static func put(_ s: String) { UserDefaults.standard.set(s, forKey: "hibi.intent"); UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "hibi.intent.at") }
+    static func put(_ s: String) { UserDefaults.standard.set(s, forKey: "hibi.intent"); UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "hibi.intent.at"); NotificationCenter.default.post(name: Notification.Name("hibi.intent"), object: nil) }
 }
 
 @available(iOS 16.0, *)
@@ -44,6 +44,22 @@ struct HibiTimerIntent: AppIntent {
     static var description = IntentDescription("ひび手帳の集中タイマーを開きます")
     static var openAppWhenRun: Bool = true
     @MainActor func perform() async throws -> some IntentResult { HibiIntentBox.put("timer"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct HibiOpenMusicIntent: AppIntent {
+    static var title: LocalizedStringResource = "音楽アプリを開く"
+    static var description = IntentDescription("ひび手帳の中のミュージックを開きます")
+    static var openAppWhenRun: Bool = true
+    @MainActor func perform() async throws -> some IntentResult { HibiIntentBox.put("music"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct HibiOpenYoiIntent: AppIntent {
+    static var title: LocalizedStringResource = "yoiを開く"
+    static var description = IntentDescription("ひび手帳の中のブラウザ yoi を開きます")
+    static var openAppWhenRun: Bool = true
+    @MainActor func perform() async throws -> some IntentResult { HibiIntentBox.put("yoi"); return .result() }
 }
 
 /// 今日の予定を読み上げる（アプリを開かない）。ひび手帳が最後に書いた「今日」の文を使う
@@ -84,6 +100,8 @@ struct HibiShortcuts: AppShortcutsProvider {
         AppShortcut(intent: HibiAddPlanIntent(), phrases: ["\(.applicationName)で予定を追加"], shortTitle: "予定を追加", systemImageName: "plus")
         AppShortcut(intent: HibiTimerIntent(), phrases: ["\(.applicationName)で集中タイマー"], shortTitle: "集中タイマー", systemImageName: "timer")
         AppShortcut(intent: HibiOpenAlarmsIntent(), phrases: ["\(.applicationName)のアラーム"], shortTitle: "アラーム", systemImageName: "alarm")
+        AppShortcut(intent: HibiOpenMusicIntent(), phrases: ["\(.applicationName)で音楽アプリを開く", "\(.applicationName)で音楽を開く"], shortTitle: "音楽アプリを開く", systemImageName: "music.note")
+        AppShortcut(intent: HibiOpenYoiIntent(), phrases: ["\(.applicationName)でyoiを開く", "\(.applicationName)でブラウザを開く"], shortTitle: "yoiを開く", systemImageName: "globe")
     }
 }
 

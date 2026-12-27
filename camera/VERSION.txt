@@ -1,1 +1,1 @@
-ba51ddc2957ba90b4636f6b1dea93ebd3ec6cb1d SCAN mode: photograph a document, find its corners (adjustable), straighten it and whiten it (clean, mono, color); in ひび手帳 the iPhone document scanner is used
+9c9742171888d5955a39146e3829265d85c3ba26 Native camera: the corner marks keep all four corners
