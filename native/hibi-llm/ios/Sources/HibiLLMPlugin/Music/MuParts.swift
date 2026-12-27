@@ -24,8 +24,27 @@ final class MuNav {
     func binding(_ tab: Tab) -> Binding<[MuRoute]> { Binding { self.paths[tab] ?? [] } set: { self.paths[tab] = $0 } }
 }
 
+/// 画面の地：「光」では時刻の空、ふだんは黒
+struct MuGround: View {
+    var body: some View { if HibiSky.shared.on { HibiSkyView() } else { Color.black.ignoresSafeArea() } }
+}
+
+/// 時計の下に、流れてきた文字が重ならないようにする地。「光」では空の色が見えるように、ぼかしだけにする
+struct MuVeil: View {
+    var body: some View {
+        if HibiSky.shared.on {
+            Rectangle().fill(.ultraThinMaterial).mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        } else {
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.8), location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
 enum MuLook {
-    static let accent = Color(red: 1, green: 0.27, blue: 0.36)
+    /// ひび手帳の「光」では、色は曲の絵だけにして、印や文字は白に
+    @MainActor static var accent: Color { HibiSky.shared.on ? .white : Color(red: 1, green: 0.27, blue: 0.36) }
+    /// accent の上にのせる文字
+    @MainActor static var ink: Color { HibiSky.shared.on ? .black : .white }
     static let spring = Animation.spring(response: 0.42, dampingFraction: 0.86)
     static let edge: CGFloat = 20
     /// 下に浮かぶバーの分

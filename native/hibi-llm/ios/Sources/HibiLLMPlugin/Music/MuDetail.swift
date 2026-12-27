@@ -41,7 +41,7 @@ struct MuDetail: View {
         .modifier(MuShrink())
         .background {
             ZStack(alignment: .top) {
-                Color.black
+                MuGround()
                 // ジャケットの色が、上からうっすらにじむ
                 MuBackdrop(item: MuItem(art: art), dim: artist ? 0.66 : 0.5).frame(height: 620).mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
             }

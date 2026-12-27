@@ -4,9 +4,13 @@ import SwiftUI
 enum Theme {
     static let dawn: [Color] = [hex(0x8FA8FF), hex(0xB79CF5), hex(0xF29AD0)]
     /// 文字や記号に使う紫（明るい画面では、読めるように濃くする）
-    static let accent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(0xBFA6FA) : ui(0x7C54D6) })
+    /// ひび手帳の「光」では、色はページの中身だけにして、白と黒に
+    @MainActor static var accent: Color { HibiSky.shared.on ? .primary : violet }
+    /// accent で塗ったボタンの文字
+    @MainActor static var onAccent: Color { HibiSky.shared.on ? Color(uiColor: .systemBackground) : .white }
+    private static let violet = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(0xBFA6FA) : ui(0x7C54D6) })
     /// AI が動いているときに縁を回る光
-    static let rainbow: [Color] = [dawn[0], dawn[1], dawn[2], dawn[1]]
+    @MainActor static var rainbow: [Color] { HibiSky.shared.on ? [.white, hex(0xBFD2FF), hex(0xFFE2C2), hex(0xBFD2FF)] : [dawn[0], dawn[1], dawn[2], dawn[1]] }
     static let gradient = LinearGradient(colors: dawn, startPoint: .topLeading, endPoint: .bottomTrailing)
     static let paper = hex(0xF6F4FD)
     /// 暗い画面の地（ほぼ黒）
@@ -167,10 +171,17 @@ struct AuroraBackground: View {
             let w = geo.size.width
             let h = geo.size.height
             ZStack {
-                scheme == .dark ? Theme.black : Theme.paper
-                blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
-                blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
-                blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
+                if HibiSky.shared.on {
+                    // ひび手帳の「光」：時刻の空。AI が動いているあいだは、白い光がゆっくり揺れる
+                    HibiSkyView(dark: scheme == .dark)
+                    if muted { Color.black.opacity(scheme == .dark ? 0.45 : 0.06) }
+                    if active { blob(.white, w * 1.1, x: -w * 0.2 + (drift ? 70 : 0), y: -h * 0.2 + (drift ? 40 : 0), scheme == .dark ? 0.12 : 0.6) }
+                } else {
+                    scheme == .dark ? Theme.black : Theme.paper
+                    blob(colors[0], w * 1.1, x: -w * 0.35 + (drift ? 50 : 0), y: -h * 0.36, k)
+                    blob(colors[1], w, x: w * 0.45 - (drift ? 60 : 0), y: h * 0.02 + (drift ? 50 : 0), k)
+                    blob(colors.last ?? colors[1], w * 1.2, x: -w * 0.1 + (drift ? 40 : 0), y: h * 0.46, k)
+                }
                 if dots { DotField(ripples: ripples, finger: finger) }
             }
         }

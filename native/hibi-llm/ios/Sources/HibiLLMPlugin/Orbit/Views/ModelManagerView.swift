@@ -97,7 +97,7 @@ private struct ModelRow: View {
                     if downloaded {
                         if !selected {
                             Button("使う") { ai.selectedModelID = model.id }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.borderedProminent).foregroundStyle(Theme.onAccent)
                         }
                         Button("削除", role: .destructive) { confirmDelete = true }
                             .buttonStyle(.bordered)
@@ -113,7 +113,7 @@ private struct ModelRow: View {
                 .font(.footnote)
             } else if downloaded && !selected {
                 Button("使う") { ai.selectedModelID = model.id }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).foregroundStyle(Theme.onAccent)
                     .font(.footnote)
             }
         }

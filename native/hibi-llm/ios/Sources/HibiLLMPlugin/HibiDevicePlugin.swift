@@ -63,6 +63,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeLook", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -368,6 +369,25 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
     /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
+    /// ひび手帳の「光」の見た目を、アプリ版だけの画面（ミュージック・yoi・Jam・Gyoukai）に渡す。空の色は時刻で変わるので、変わるたびに呼ばれる
+    @objc func edgeLook(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, dark = call.getBool("dark") ?? true
+        let day = call.getArray("day", String.self) ?? [], night = call.getArray("night", String.self) ?? []
+        let x = call.getDouble("x") ?? 0.8, y = call.getDouble("y") ?? 0.14
+        let css = (call.getObject("css") ?? [:]).compactMapValues { $0 as? String }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                HibiSky.shared.set(on: on, dark: dark, day: HibiSky.sky(day), night: HibiSky.sky(night), sun: UnitPoint(x: x, y: y))
+                var vars: [String: String] = [:]
+                if day.count == 4 { vars = ["--hs1": day[0], "--hs2": day[1], "--hs3": day[2], "--hsl": day[3], "--hsx": "\(x * 100)%", "--hsy": "\(y * 100)%"] }
+                for (web, key) in [(EdgeWebController.jam, "jam"), (EdgeWebController.gyoukai, "gyoukai")] {
+                    web.setLook(on ? .init(css: css[key] ?? "", dark: dark, vars: vars) : .init())
+                }
+            }
+            call.resolve()
+        }
+    }
+
     @objc func edgeOpen(_ call: CAPPluginCall) {
         let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false
         let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }

@@ -508,6 +508,7 @@ struct OrbitRoot: View {
         BrowserView()
             .environment(model)
             .tint(Theme.accent)
+            .toggleStyle(SwitchToggleStyle(tint: HibiSky.shared.on ? .green : Theme.accent)) // 白いスイッチだと、つまみが見えない
             .preferredColorScheme(model.settings.appearance == .system ? nil : (model.settings.appearance == .dark ? .dark : .light))
             .onChange(of: scenePhase) {
                 if scenePhase == .active { model.becameActive() }

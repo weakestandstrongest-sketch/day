@@ -75,7 +75,7 @@ struct MuAddSheet: View {
     private func message(_ text: String, _ button: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 18) {
             Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button(button, action: action).buttonStyle(.borderedProminent).tint(MuLook.accent).controlSize(.large).buttonBorderShape(.capsule)
+            Button(button, action: action).buttonStyle(.borderedProminent).tint(MuLook.accent).foregroundStyle(MuLook.ink).controlSize(.large).buttonBorderShape(.capsule)
         }
         .padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
