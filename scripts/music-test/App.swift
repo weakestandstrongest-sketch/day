@@ -46,11 +46,16 @@ struct Shell: View {
             .task {
                 guard player == nil else { return }
                 OrbitEmbed.embedded = true; if flagged("hk") { sky(true) }
-                if !flagged("keep") { for k in ["mu.queue", "mu.history", "mu.favorites", "mu.searches", "mu.autoplay", "mu.record", "mu.recordLook", "mu.recordSize", "mu.recordBig", "mu.recordSpill", "mu.recordWaves", "mu.albumNames"] { OrbitEmbed.defaults.removeObject(forKey: k) } }
+                if !flagged("keep") { for k in ["mu.queue", "mu.history", "mu.favorites", "mu.searches", "mu.autoplay", "mu.record", "mu.recordLook", "mu.recordSize", "mu.recordBig", "mu.recordSpill", "mu.recordWaves", "mu.recordListen", "mu.albumNames"] { OrbitEmbed.defaults.removeObject(forKey: k) } }
                 for k in ["water", "vinyl", "desk", "crate"] where flagged("look-" + k) { OrbitEmbed.defaults.set(k, forKey: "mu.recordLook") }; if flagged("wide") { OrbitEmbed.defaults.set(2, forKey: "mu.recordSize") }
                 if flagged("auto") { OrbitEmbed.defaults.set(true, forKey: "mu.record") }
                 let p = MuPlayer()
                 if flagged("mock") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
+                if flagged("mse"), let d = try? Data(contentsOf: Bundle.main.bundleURL.appending(path: "public/a.webm")) { // 音を、YouTube と同じ届き方（MediaSource・Opus）で流す
+                    let feed = "var raw=Uint8Array.from(atob('" + d.base64EncodedString() + "'),function(c){return c.charCodeAt(0)});function feed(t){var C=window.ManagedMediaSource||window.MediaSource,m=new C();v.disableRemotePlayback=true;m.addEventListener('sourceopen',function(){var s=m.addSourceBuffer('audio/webm; codecs=\"opus\"'),q=0;function n(){if(q>=raw.length)return;s.appendBuffer(raw.slice(q,q+30000));q+=30000;}s.addEventListener('updateend',n);n();},{once:true});v.src=URL.createObjectURL(m);if(t)v.currentTime=t;}"
+                    let src = mock.replacingOccurrences(of: "v.src=url;v.currentTime=t||0;", with: "feed(t);").replacingOccurrences(of: "var url=clip();", with: "var url='';" + feed)
+                    p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: src, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page))
+                }
                 if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
                 player = p
                 if flagged("assist") { assist() }
