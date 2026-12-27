@@ -11,8 +11,10 @@ final class TapTests: XCTestCase {
     func testGraphSession() { run("graph-session", "mp4") }
     func testCopy() { run("copy", "mp4") }
     func testCopyWebm() { run("copy", "webm") }
-    func testReal() {
-        continueAfterFailure = true; let app = XCUIApplication(); app.launchArguments = ["real", "dQw4w9WgXcQ"]; app.launch(); sleep(45)
+    func testReal() { real("real") }
+    func testRealPlain() { real("realplain") }
+    func real(_ mode: String) {
+        continueAfterFailure = true; let app = XCUIApplication(); app.launchArguments = [mode, "dQw4w9WgXcQ"]; app.launch(); sleep(45)
         XCUIDevice.shared.press(.home); sleep(25); app.activate(); sleep(10); app.terminate()
     }
 }
