@@ -2,7 +2,7 @@ import UIKit
 import HibiKeysCore
 
 final class Field: UITextView {
-    lazy var own = KeyboardController()
+    lazy var own: KeyboardController = { let k = KeyboardController(); k.view.translatesAutoresizingMaskIntoConstraints = false; return k }()
     override var inputViewController: UIInputViewController? { ProcessInfo.processInfo.arguments.contains("-real") ? nil : own }
 }
 final class Main: UIViewController {

@@ -38,11 +38,11 @@ jobs:
           # 本物のキーボードとして：入っているキーボードを、これだけにする
           xcrun simctl spawn $D defaults write -g AppleKeyboards -array test.key.ui.keys
           xcrun simctl spawn $D defaults write -g AppleKeyboardsExpanded -int 1
-          ( for i in $(seq 1 60); do sleep 3; ps -Ao rss,comm | grep "HibiKeys" | grep -v grep | awk '{print "ext mb", int($1/1024)}'; done ) > /tmp/ext.txt 2>&1 &
+          ( for i in $(seq 1 60); do sleep 3; for q in $(pgrep -f HibiKeys.appex); do footprint -p $q 2>/dev/null | grep -iE "footprint" | head -2 | sed "s/^/ext $i /"; ps -o rss= -p $q | sed "s/^/ext $i rss /"; done; done ) > /tmp/ext.txt 2>&1 &
           go testReal
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/key/log.txt || true
-          sort -u /tmp/ext.txt | sed 's/^/TEST /' || true
+          sort -u /tmp/ext.txt | head -60 | sed 's/^/TEST /' || true
           for f in ~/Library/Logs/DiagnosticReports/{KeyUI,HibiKeys}*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
           for f in /tmp/key/*.png; do
             sips -s format jpeg -s formatOptions 60 --resampleWidth 420 "$f" --out s.jpg >/dev/null

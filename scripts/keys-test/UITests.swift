@@ -24,7 +24,7 @@ final class KeyUITests: XCTestCase {
     func picks() -> [String] { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "候補 ")).allElementsBoundByIndex.prefix(9).map { String($0.label.dropFirst(3)) } }
 
     func testFlick() {
-        open([]); shot("01-empty"); kana("わたしはあめかすき"); sleep(1); say("flick text=\(text) chips=\(chips()) picks=\(picks())"); shot("02-flick")
+        open([]); shot("01-empty"); say("windows " + app.debugDescription.split(separator: "\n").prefix(30).joined(separator: " / ").prefix(1800)); kana("わたしはあめかすき"); sleep(1); say("flick text=\(text) chips=\(chips()) picks=\(picks())"); shot("02-flick")
         if chips().count > 1 { let c = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "語 ")).element(boundBy: 1); let f = c.frame; co(CGPoint(x: f.midX, y: f.midY)).tap(); sleep(1); say("tapped picks=\(picks())"); shot("03-pick"); let p = picks(); if p.count > 2 { cache = [:]; tap("候補 " + p[2]); sleep(1); say("picked text=\(text) chips=\(chips())") } }
         tap("゛゜"); say("daku text=\(text)"); tap("消す"); tap("消す"); say("del text=\(text)")
         tap("決める"); tap("空白"); kana("ここてはきものをぬく"); sleep(1); say("kimono text=\(text) chips=\(chips())")
@@ -47,6 +47,11 @@ final class KeyUITests: XCTestCase {
     }
     func testReal() {
         open(["-real"]); sleep(3); shot("31-real"); let up = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "゛゜")).firstMatch.waitForExistence(timeout: 5); say("real keyboard shown=\(up)")
-        if up { kana("わたしはあめかすき"); sleep(1); say("real text=\(text) chips=\(chips())"); shot("32-real"); sleep(12) }
+        shot("32-real"); if up { kana("わたしはあめかすき"); sleep(1); say("real text=\(text) chips=\(chips())") }
+        else { // キーボードの中身が見えないとき：場所で押す（あ・か・さ …）
+            say("tree " + app.debugDescription.split(separator: "\n").filter { $0.contains("Keyboard") || $0.contains("Key") || $0.contains("Window") }.prefix(12).joined(separator: " / "))
+            let w = app.frame.width, h = app.frame.height; for y in [0.72, 0.78, 0.84] { co(CGPoint(x: w * 0.5, y: h * y)).tap() }; sleep(1); say("real blind text=\(text)")
+        }
+        shot("33-real"); sleep(10)
     }
 }

@@ -18,7 +18,7 @@ final class KeyboardController: UIInputViewController {
     private let barH: CGFloat = 46, pickH: CGFloat = 38
     private var hap: UIImpactFeedbackGenerator?
 
-    override func loadView() { let v = ClickView(frame: .zero, inputViewStyle: .keyboard); v.allowsSelfSizing = true; view = v; inputView = v }
+    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = true; view = v; inputView = v }
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous; photo.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
