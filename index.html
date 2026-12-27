@@ -6938,7 +6938,8 @@ function nbState0() {
   const a = top && !other && NB_APPS[top.dataset.kind] && top._nb;
   if (a && stack.length) {
     nbMode = 'app';
-    return { ...base, tint: a.tint || cssHex(r.getPropertyValue('--ink')), tabs: a.tabs, selected: a.selected || '', fab: a.fab || 'plus', fabLabel: a.fabLabel || '', fabShown: !!a.fab, hidden: !!a.hidden };
+    const lt = top._light; // 相手の画面の明るさに合わせる（ダークのひび手帳の中の、白い Asterism など）
+    return { ...base, ...(lt === undefined ? {} : { scheme: lt ? 'light' : 'dark' }), tint: a.tint || (lt === undefined ? cssHex(r.getPropertyValue('--ink')) : lt ? '#111111' : '#ffffff'), tabs: a.tabs, selected: a.selected || '', fab: a.fab || 'plus', fabLabel: a.fabLabel || '', fabShown: !!a.fab, hidden: !!a.hidden };
   }
   nbMode = 'main';
   return { ...base, tabs: TABDEF.map(([k, l]) => ({ key: k, title: l, symbol: NB_SYM[k] || 'circle' })), selected: st.tab, fab: jr ? 'pencil' : 'plus', fabLabel: jr ? '日記を書く' : '追加', fabShown: true, hidden: stack.length > 0 || other };
@@ -6962,7 +6963,7 @@ window.addEventListener('message', e => {
   const d = e.data; if (!d || d.type !== 'hibi:edge-ok') return; const f = nbAppFrame(e.source), sh = f && f.closest('.sheet.bare'); if (!sh) return;
   const m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(d.bg || ''), solid = m && (m[4] === undefined || +m[4] > .98);
   sh.classList.add('bleed'); if (solid) sh.style.setProperty('--ground', d.bg); else sh.style.removeProperty('--ground'); sh.classList.toggle('grd', !!solid);
-  sh._light = solid ? (+m[1] * .3 + +m[2] * .59 + +m[3] * .11) > 140 : undefined; hmNavSync();
+  sh._light = solid ? (+m[1] * .3 + +m[2] * .59 + +m[3] * .11) > 140 : undefined; hmNavSync(); nbSync();
 });
 function nbTell(f) { edgeTell(f.closest('.sheet')); try { f.contentWindow.postMessage({ type: 'hibi:nbar', on: nbOn }, '*'); } catch (e) {} }
 window.addEventListener('message', e => {
