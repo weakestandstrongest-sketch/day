@@ -41,6 +41,18 @@ final class HibiSky {
 /// 時刻で色が変わる空。上から下へ、だんだん地の色（黒・白）になる
 struct HibiSkyView: View {
     var dark = true
+
+    var body: some View {
+        HibiSkyPaint(dark: dark)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 空の絵だけ（渡された大きさいっぱいに描く）
+struct HibiSkyPaint: View {
+    var dark = true
     private var look: HibiSky { HibiSky.shared }
 
     var body: some View {
@@ -53,8 +65,5 @@ struct HibiSkyView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
