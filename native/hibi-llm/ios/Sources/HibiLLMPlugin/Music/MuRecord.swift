@@ -231,7 +231,7 @@ struct MuRecordFace<More: View>: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height, wide = w > h, head = insets.top + 50, foot = wide ? 0 : dock
             // ページ（record.js の layout）と同じ計算：棚の下のはし
-            let line = head + min(w * 0.84, h * 0.4), room = h - foot - line
+            let line = head + min(w * 0.68, h * 0.36), room = h - foot - line
             ZStack(alignment: .topLeading) {
                 MuRecordPage(model: model).frame(width: w, height: h)
                     .accessibilityElement().accessibilityLabel("レコード棚").accessibilityValue(model.current.map { "\($0.title)、\($0.by)" } ?? "")
