@@ -150,3 +150,13 @@ extension MuUITests {
     }
     func testLooks2() { testLooks() }
 }
+
+extension MuUITests {
+    func openRecord(_ a: [String]) {
+        go(["mock", "hk"] + a); sleep(8); search("indigo la End"); if !app.buttons["曲"].waitForExistence(timeout: 30) { tap("検索を消す"); search("indigo la End"); sleep(10) }; tap("曲"); sleep(5); firstRow(); sleep(6); openMini(); sleep(2); tap("レコード"); sleep(12)
+    }
+    func testVinyl() { openRecord(["look-vinyl"]); shot("vinyl"); tell("vinyl"); p(0.22, 0.45).tap(); sleep(3); tell("disc tapped"); shot("vinyl-paused"); p(0.22, 0.45).tap(); sleep(3); tell("again") }
+    func testDesk() { openRecord(["look-desk"]); sleep(5); shot("desk"); tell("desk"); p(0.35, 0.66).tap(); sleep(3); tell("disc tapped"); shot("desk-paused") }
+    func testCrate() { openRecord(["look-crate"]); shot("crate"); p(0.5, 0.35).press(forDuration: 0.05, thenDragTo: p(0.5, 0.5)); sleep(4); shot("crate-2"); tell("crate"); p(0.5, 0.4).tap(); sleep(9); tell("picked"); shot("crate-3") }
+    func testMenu() { openRecord(["wide", "look-water"]); shot("wide"); tell("wide"); tap("レコードの見た目"); sleep(4); shot("menu"); p(0.55, 0.62).tap(); sleep(9); shot("after-menu") }
+}
