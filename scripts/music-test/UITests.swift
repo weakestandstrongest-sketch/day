@@ -117,8 +117,11 @@ final class MuUITests: XCTestCase {
         p(0.6, 0.75).press(forDuration: 0.05, thenDragTo: p(0.15, 0.86)); sleep(1); say("still open \(app.buttons["次の曲"].firstMatch.isHittable)"); shot("water")
     }
     func testRecord2() {
+        app.launchArguments = ["mock"]; app.launch(); sleep(75); app.terminate(); sleep(5)   // 1回目は、試験用の機械の準備で遅い
         go(["mock"]); search("indigo la End"); if !app.buttons["曲"].waitForExistence(timeout: 25) { tap("検索を消す"); app.terminate(); go(["mock"]); search("indigo la End") }; tap("曲"); sleep(4); firstRow(); sleep(6); openMini(); tap("レコード"); sleep(20)
         tap("盤を大きくする"); sleep(5); shot("big"); sleep(4); shot("big-2"); XCUIDevice.shared.orientation = .landscapeLeft; sleep(5); shot("big-wide"); XCUIDevice.shared.orientation = .portrait; sleep(3)
         tap("再生画面を閉じる"); sleep(2); app.terminate(); go(["mock", "keep"]); tap("ライブラリ"); sleep(2); tap("レコード棚"); sleep(8); shot("kept-big"); tap("棚を出す"); sleep(4); shot("shelf"); tell("end")
     }
 }
+
+extension MuUITests { func testRecord3() { testRecord2() } }

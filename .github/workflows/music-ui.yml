@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testRecord2"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testRecord2", "testRecord3"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -34,5 +34,6 @@ jobs:
           for f in ~/Library/Logs/DiagnosticReports/MuUI*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
           for f in /tmp/mu/*.png; do
             sips -s format jpeg -s formatOptions 50 --resampleWidth 420 "$f" --out s.jpg >/dev/null
+            [ -f s.jpg ] || continue
             echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
           done
