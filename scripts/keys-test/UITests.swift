@@ -1,0 +1,52 @@
+import XCTest
+
+final class KeyUITests: XCTestCase {
+    var app: XCUIApplication!
+    func say(_ s: String) { let u = URL(fileURLWithPath: "/tmp/key/log.txt"); let d = (s + "\n").data(using: .utf8)!; if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(d); try? h.close() } else { try? d.write(to: u) } }
+    func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/key/\(n).png")) }
+    func open(_ a: [String]) { continueAfterFailure = true; app = XCUIApplication(); app.launchArguments = a; app.launch(); sleep(4) }
+    var text: String { (app.textViews["field"].value as? String) ?? "?" }
+    lazy var cache: [String: CGPoint] = [:]
+    func at(_ l: String) -> CGPoint? {
+        if let p = cache[l] { return p }
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", l)).firstMatch
+        guard e.waitForExistence(timeout: 4) else { say("MISSING \(l)"); return nil }
+        let p = CGPoint(x: e.frame.midX, y: e.frame.midY); cache[l] = p; return p
+    }
+    func co(_ p: CGPoint) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)) }
+    func tap(_ l: String) { if let p = at(l) { co(p).tap() } }
+    func flick(_ l: String, _ dx: CGFloat, _ dy: CGFloat) { if let p = at(l) { co(p).press(forDuration: 0.03, thenDragTo: co(CGPoint(x: p.x + dx, y: p.y + dy)), withVelocity: .fast, thenHoldForDuration: 0) } }
+    static let rows = ["あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの", "はひふへほ", "まみむめも", "や（ゆ）よ", "らりるれろ", "わをんー"]
+    func kana(_ s: String) {
+        for c in s { for r in Self.rows { if let i = Array(r).firstIndex(of: c) { let k = String(r.first!); i == 0 ? tap(k) : flick(k, [0, -46, 0, 46, 0][i], [0, 0, -46, 0, 46][i]) } } }
+    }
+    func chips() -> [String] { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "語 ")).allElementsBoundByIndex.map { String($0.label.dropFirst(2)) } }
+    func picks() -> [String] { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "候補 ")).allElementsBoundByIndex.prefix(9).map { String($0.label.dropFirst(3)) } }
+
+    func testFlick() {
+        open([]); shot("01-empty"); kana("わたしはあめかすき"); sleep(1); say("flick text=\(text) chips=\(chips()) picks=\(picks())"); shot("02-flick")
+        if chips().count > 1 { let c = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "語 ")).element(boundBy: 1); let f = c.frame; co(CGPoint(x: f.midX, y: f.midY)).tap(); sleep(1); say("tapped picks=\(picks())"); shot("03-pick"); let p = picks(); if p.count > 2 { cache = [:]; tap("候補 " + p[2]); sleep(1); say("picked text=\(text) chips=\(chips())") } }
+        tap("゛゜"); say("daku text=\(text)"); tap("消す"); tap("消す"); say("del text=\(text)")
+        tap("決める"); tap("空白"); kana("ここてはきものをぬく"); sleep(1); say("kimono text=\(text) chips=\(chips())")
+        tap("改行"); say("enter text=\(text)")
+        tap("絵文字"); sleep(1); shot("04-emoji"); tap("予定"); sleep(1); shot("05-plan"); tap("もどる"); sleep(1); tap("☆123"); sleep(1); shot("06-digits")
+    }
+    func testBoundary() {
+        open([]); for (k, n) in [("か", 4), ("か", 4)] { _ = n; flick(k, 0, 46) }; flick("た", 46, 0); tap("゛゜"); tap("は"); flick("か", -46, 0); flick("ま", 0, 46); flick("な", 0, 46); flick("わ", -46, 0); flick("な", 0, -46); flick("か", 0, -46); tap("゛゜"); sleep(1)
+        say("before text=\(text) chips=\(chips())"); shot("11-before")
+        let l = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "区切り 0")).firstMatch
+        if l.exists { let f = l.frame; co(CGPoint(x: f.midX, y: f.midY)).press(forDuration: 0.1, thenDragTo: co(CGPoint(x: f.midX - 30, y: f.midY)), withVelocity: .slow, thenHoldForDuration: 0.2); sleep(1) }
+        say("after text=\(text) chips=\(chips())"); shot("12-after")
+    }
+    func testRoman() {
+        open(["-qwerty", "-light"]); shot("21-roman"); for c in "mainnimergeshitekara" { tap(String(c)) }; sleep(1); say("roman text=\(text) chips=\(chips()) picks=\(picks())"); shot("22-roman")
+        let t = Date(); for c in "deployshimasu" { tap(String(c)) }; say("roman2 text=\(text) \(Int(Date().timeIntervalSince(t) * 1000 / 13))ms each")
+        app.textViews["field"].coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.06)).tap(); sleep(1); tap("a"); sleep(1); say("moved text=\(text) chips=\(chips())")
+        open(["-photo", "-qwerty"]); for c in "kinoumitaeiga" { tap(String(c)) }; sleep(1); shot("23-photo")
+        open(["-photo"]); tap("あ"); sleep(1); if let p = at("か") { co(p).press(forDuration: 0.6) }; shot("24-photo")
+    }
+    func testReal() {
+        open(["-real"]); sleep(3); shot("31-real"); let up = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "゛゜")).firstMatch.waitForExistence(timeout: 5); say("real keyboard shown=\(up)")
+        if up { kana("わたしはあめかすき"); sleep(1); say("real text=\(text) chips=\(chips())"); shot("32-real"); sleep(12) }
+    }
+}

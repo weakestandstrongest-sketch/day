@@ -136,6 +136,7 @@ final class KeyPad: UIView {
             c.label.text = k.symbol == nil ? t : ""; c.sub.text = k.sub
             c.label.font = k.side && !(k.label.count == 1) ? .systemFont(ofSize: 15, weight: .medium) : .systemFont(ofSize: wide ? 24 : 22)
             c.sub.font = .systemFont(ofSize: 10, weight: .medium)
+            c.isAccessibilityElement = true; c.accessibilityTraits = .keyboardKey; c.accessibilityLabel = k.symbol == nil ? t : ["delete.left": "消す", "face.smiling": "絵文字", "globe": "次のキーボード", "shift": "シフト"][k.symbol!] ?? "カーソル"
             let name = k.act == .shift ? (shift == 2 ? "capslock.fill" : shift == 1 ? "shift.fill" : "shift") : k.symbol
             c.icon.image = name.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)) }
         }
