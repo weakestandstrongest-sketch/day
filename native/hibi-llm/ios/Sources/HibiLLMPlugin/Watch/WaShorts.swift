@@ -14,10 +14,10 @@ struct WaShorts: View {
     }
 
     /// リール：9:16 の映像が、時計の下から下のバーの上までにちょうど収まる高さで開く。
-    /// サイトは画面の下をバーのために空けるので、その分（reelGap）だけ下へのばして、バーのうしろへ隠す
+    /// （下のバーは 62。6 はすき間）サイトは画面の下をバーのために空けるので、その分（reelGap）だけ下へのばして、バーのうしろへ隠す
     private var reels: some View {
         GeometryReader { geo in
-            let room = geo.size.height - insets.top - insets.bottom - LensTabs.height - 6, high = min(room, geo.size.width * 16 / 9)
+            let room = geo.size.height - insets.top - insets.bottom - 68, high = min(room, geo.size.width * 16 / 9)
             WaSiteView(site: model.site(.reels), foot: 0).frame(width: geo.size.width, height: max(200, high + model.reelGap)).padding(.top, insets.top)
         }
         .task {
