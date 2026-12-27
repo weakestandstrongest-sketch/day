@@ -11,3 +11,4 @@ button{appearance:none;border:0;background:none;color:inherit;width:48px;height:
 button svg{width:25px;height:25px;fill:currentColor}#play{width:58px;height:58px;background:var(--pb,#fff);color:var(--pc,#111)}#play svg{width:27px;height:27px}
 #play.wait{animation:w 1s ease-in-out infinite alternate}@keyframes w{to{opacity:.5}}
 @media(prefers-reduced-motion:reduce){#play.wait{animation:none;opacity:.6}}
+body{animation:in .6s .15s ease-out both}@keyframes in{from{opacity:0}}
