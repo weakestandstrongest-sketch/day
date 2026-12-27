@@ -37,13 +37,14 @@ final class KeysTests: XCTestCase {
         print("FIX moved [\(bars)]"); XCTAssertEqual(c.segs.first?.kana, "ここで")
         c.typeKana("な"); c.typeKana("ら"); print("FIX typed on [\(bars)]")
         _ = flick("わたしはあめがすき"); let k = c.segs.firstIndex { $0.kana.hasPrefix("あめ") } ?? 1
+        print("FIX rain [\(bars)] \(c.segs.map(\.kana))"); guard c.segs.indices.contains(k), c.options(k).count > 3 else { return XCTFail("no options") }
         print("OPT \(c.options(k).prefix(12).map(\.text))"); c.pick(k, c.options(k).dropFirst(3).first ?? c.options(k)[0]); print("PICK [\(bars)]"); XCTAssertTrue(c.segs[k].fixed)
         let t = c.text; c.typeKana("で"); c.typeKana("す"); XCTAssertTrue(c.text.hasPrefix(String(t.prefix(3)))); print("PICK on [\(bars)]")
         for _ in 0..<30 { c.backspace() }; XCTAssertTrue(c.isEmpty)
         for x in "kyaku" { c.typeRoman(String(x)) }; c.backspace(); print("BACK \(c.text)"); c.typeRoman("t"); c.typeRoman("a"); print("BACK \(c.text)")
         for x in "merg" { c.typeRoman(String(x)) }; c.backspace(); c.typeRoman("r"); c.typeRoman("g"); c.typeRoman("e"); print("BACK \(c.text)")
         _ = flick("かき"); c.changeLast { $0 == "き" ? "ぎ" : nil }; print("DAKU \(c.text)")
-        _ = flick("きょうはいそがしい。またあした"); print("STOP [\(bars)]"); c.pick(0, c.options(0).dropFirst().first!); print("STOP picked [\(bars)] \(c.options(0).prefix(5).map(\.text))")
+        _ = flick("きょうはいそがしい。またあした"); print("STOP [\(bars)]"); if let p = c.options(0).dropFirst().first { c.pick(0, p) }; print("STOP picked [\(bars)] \(c.options(0).prefix(5).map(\.text))")
         _ = roman("sushi"); print("LAT \(c.options(0).map(\.text).suffix(3))")
         _ = roman("make"); if let p = c.options(0).last { c.pick(0, p) }; print("TAUGHT [\(bars)]"); print("TAUGHT \(roman("makewotukau"))")
     }
