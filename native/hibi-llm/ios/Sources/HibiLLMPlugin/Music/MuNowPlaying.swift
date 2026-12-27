@@ -242,6 +242,12 @@ struct MuScreen: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
         override func didMoveToWindow() {
             guard window != nil else { return }
+            engine.front = self
+            claim()
+        }
+        /// 映像をここへ持ってくる（ほかの置き場所に行ってしまっていたときも）
+        func claim() {
+            guard window != nil, engine.webView.superview !== self else { return }
             engine.webView.scrollView.contentInsetAdjustmentBehavior = .never
             fit()
             addSubview(engine.webView)
@@ -365,7 +371,7 @@ struct MuQueueList: View {
             HStack(spacing: 10) {
                 mode("shuffle", "シャッフル", player.shuffled) { player.toggleShuffle() }
                 mode(player.repeats == .one ? "repeat.1" : "repeat", "リピート", player.repeats != .off) { player.toggleRepeat() }
-                mode("infinity", "自動再生", player.autoplay && !player.cleared) { player.autoplay = !player.autoplay || player.cleared }
+                mode("infinity", "自動再生", player.goesOn) { player.toggleGoesOn() }
             }
             .padding(.horizontal, 28).padding(.vertical, 8)
             HStack {

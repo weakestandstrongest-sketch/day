@@ -188,3 +188,13 @@ extension MuUITests {
     func testListen() { listen(["mse"]) }
     func testListen2() { listen(["mse", "two"]) }
 }
+
+extension MuUITests {
+    func shelf(_ a: [String]) {
+        go(["mock", "hk", "shelf"] + a); sleep(8); search("indigo la End"); if !app.buttons["アーティスト"].waitForExistence(timeout: 30) { tap("検索を消す"); search("indigo la End"); sleep(10) }
+        tap("アーティスト"); sleep(5); p(0.4, 0.36).tap(); sleep(8); app.swipeUp(); sleep(2); shot("artist"); firstRow(); tell("artist song"); openMini(); sleep(2); tap("再生キュー"); sleep(4); shot("queue"); tell("queue")
+        tap("レコード"); sleep(9); shot("shelf"); for _ in 0..<45 { sleep(2); if log().contains("SHELF done") { break } }; shot("shelf-end")
+    }
+    func testShelf() { shelf(["look-water"]) }
+    func testShelf2() { shelf(["look-crate"]) }
+}

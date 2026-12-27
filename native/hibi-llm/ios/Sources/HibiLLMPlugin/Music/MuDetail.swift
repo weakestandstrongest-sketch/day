@@ -27,7 +27,7 @@ struct MuDetail: View {
                 if let page {
                     VStack(alignment: .leading, spacing: 30) {
                         ForEach(page.shelves) { shelf in
-                            if shelf.style == "rows", !artist { tracks(shelf) } else { MuShelfView(shelf: shelf, source: shelf.style == "rows" ? title : "") }
+                            if shelf.style == "rows", !artist { tracks(shelf) } else { MuShelfView(shelf: shelf, source: shelf.style == "rows" ? title : "", radio: true) }
                         }
                         MuMoreFoot(loader: loader)
                         about(page)

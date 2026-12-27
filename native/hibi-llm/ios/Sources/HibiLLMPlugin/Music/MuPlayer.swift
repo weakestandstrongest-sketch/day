@@ -88,6 +88,10 @@ final class MuPlayer {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
 
     var current: MuItem? { queue.indices.contains(index) ? queue[index].item : nil }
+    /// 1曲やミックスから始めた：∞ を押していなくても、おすすめの曲がずっと続く（YouTube Music と同じ）
+    private(set) var radioOn = false
+    var goesOn: Bool { (autoplay || radioOn) && !cleared }
+    func toggleGoesOn() { if goesOn { radioOn = false; autoplay = false } else { autoplay = true } }
     var upcoming: ArraySlice<MuEntry> { index + 1 < queue.count ? queue[(index + 1)...] : [] }
 
     init() {
@@ -202,7 +206,7 @@ final class MuPlayer {
     /// 1曲から始める：似た曲がそのまま続く
     func play(_ song: MuItem, source: String) {
         plain = []; shuffled = false; index = 0
-        begin([MuEntry(item: song)], source)
+        begin([MuEntry(item: song)], source, radio: true)
         let mark = session
         Task {
             guard let found = await similar(to: song.id, mark) else { return }
@@ -226,6 +230,7 @@ final class MuPlayer {
                 guard !found.items.isEmpty else { throw MuEngine.Problem.page("曲が見つかりませんでした") }
                 play(found.items, source: item.title, shuffle: shuffle)
                 moreQueue = found.cont
+                if item.kind == "mix" { radioOn = true; topUp() }
             } catch { waiting = false; say(error.localizedDescription) }
         }
     }
@@ -248,8 +253,8 @@ final class MuPlayer {
         if queue[i].item.artists.allSatisfy(\.name.isEmpty) { queue[i].item.artists = other.artists }
     }
 
-    private func begin(_ entries: [MuEntry], _ name: String) {
-        session = UUID(); cleared = false; queue = entries; source = name; moreQueue = ""; failures = 0
+    private func begin(_ entries: [MuEntry], _ name: String, radio: Bool = false) {
+        session = UUID(); cleared = false; radioOn = radio; queue = entries; source = name; moreQueue = ""; failures = 0
         start()
     }
 
@@ -362,7 +367,7 @@ final class MuPlayer {
 
     func next() {
         guard let i = following(auto: false) else {
-            if autoplay, current != nil { Task { let mark = session; while toppingUp == mark { try? await Task.sleep(for: .milliseconds(200)) }; guard mark == session else { return }; if index + 1 >= queue.count { await fetchMore() }; guard mark == session else { return }; if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }
+            if autoplay || radioOn, current != nil { Task { let mark = session; while toppingUp == mark { try? await Task.sleep(for: .milliseconds(200)) }; guard mark == session else { return }; if index + 1 >= queue.count { await fetchMore() }; guard mark == session else { return }; if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }
             return
         }
         jump(to: i)
@@ -437,7 +442,7 @@ final class MuPlayer {
 
     /// 残りが少なくなったら、似た曲を足しておく
     private func topUp() {
-        guard autoplay, !cleared, repeats == .off, toppingUp != session, queue.count - index <= 3, current != nil else { return }
+        guard goesOn, repeats == .off, toppingUp != session, queue.count - index <= 10, current != nil else { return }
         Task { await fetchMore() }
     }
 
@@ -470,7 +475,7 @@ final class MuPlayer {
 
     private func heard(_ e: [String: Any]) {
         if e["name"] as? String == "sound" {
-            if let id = e["id"] as? String, id == current?.id, let from = e["from"] as? Int, let lo = e["lo"] as? [Int], let hi = e["hi"] as? [Int], lo.count == hi.count { note("SOUND \(from) n=\(lo.count) lo=\(lo.max() ?? -1) hi=\(hi.max() ?? -1)"); onSound?(id, from, lo, hi) }
+            if let id = e["id"] as? String, id == current?.id, let from = e["from"] as? Int, let lo = e["lo"] as? [Int], let hi = e["hi"] as? [Int], lo.count == hi.count { onSound?(id, from, lo, hi) }
             return
         }
         let t = e["t"] as? Double ?? 0, d = e["d"] as? Double ?? 0
@@ -481,10 +486,11 @@ final class MuPlayer {
             index = i; loadedID = id; settle(on: queue[i].item); syncNext(); topUp()
         case "ended":
             if sleepAfterSong { sleepAfterSong = false; stop(); return } // 止めたことをページにも伝える（キューを変えたときに鳴り出さないように）
-            if following(auto: true) == nil { playing = false; waiting = false; if autoplay { topUp() } }
+            if following(auto: true) == nil { playing = false; waiting = false; topUp() }
         case "next": next()
         case "previous": previous()
         case "lost": loadedID = nil; playing = false; waiting = false
+        case "dark": break // 映像だけが止まっている（音は続いているので、曲はそのまま）
         case "fail":
             guard e["want"] as? String == current?.id else { return }
             failures += 1

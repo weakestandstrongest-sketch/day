@@ -80,6 +80,17 @@ struct Shell: View {
                     }
                     note("Q done")
                 }
+                if flagged("shelf") { // レコードの棚と「次に再生」が同じか・アーティストから始めて続くか
+                    p.autoplay = false
+                    for _ in 0..<150 where p.queue.count < 5 { try? await Task.sleep(for: .seconds(1)) }
+                    try? await Task.sleep(for: .seconds(14))
+                    let m = MuShelfModel(); m.start(p)
+                    @MainActor func same(_ t: String) { m.follow(); let from = max(0, p.index - 20), q = p.queue[from...min(p.queue.count - 1, p.index + 60)].map(\.item.title); note("SHELF \(t) same=\(q == m.albums.map(\.title)) shelf=\(m.albums.count) queue=\(p.queue.count) i=\(p.index) ids=\(Set(m.albums.map(\.id)).count) shown=\(m.current?.title ?? "-") now=\(p.current?.title ?? "-") goes=\(p.goesOn) by=\(Set(p.queue.map(\.item.artist)).count)") }
+                    same("start"); p.next(); try? await Task.sleep(for: .seconds(5)); same("next")
+                    let before = p.queue.map(\.id); m.turn(1); m.turn(1); m.turn(1); m.press(); try? await Task.sleep(for: .seconds(5)); same("picked +3"); note("SHELF queue kept=\(before == Array(p.queue.map(\.id).prefix(before.count)))")
+                    p.move(IndexSet(integer: 3), 0); same("moved"); p.jump(to: p.queue.count - 3); try? await Task.sleep(for: .seconds(14)); same("near the end (should have grown)")
+                    p.toggleGoesOn(); note("SHELF off goes=\(p.goesOn)"); p.toggleGoesOn(); note("SHELF on goes=\(p.goesOn)"); p.clearUpcoming(); try? await Task.sleep(for: .seconds(5)); same("cleared"); p.play([p.queue[0].item, p.queue[1].item], source: "x"); try? await Task.sleep(for: .seconds(4)); same("two songs"); note("SHELF done")
+                }
                 if flagged("auto") {
                     for _ in 0..<20 { if let r = try? await p.search("indigo la End") { let songs = r.shelves.flatMap(\.items).filter { $0.kind == "song" }; if !songs.isEmpty { p.play(songs, source: "t"); break } }; try? await Task.sleep(for: .seconds(2)) }
                     try? await Task.sleep(for: .seconds(4)); p.showPlayer = true; note("AUTO shown")

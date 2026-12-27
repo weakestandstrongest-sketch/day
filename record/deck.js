@@ -40,5 +40,3 @@ let timeKey = ''; function time() { const f = S.hand ?? (S.mine ? played() : 0),
 window.rec = { hooks: { set() {}, art() {} },
   set(o) { if ('t' in o) tAt = performance.now(); Object.assign(S, o); card(); this.hooks.set(o); },
   art(id, src) { const im = new Image(); im.onload = () => { arts.set(id, { img: im, url: src, col: pick(im) }); this.hooks.art(id); }; im.src = src; } };
-
-addEventListener('error',e=>tell('err',{m:e.message+' '+e.lineno}));let _f=0;(function f(){_f++;requestAnimationFrame(f)})();setInterval(()=>tell('beat',{m:_f+' vis='+document.visibilityState+' '+innerWidth+'x'+innerHeight}),4000);
