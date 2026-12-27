@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testHkYoi"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testHkYoi", "testHkYoi2"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -28,6 +28,7 @@ jobs:
       - name: Run
         run: |
           cd W
+          xcrun simctl bootstatus $D -b > /dev/null; A=$(find dd/Build/Products -name MuUI.app -maxdepth 3 | head -1); xcrun simctl install $D $A; xcrun simctl launch $D test.mu.ui yoi || true; sleep 40; xcrun simctl terminate $D test.mu.ui || true
           xcodebuild test-without-building -project MuUI.xcodeproj -scheme MuUI -destination "id=$D" -derivedDataPath dd $(for t in ${{ matrix.tests }}; do echo -only-testing:MuUITests/MuUITests/$t; done) > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/mu/log.txt || true
