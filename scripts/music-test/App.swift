@@ -48,11 +48,16 @@ struct Shell: View {
                 OrbitEmbed.embedded = true; if flagged("hk") { sky(true) }
                 if !flagged("keep") { for k in ["mu.queue", "mu.history", "mu.favorites", "mu.searches", "mu.autoplay", "mu.record", "mu.recordLook", "mu.recordSize", "mu.recordBig", "mu.recordSpill", "mu.recordWaves", "mu.albumNames"] { OrbitEmbed.defaults.removeObject(forKey: k) } }
                 for k in ["water", "vinyl", "desk", "crate"] where flagged("look-" + k) { OrbitEmbed.defaults.set(k, forKey: "mu.recordLook") }; if flagged("wide") { OrbitEmbed.defaults.set(2, forKey: "mu.recordSize") }
+                if flagged("auto") { OrbitEmbed.defaults.set(true, forKey: "mu.record") }
                 let p = MuPlayer()
                 if flagged("mock") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
                 if flagged("lists") { p.engine.webView.configuration.userContentController.addUserScript(WKUserScript(source: lists, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)) }
                 player = p
                 if flagged("assist") { assist() }
+                if flagged("auto") {
+                    for _ in 0..<20 { if let r = try? await p.search("indigo la End") { let songs = r.shelves.flatMap(\.items).filter { $0.kind == "song" }; if !songs.isEmpty { p.play(songs, source: "t"); break } }; try? await Task.sleep(for: .seconds(2)) }
+                    try? await Task.sleep(for: .seconds(4)); p.showPlayer = true; note("AUTO shown")
+                }
                 if flagged("dump") { await dump(p) }
                 if flagged("lyr") { await lyr(p) }
                 if flagged("mock") { while true { try? await Task.sleep(for: .seconds(1)); if flagged("hist") { let bg = UIApplication.shared.applicationState == .background; let js = (try? await p.engine.run("var v=document.querySelector('#movie_player video');return v?[v.currentTime.toFixed(1),v.paused,v.ended,v.webkitDisplayingFullscreen].join():'none'")) as? String ?? "?"; note("HIST \(Int(Date().timeIntervalSince1970) % 1000) bg=\(bg) i=\(p.index) pos=\(Int(p.position)) on=\(p.playing) shows=\(p.showsVideo) held=\(p.engine.webView.superview is MuScreen.Holder) js=\(js)") }; try? String("\(p.current?.title ?? "-")|\(p.playing)|\(p.waiting)|\(Int(p.position))|\(Int(p.duration))|\(p.index)|\(p.queue.count)|\(p.lyrics.count)|\(p.lyricsState)|\(p.toast ?? "")|video=\(p.current?.isVideo ?? false)|pair=\(p.current?.pair?.first.map { "\($0.title) v=\($0.isVideo)" } ?? "-")|shows=\(p.showsVideo)|held=\(p.engine.webView.superview is MuScreen.Holder)").write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8) } }

@@ -172,3 +172,8 @@ extension MuUITests {
     func testSwap() { openRecord(["wide", "look-water"]); sleep(6); shot("wide"); tap("レコードの見た目"); sleep(4); p(0.55, 0.706).tap(); for i in 0..<6 { sleep(7); shot("desk-\(i)") }; tap("レコードの見た目"); sleep(4); p(0.5, 0.165).tap(); sleep(9); shot("vinyl-a"); sleep(9); shot("vinyl-b") }
     func testSwap2() { testSwap() }
 }
+
+extension MuUITests {
+    func testAuto() { continueAfterFailure = true; app.launchArguments = ["mock", "auto"]; app.launch(); for _ in 0..<60 { sleep(2); if log().contains("AUTO shown") { break } }; for i in 0..<24 { sleep(4); shot("t\(i)"); say("SHOT \(i)") } }
+    func testAuto2() { testAuto() }
+}

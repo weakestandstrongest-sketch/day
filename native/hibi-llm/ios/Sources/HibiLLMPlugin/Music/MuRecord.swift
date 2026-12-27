@@ -285,6 +285,10 @@ struct MuRecordFace<More: View>: View {
         .onChange(of: model.big) { withAnimation(MuLook.spring) { big = model.big } }
         .onAppear { nav.hold = true; big = model.big; model.start(player) }
         .onDisappear { nav.hold = false }
+        .task {
+            guard flagged("auto") else { return }
+            for l in [MuRecordLook.desk, .vinyl, .crate, .water, .desk] { try? await Task.sleep(for: .seconds(16)); note("AUTO -> \(l)"); withAnimation(MuLook.spring) { model.look = l } }
+        }
         .onChange(of: player.current) { model.follow() }
         .onChange(of: player.playing) { model.push() }
         .onChange(of: player.waiting) { model.push() }
