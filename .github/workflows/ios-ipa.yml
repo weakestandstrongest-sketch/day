@@ -70,6 +70,15 @@ jobs:
           ls native/hibi-llm/ios/llama.xcframework
           find native/hibi-llm/ios/llama.xcframework -name llama.h | head -1 | xargs grep -c llama_model_load_from_file
 
+      # yoi を開くときの動きの描画（MoonOpen.swift の中のシェーダー）は、アプリの中で組み立てるので、ここで先に確かめて絵にする
+      - name: Check the yoi opening shader
+        run: swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift moon-frames
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moon-frames
+          path: moon-frames
+          retention-days: 7
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22

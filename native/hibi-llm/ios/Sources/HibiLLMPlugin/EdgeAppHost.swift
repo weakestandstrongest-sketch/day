@@ -57,6 +57,9 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private var moving = false
     /// 閉じている途中（もう一度開くと、そこから開き直す）
     private var closing = false
+    /// 開くときに「ひとつの夜明け」（MoonOpen）を流す（yoi）。いま流しているもの
+    var moonrise = false
+    private weak var moon: MoonOpen?
     /// 動きの番号。途中で向きが変わったら、前の動きの片づけをしない
     private var turn = 0
     /// アイコンから開く・しまうときの、アイコンの場所
@@ -145,6 +148,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         if !moving { icon = from }
         prepareToShow(v, in: root)
         closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0 // アイコンから開いたもの・3つのボタンがあるときは、端のスワイプでは閉じない
+        if moonrise, !moving, MoonOpen.ready, rise(v, in: root) { return }
         if let icon, !moving, let m = mover {
             m.transform = EdgeAppHost.shrunk(to: icon, in: root)
             m.alpha = 0
@@ -156,8 +160,35 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         settle(open: true, velocity: 0)
     }
 
+    /// 夜明けの空の下で、小さくした画面（写真か本物）を用意しておき、月の窓がひらくのに合わせて元の大きさにする
+    private func rise(_ v: UIView, in root: UIView) -> Bool {
+        guard let m = mover else { return false }
+        let b = root.bounds, from = icon ?? CGRect(x: b.midX - 30, y: b.height * 0.86, width: 60, height: 60)
+        turn += 1
+        let mine = turn
+        guard let sky = MoonOpen(frame: b, icon: from, onStep: { [weak self, weak m] k, covered in
+            guard let self, self.turn == mine, let m else { return }
+            // 月のまんなかを動かさずに、大きさだけ変える
+            m.transform = CGAffineTransform(translationX: 0, y: (MoonOpen.level - 0.5) * b.height * (1 - k)).scaledBy(x: k, y: k)
+            m.alpha = covered ? 1 : 0
+        }, onEnd: { [weak self] in
+            guard let self, self.turn == mine else { return }
+            self.arrive(m, v, open: true)
+        }) else { return false }
+        moving = true
+        closing = false
+        m.alpha = 0
+        m.transform = .identity
+        m.layer.shadowOpacity = 0
+        root.addSubview(sky)
+        moon = sky
+        HibiNav.shared.front()
+        return true
+    }
+
     /// to：アイコンの場所（あれば、そこへ小さくなってしまわれる）
     func close(to: CGRect? = nil) {
+        moon?.skip() // 開いている途中なら、開ききってからしまう
         guard isOpen, !closing else { return }
         icon = to
         beginSnapshot()
@@ -332,38 +363,44 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             }
         } completion: { [weak self] _ in
             guard let self, self.turn == mine else { return }
-            self.moving = false
-            self.closing = false
-            self.icon = nil
-            for x in [v, real] { x.alpha = 1; x.layer.cornerRadius = 0; x.clipsToBounds = false }
-            // 写真を片づけて、本物を元に戻す
-            if let sv = self.snap {
-                sv.removeFromSuperview()
-                self.snap = nil
-                if !open { sv.transform = .identity; self.lastSnap = sv }
-            }
-            real.alpha = 1
-            real.transform = .identity
-            if open { real.isHidden = false; root.bringSubviewToFront(real); real.layer.shadowOpacity = 0 }
-            else { real.isHidden = true }
-            let changed = self.isOpen != open
-            self.isOpen = open
-            self.openPan?.isEnabled = !open
-            if open { UIAccessibility.post(notification: .screenChanged, argument: real) }
-            if changed { self.onChange?(open) }
-            if open {
-                HibiNav.shared.front() // 本物を手前に出し直したので、3つのボタンをもう一度その上へ
-                HibiNav.shared.setCovered(true, dark: self.dark)
-                self.tuckBar?(false, true) // アプリのバーが下から出てくる（閉じかけて戻したときも）
-            }
-            else {
-                EdgeAppHost.coverChanged?(EdgeAppHost.anyBusy) // すべて閉じきったら、ひび手帳のバーが下から出てくる
-                let under = EdgeAppHost.top
-                HibiNav.shared.setCovered(under != nil || EdgeAppHost.anyBusy, dark: under?.dark ?? false)
-            }
-            if changed { EdgeAppHost.anyChanged?(self.name, open) }
-            if changed && open { self.onOpened?() }
+            self.arrive(v, real, open: open)
         }
+    }
+
+    /// 開ききった・しまいきった：写真を片づけて、本物を出す（隠す）
+    private func arrive(_ v: UIView, _ real: UIView, open: Bool) {
+        guard let root = vc?.view else { return }
+        self.moving = false
+        self.closing = false
+        self.icon = nil
+        for x in [v, real] { x.alpha = 1; x.layer.cornerRadius = 0; x.clipsToBounds = false }
+        // 写真を片づけて、本物を元に戻す
+        if let sv = self.snap {
+            sv.removeFromSuperview()
+            self.snap = nil
+            if !open { sv.transform = .identity; self.lastSnap = sv }
+        }
+        real.alpha = 1
+        real.transform = .identity
+        if open { real.isHidden = false; root.bringSubviewToFront(real); real.layer.shadowOpacity = 0 }
+        else { real.isHidden = true }
+        let changed = self.isOpen != open
+        self.isOpen = open
+        self.openPan?.isEnabled = !open
+        if open { UIAccessibility.post(notification: .screenChanged, argument: real) }
+        if changed { self.onChange?(open) }
+        if open {
+            HibiNav.shared.front() // 本物を手前に出し直したので、3つのボタンをもう一度その上へ
+            HibiNav.shared.setCovered(true, dark: self.dark)
+            self.tuckBar?(false, true) // アプリのバーが下から出てくる（閉じかけて戻したときも）
+        }
+        else {
+            EdgeAppHost.coverChanged?(EdgeAppHost.anyBusy) // すべて閉じきったら、ひび手帳のバーが下から出てくる
+            let under = EdgeAppHost.top
+            HibiNav.shared.setCovered(under != nil || EdgeAppHost.anyBusy, dark: under?.dark ?? false)
+        }
+        if changed { EdgeAppHost.anyChanged?(self.name, open) }
+        if changed && open { self.onOpened?() }
     }
 
     /// 別のアプリが出ている・動いているあいだは、ひび手帳の端のスワイプで開かない
@@ -401,7 +438,11 @@ enum EdgeApps {
         orbit.open(vc: vc, from: from)
         guard let m = yoi else { return }
         m.showDeck = false; m.showSidebar = false; m.showAssistant = false; m.reader = nil
-        Task { @MainActor in try? await Task.sleep(for: .seconds(m.introCover ? 2.4 : 0.45)); if orbit.isOpen { m.showCommandBar = true } }
+        Task { @MainActor in
+            for _ in 0..<40 where !orbit.isOpen { try? await Task.sleep(for: .seconds(0.1)) } // 開ききるまで待つ
+            try? await Task.sleep(for: .seconds(0.05))
+            if orbit.isOpen { m.showCommandBar = true }
+        }
     }
 
     /// Orbit（ブラウザ）
@@ -411,6 +452,7 @@ enum EdgeApps {
         let host = EdgeAppHost {
             OrbitEmbed.embedded = true // 設定の保存先を分ける（AppModel を作る前に）
             let m = AppModel()
+            m.introCover = false // 開くときの動きは MoonOpen が流す
             model = m
             yoi = m
             let h = UIHostingController(rootView: OrbitRoot(model: m))
@@ -441,7 +483,7 @@ enum EdgeApps {
             if let t = m.tabs.current, t.canGoBack { t.goBack(); return true }
             return false
         }
-        host.onOpened = { model?.startIntro() } // 初めて出きったときだけ、開いたときのアニメーション（2回目からは何もしない）
+        host.moonrise = true
         return host
     }()
 
