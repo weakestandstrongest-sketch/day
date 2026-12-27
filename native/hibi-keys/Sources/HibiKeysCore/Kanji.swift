@@ -68,17 +68,29 @@ public final class Kanji {
         close()
         return left.isEmpty ? out : [Clause(kana: kana, text: c.text, from: c)]
     }
+    /// 「10じ」は、いつも「10時」に
+    private static func oclock(_ c: Clause) -> Clause {
+        guard c.kana.range(of: "^[0-9]{1,2}じ", options: .regularExpression) != nil, let r = c.text.range(of: "^[0-9]{1,2}[次字児事地]", options: .regularExpression) else { return c }
+        var c = c; let d = c.text[r].dropLast(); c.text.replaceSubrange(r, with: d + "時"); c.from = nil; return c
+    }
     /// ひと続きのかなを変換する（打つたびに呼ぶ）
-    func run(_ kana: String) -> (clauses: [Clause], more: [Pick]) {
+    func run(_ kana: String, afterLatin: Bool = false) -> (clauses: [Clause], more: [Pick]) {
         tick += 1
-        if let r = runs[kana] { runs[kana]!.at = tick; return (r.clauses, r.more) }
+        let key = afterLatin ? "+" + kana : kana
+        if let r = runs[key] { runs[key]!.at = tick; return (r.clauses, r.more) }
         let n = kana.count, res = ask(kana)
         let best = res.mainResults.first { covers($0, n) }
+        // 「iPhoneで…」の「で」を「出」にしない
+        if afterLatin, n > 1, let d = best?.data.first, d.ruby.count == 1, d.word != d.ruby.hira, "でにをがはとのもへ".contains(d.ruby.hira) {
+            let p = String(kana.prefix(1)), o = run(String(kana.dropFirst())); let cl = [Clause(kana: p, text: p, from: nil)] + o.clauses
+            runs[key] = (tick, cl, []); return (cl, [])
+        }
         var cl = best.map { clauses($0, kana) } ?? [Clause(kana: kana, text: kana, from: nil)]
+        cl = cl.map(Self.oclock)
         if n == 1 { cl = [Clause(kana: kana, text: kana, from: nil)] } // 1文字だけのうちは、ひらがなのまま
         let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }
         if runs.count > 24, let old = runs.min(by: { $0.value.at < $1.value.at })?.key { runs[old] = nil }
-        runs[kana] = (tick, cl, more)
+        runs[key] = (tick, cl, more)
         return (cl, more)
     }
     func peek(_ k: String) -> String { let r = ask(k); return r.mainResults.first.map { "\($0.text) " + $0.data.map { "\($0.word)/\($0.ruby)/\($0.lcid),\($0.rcid)/t\(DicdataStore.wordTypes[$0.lcid]),\(DicdataStore.wordTypes[$0.rcid])" }.joined(separator: " ") } ?? "-" }

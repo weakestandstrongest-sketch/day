@@ -79,7 +79,7 @@ final class KeyboardController: UIInputViewController {
     override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); settle() }
     private func start() {
         switch textDocumentProxy.keyboardType ?? .default {
-        case .URL, .emailAddress, .asciiCapable, .webSearch where textDocumentProxy.keyboardType == .URL: pad.page = .abc
+        case .URL, .emailAddress, .asciiCapable: pad.page = .abc
         case .numberPad, .decimalPad, .phonePad, .numbersAndPunctuation, .asciiCapableNumberPad: pad.page = pad.home == .kana ? .digits : .sym
         default: pad.page = pad.home
         }
@@ -113,7 +113,7 @@ final class KeyboardController: UIInputViewController {
     }
     override func textDidChange(_ t: UITextInput?) {
         super.textDidChange(t)
-        pad.enterName = [.go: "開く", .search: "検索", .google: "検索", .yahoo: "検索", .send: "送信", .done: "完了", .next: "次へ", .join: "参加", .continue: "続ける", .route: "経路"][textDocumentProxy.returnKeyType ?? .default] ?? "改行"
+        pad.enterName = Self.enters[textDocumentProxy.returnKeyType ?? .default] ?? "改行"
         pad.enterBlue = pad.enterName != "改行"
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, !self.shown.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
     }
@@ -150,7 +150,6 @@ final class KeyboardController: UIInputViewController {
             }
             if pad.shift == 1 { pad.shift = 0 }
             apply()
-            if pad.page == .kana, s == "「" { }
         case .daku: c.changeLast { Self.turn[$0] }; apply()
         case .del:
             sel = nil
@@ -169,6 +168,7 @@ final class KeyboardController: UIInputViewController {
         }
     }
     private var shiftAt = Date.distantPast
+    private static let enters: [UIReturnKeyType: String] = [.go: "開く", .search: "検索", .google: "検索", .yahoo: "検索", .send: "送信", .done: "完了", .next: "次へ", .join: "参加", .continue: "続ける", .route: "経路"]
     /// ゛゜小：押すたびに変わる
     private static let turn: [Character: Character] = {
         var m: [Character: Character] = [:]

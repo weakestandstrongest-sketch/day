@@ -99,9 +99,11 @@ final class KeyPad: UIView {
             put(del, w * 4, 0, w, h); put(Key(act: .space, label: "空白", side: true), w * 4, h, w, h); put(enter, w * 4, h * 2, w, h * 2)
         case .roman, .abc, .sym, .sym2:
             let letters = page == .roman || page == .abc
-            let rows: [[String]] = letters
-                ? ["1234567890", "qwertyuiop", page == .roman ? "asdfghjklー" : "asdfghjkl", "zxcvbnm"].map { $0.map(String.init) }
-                : page == .sym ? ["1234567890", "-/:;()¥&@\"", "「」・〜…％＋＝＃＊", ".,?!'_*"].map { $0.map(String.init) } : ["①②③④⑤⑥⑦⑧⑨⑩", "[]{}#%^*+=", "\\|~<>$€£•°", "→←↑↓○×☆"].map { $0.map(String.init) }
+            let lines: [String]
+            if letters { lines = ["1234567890", "qwertyuiop", page == .roman ? "asdfghjklー" : "asdfghjkl", "zxcvbnm"] }
+            else if page == .sym { lines = ["1234567890", "-/:;()¥&@\"", "「」・〜…％＋＝＃＊", ".,?!'_*"] }
+            else { lines = ["①②③④⑤⑥⑦⑧⑨⑩", "[]{}#%^*+=", "\\|~<>$€£•°", "→←↑↓○×☆"] }
+            let rows: [[String]] = lines.map { l in l.map { String($0) } }
             let h: CGFloat = 0.2, u: CGFloat = 0.1
             for (r, row) in rows.enumerated() where r < 3 {
                 let x0 = (1 - u * CGFloat(row.count)) / 2
@@ -115,7 +117,7 @@ final class KeyPad: UIView {
             put(panel, 0.25, h * 4, 0.1, h)
             var x: CGFloat = 0.35; if showGlobe { put(cur, x, h * 4, 0.1, h); x = 0.45 }
             put(Key(act: .space, label: "空白"), x, h * 4, 0.61 - x, h)
-            put(Key(act: .char([page == .roman ? "," : ","]), label: page == .roman ? "、" : ","), 0.61, h * 4, 0.1, h)
+            put(Key(act: .char([","]), label: page == .roman ? "、" : ","), 0.61, h * 4, 0.1, h)
             put(Key(act: .char(["."]), label: page == .roman ? "。" : "."), 0.71, h * 4, 0.1, h)
             put(enter, 0.81, h * 4, 0.19, h)
         }
@@ -171,7 +173,7 @@ final class KeyPad: UIView {
             let h = Hold(i, p); holds[t] = h; pressed?()
             switch keys[i].act {
             case .del, .cursor:
-                fire?(keys[i].act, "", 0)
+                if keys[i].act == .del { fire?(.del, "", 0) }
                 h.timer = Timer.scheduledTimer(withTimeInterval: 0.42, repeats: false) { [weak self, weak h] _ in self?.again(h) }
             case .char(let a):
                 show(h)
@@ -211,7 +213,8 @@ final class KeyPad: UIView {
         let k = keys[h.i]
         switch k.act {
         case .char: if let s = value(h) { fire?(k.act, s, 0) }
-        case .del, .cursor: break
+        case .del: break
+        case .cursor: if h.count == 0 { fire?(.cursor, h.dir == 3 ? "r" : "", 0) }
         case .space: if !h.sliding { fire?(.space, "", 0) }
         default: fire?(k.act, "", 0)
         }

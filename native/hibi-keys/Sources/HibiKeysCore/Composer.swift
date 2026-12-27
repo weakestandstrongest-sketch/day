@@ -93,7 +93,7 @@ public final class Composer {
             var k = run; var rest = ""
             if last { while let c = k.last, c.isASCII, c.isLetter { rest = String(c) + rest; k.removeLast() } }
             if !k.isEmpty {
-                let r = kanji.run(k)
+                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ")
                 out += r.clauses.map { Seg(kana: $0.kana, text: $0.text, latin: false, from: $0.from) }
                 if last, rest.isEmpty { guesses = r.more.filter { $0.text != r.clauses.map(\.text).joined() }; tail = k }
                 if out.last?.latin == false { out[out.count - 1].raw = runRaw }
@@ -140,9 +140,10 @@ public final class Composer {
     }
     public func pick(_ i: Int, _ p: Pick) {
         guard segs.indices.contains(i) else { return }
-        if liveSegs.count == 1, i == segs.count - 1, p.text == raw, raw.count >= 3, raw == raw.lowercased() { mixer.taught.insert(raw) }
+        let teach = liveSegs.count == 1 && i == segs.count - 1 && p.text == raw && raw.count >= 3 && raw == raw.lowercased() ? raw : nil
         let was = segs[i]
         freeze(upTo: i)
+        if let teach { mixer.taught.insert(teach) }
         var s = done[i]; s.text = p.text; s.from = p.from; s.fixed = true; s.picked = p.from != nil
         if was.latin, let c = p.from { s.latin = false; s.kana = c.data.map(\.ruby).joined().hira }
         done[i] = s
