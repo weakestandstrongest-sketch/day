@@ -1,5 +1,5 @@
 /* レコード：棚に並んだアルバムと、水に浮かぶターンテーブル（ミュージックの再生画面のひとつ。MuRecord.swift が開く）。
-   上は棚（背表紙。えらんだものは表紙を向く）、下は水面（棚が映り、曲に合わせて波紋が広がる）。big のときは水面だけになって、盤が大きくなる。
+   上は棚（背表紙。えらんだものは表紙を向く）、下は水面（棚が映り、曲に合わせて波紋が広がる）。big のときは水面だけになって、盤が大きくなる。wide も付くと、さらに大きくなって左にはみ出す。
    アプリから：rec.set({ albums:[{id,title,by}], shown, spin, t, dur, marks, big, run, still, foot }) ・ rec.art(id, dataURL)
    アプリへ：open（背表紙を押した）・cover（表紙を押した）・disc（盤を押した）・seek（針を動かした）・need（この絵がほしい）・ready */
 (() => {
@@ -95,7 +95,7 @@ void main(){ vec2 p=vec2(uv.x,1.-uv.y)*size; vec3 col;
   col=pow(max(col,0.),vec3(.96)); col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5)/255.; o=vec4(col,1.); }`);
 
 // ---- アルバム
-const S = { albums: [], shown: '', spin: false, t: 0, dur: 0, marks: [], big: false, run: true, still: false, foot: 90, head: 60, side: 70 };
+const S = { albums: [], shown: '', spin: false, t: 0, dur: 0, marks: [], big: false, wide: false, run: true, still: false, foot: 90, head: 60, side: 70 };
 const box = new Map(); // id → { o:開きぐあい, art, spine, cover, col }
 const hashOf = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -127,7 +127,7 @@ function setLabel(id) { const b = box.get(id); if (!b) return; labelOf = id; con
     l.forEach((x, i) => g.fillText(cut(g, x.trim(), 214), 160, 92 + (i - (l.length - 1) / 2) * 27)); g.font = '500 16px Futura,"Avenir Next",-apple-system,sans-serif'; g.fillStyle = `rgba(${ink},.7)`; g.fillText(cut(g, caps(a.by || ''), 200), 160, 242); } label = tex(c, true); }
 
 // ---- 並べる
-var W = 1, H = 1, D = 1, wallT, wave = [], big = 0, scroll = 0, vel = 0, follow = true, disc = 0, discTo = 1, ang = 0, speed = 0, armR = 1.16, dead = true, fine = 2;
+var W = 1, H = 1, D = 1, wallT, wave = [], big = 0, scroll = 0, vel = 0, follow = true, disc = 0, discTo = 1, ang = 0, speed = 0, armR = 1.16, dead = true, fine = 2, side = 0;
 const G = {}; // いまの配置
 function resize() {
   W = innerWidth; H = innerHeight; if (!W || !H) return; D = Math.min(devicePixelRatio || 1, fine); cv.width = W * D | 0; cv.height = H * D | 0; layout();
@@ -135,12 +135,12 @@ function resize() {
 }
 const mix = (a, b, k) => a + (b - a) * k;
 function layout() {
-  const wide = W > H, foot = S.foot, b = big * big * (3 - 2 * big);
+  const wide = W > H, foot = S.foot, b = big * big * (3 - 2 * big), sd = b * side * side * (3 - 2 * side);
   if (!wide) { const hw = Math.min(W * .88, H * .42), l = S.head + hw; G.Hw = hw; G.L = mix(l, 0, b); const room = H - foot - l;
-    const r = Math.min((W - S.side) * .42, room * .4); G.R = mix(r, W * .42, b); G.cx = mix((W - S.side) * .5 + 4, W * .5, b); G.cy = mix(l + room * .5, H * .57, b); G.fold = mix(.8, H / hw, b); }
-  else { const hw = Math.min(H * .5, W * .4), l = hw + 6; G.Hw = hw; G.L = mix(l, 0, b); G.R = mix((H - l) * .6, H * .4, b); G.cx = mix((W - S.side) * .5, W * .47, b); G.cy = mix(l + (H - l) * .56, H * .5, b); G.fold = mix(1, H * .9 / hw, b); }
+    const r = Math.min((W - S.side) * .42, room * .4); G.R = mix(mix(r, W * .42, b), W * .62, sd); G.cx = mix(mix((W - S.side) * .5 + 4, W * .5, b), W * .235, sd); G.cy = mix(mix(l + room * .5, H * .57, b), H * .5, sd); G.fold = mix(.8, H / hw, b); }
+  else { const hw = Math.min(H * .5, W * .4), l = hw + 6; G.Hw = hw; G.L = mix(l, 0, b); G.R = mix(mix((H - l) * .6, H * .4, b), H * .58, sd); G.cx = mix(mix((W - S.side) * .5, W * .47, b), W * .32, sd); G.cy = mix(l + (H - l) * .56, H * .5, b); G.fold = mix(1, H * .9 / hw, b); }
   G.sw = Math.max(19, Math.min(24, W / 21));
-G.turn = wide ? 0 : b; const e = mix(-.68, 1.117, G.turn), f = G.R * mix(1.31, 1.458, G.turn); G.px = G.cx + f * Math.cos(e); G.py = G.cy + f * Math.sin(e); G.x0 = -W * .25; G.ww = wide ? W * 1.5 : W * 2.3;
+G.turn = wide ? 0 : b; G.low = G.turn * (1 - sd); const e = mix(-.68, 1.117, G.low), f = G.R * mix(1.31, 1.458, G.low); G.px = G.cx + f * Math.cos(e); G.py = G.cy + f * Math.sin(e); G.x0 = -W * .25; G.ww = wide ? W * 1.5 : W * 2.3;
 }
 const widthOf = b => { const t = b.o * Math.PI / 2; return [G.sw * Math.cos(t), G.Hw * Math.sin(t)]; };
 function centre(id) { let x = 0; for (const a of S.albums) { const [s, c] = widthOf(make(a)); if (a.id === id) return x + (s + c) / 2; x += s + c; } return x / 2; }
@@ -148,14 +148,14 @@ const total = () => S.albums.reduce((x, a) => { const [s, c] = widthOf(make(a));
 const each = f => { let x = W / 2 - scroll; for (const a of S.albums) { const b = make(a), [s, c] = widthOf(b); if (f(a, b, x, s, c)) return; x += s + c; } };
 
 // 針の先：盤のふち（はじめ）から中へ。軸から同じ長さで動く
-function arm(rad) { const dx = G.px - G.cx, dy = G.py - G.cy, d = Math.hypot(dx, dy), l = G.R * mix(1.36, 1.54, G.turn), r = rad * G.R, a = Math.atan2(dy, dx), k = Math.max(-1, Math.min(1, (d * d + r * r - l * l) / (2 * d * r))), q = a + Math.acos(k); return [G.cx + r * Math.cos(q), G.cy + r * Math.sin(q)]; }
+function arm(rad) { const dx = G.px - G.cx, dy = G.py - G.cy, d = Math.hypot(dx, dy), l = G.R * mix(1.36, 1.54, G.low), r = rad * G.R, a = Math.atan2(dy, dx), k = Math.max(-1, Math.min(1, (d * d + r * r - l * l) / (2 * d * r))), q = a + Math.acos(k); return [G.cx + r * Math.cos(q), G.cy + r * Math.sin(q)]; }
 const played = () => S.dur > 0 ? Math.max(0, Math.min(1, now() / S.dur)) : 0;
 let tAt = 0; const now = () => S.t + (S.spin ? (performance.now() - tAt) / 1000 : 0);
 
 // ---- 1コマ
 let last = 0, acc = 0, beat = 0, mark = 0, press = null, seekAt = null, asked = 0, raf = 0;
 function step(dt) {
-  const k = r => 1 - Math.exp(-dt * r); big += Math.sign((S.big ? 1 : 0) - big) * Math.min(Math.abs((S.big ? 1 : 0) - big), dt * 1.7); layout();
+  const k = r => 1 - Math.exp(-dt * r); big += Math.sign((S.big ? 1 : 0) - big) * Math.min(Math.abs((S.big ? 1 : 0) - big), dt * 1.7); side += Math.sign((S.wide ? 1 : 0) - side) * Math.min(Math.abs((S.wide ? 1 : 0) - side), dt * 1.7); layout();
   for (const a of S.albums) { const b = make(a), to = a.id === S.shown && !browse ? 1 : 0; b.o += (to - b.o) * k(7); if (Math.abs(to - b.o) < .002) b.o = to; }
   if (browse && !drag && performance.now() - browsed > 9000 && Math.abs(vel) < 5) { browse = false; follow = true; }
   if (follow) scroll += (centre(S.shown) - scroll) * k(9); else if (!drag || drag.kind !== 'shelf') { scroll += vel * dt; vel *= Math.exp(-dt * 2.6); const m = total(), lo = Math.min(W * .3, m / 2), hi = Math.max(m - W * .3, m / 2); if (scroll < lo) { scroll += (lo - scroll) * k(12); vel = 0; } if (scroll > hi) { scroll += (hi - scroll) * k(12); vel = 0; } }
