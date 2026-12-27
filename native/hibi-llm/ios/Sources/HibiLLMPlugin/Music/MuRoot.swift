@@ -186,7 +186,7 @@ struct MuAccount: View {
                     VStack(spacing: 18) {
                         Group { if player.accountArt.isEmpty { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary) } else { MuArt(url: URL(string: player.accountArt), round: true).clipShape(Circle()) } }.frame(width: 84, height: 84)
                         Text(player.signedIn ? (player.account.isEmpty ? "ログインしています" : player.account) : "ログインしていません").font(.title2.bold())
-                        Text(player.signedIn ? "おすすめとライブラリは、この YouTube のアカウントのものです。☆ を押した曲には、YouTube Music でも高評価がつきます。" : "ログインしなくても聴けます。ログインすると、あなたのプレイリストやおすすめが出ます。yoi で YouTube にログインしていれば、そのまま使えます。").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text(player.signedIn ? "おすすめとライブラリは、この YouTube のアカウントのものです。♡ を押した曲は、YouTube Music の「高く評価した曲」に入ります。" : "ログインしなくても聴けます。ログインすると、あなたのプレイリストやおすすめが出ます。yoi で YouTube にログインしていれば、そのまま使えます。").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         if !player.signedIn { Button("YouTube にログイン") { web = true }.buttonStyle(.borderedProminent).tint(MuLook.accent).foregroundStyle(MuLook.ink).controlSize(.large).buttonBorderShape(.capsule) }
                         Button("読み込み直す") { Task { try? await player.engine.reopen() }; dismiss() }.foregroundStyle(.secondary)
                     }

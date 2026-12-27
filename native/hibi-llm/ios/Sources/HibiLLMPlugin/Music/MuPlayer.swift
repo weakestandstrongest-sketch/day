@@ -508,9 +508,26 @@ final class MuPlayer {
     /// いまの位置（知らせと知らせの間も、なめらかに進む）
     func time(at now: Date) -> Double { playing && !waiting ? min(position + max(0, now.timeIntervalSince(heardAt)) * rate, max(duration, position)) : position }
 
-    // MARK: お気に入り
+    // MARK: 高く評価した曲・お気に入りのアルバムとアーティスト
 
-    /// ここで ☆ を付けたもの・YouTube Music で高く評価した曲
+    /// ログインする前に ♡ を付けるなどして、YouTube Music の「高く評価した曲」にまだ入っていない曲
+    var strays: [MuItem] { signedIn && !liked.isEmpty ? favorites.filter { $0.kind == "song" && !liked.contains($0.id) } : [] }
+    /// それを、まとめて入れる
+    func sendStrays() {
+        let songs = strays
+        guard !songs.isEmpty else { return }
+        say("\(songs.count)曲を「高く評価した曲」に入れています")
+        Task {
+            for s in songs.reversed() {
+                guard signedIn else { return }
+                guard (try? await engine.run("return await __mu.like(id, on)", ["id": s.id, "on": true])) != nil else { return say("とちゅうで止まりました。もう一度ためしてください") }
+                liked.insert(s.id); store.set(Array(liked), forKey: "mu.liked")
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            say("「高く評価した曲」に入れました")
+        }
+    }
+
     func isFavorite(_ item: MuItem) -> Bool {
         if let v = marked[item.id] { return v }
         if favorites.contains(where: { $0.id == item.id }) { return true }

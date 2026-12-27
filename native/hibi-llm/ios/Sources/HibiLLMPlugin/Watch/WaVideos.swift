@@ -58,6 +58,7 @@ struct WaVideos: View {
     @State private var movedAt = Date.distantPast
     @State private var spots: [String: CGRect] = [:]
     @State private var leaving: WaGenre?
+    @State private var letGo = Date.distantPast
 
     var body: some View {
         ScrollViewReader { top in
@@ -95,7 +96,7 @@ struct WaVideos: View {
                 HStack(spacing: 8) {
                     ForEach(model.genres) { g in
                         let on = g == genre
-                        Button { Haptic.tick(); choose(g) } label: { chip(g) }
+                        Button { if held == nil, letGo.timeIntervalSinceNow < -0.4 { Haptic.tick(); choose(g) } } label: { chip(g) }
                             .buttonStyle(.plain).glass(Capsule(), interactive: true).accessibilityAddTraits(on ? .isSelected : [])
                             .opacity(held == g ? 0 : 1)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("chips")) } action: { spots[g.id] = $0 }
@@ -148,6 +149,7 @@ struct WaVideos: View {
     }
     private func settle() {
         guard let g = held else { return }
+        letGo = Date()
         if !carried, g.mine { leaving = g } // 動かさずに離した：自分で足したものは外せる
         withAnimation(.easeOut(duration: 0.16)) { heldX = spots[g.id]?.midX ?? heldX } completion: { if held == g { held = nil } }
     }
@@ -206,12 +208,16 @@ private struct WaCarry: UIViewRepresentable {
         }
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g !== press || begin?(press.location(in: self)) == true }
+        /// ボタン（SwiftUI）が先に指を受け取っていても、長押しは始まる
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
 
         @objc private func pressed() {
             switch press.state {
-            case .began: let l = CADisplayLink(target: self, selector: #selector(flow)); l.add(to: .main, forMode: .common); link = l
+            case .began:
+                row?.panGestureRecognizer.isEnabled = false // つかんでいるあいだは、列をめくらない
+                let l = CADisplayLink(target: self, selector: #selector(flow)); l.add(to: .main, forMode: .common); link = l
             case .changed: move?(press.location(in: self).x)
-            case .ended, .cancelled, .failed: link?.invalidate(); link = nil; end?()
+            case .ended, .cancelled, .failed: link?.invalidate(); link = nil; row?.panGestureRecognizer.isEnabled = true; end?()
             default: break
             }
         }

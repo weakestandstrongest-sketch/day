@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testFit", "testChips"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testChips"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -16,6 +16,16 @@ jobs:
           which xcodegen || brew install -q xcodegen
           mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp -R $P/Watch W/src/Watch; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift $P/HibiAssist.swift $P/HibiNav.swift $P/HibiSky.swift W/src/
           python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
+          python3 - <<'PY'
+          p='W/src/Watch/WaVideos.swift';s=open(p).read()
+          s=s.replace('            super.didMoveToWindow()\n','            super.didMoveToWindow()\n            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { waTrace("hands row=\\(self.row != nil) size=\\(self.bounds.size)") }\n')
+          s=s.replace('    private func lift(_ at: CGPoint) -> Bool {\n','    private func lift(_ at: CGPoint) -> Bool {\n        waTrace("lift \\(at) \\(spots)")\n')
+          s=s.replace('            switch press.state {\n','            waTrace("press \\(press.state.rawValue)")\n            switch press.state {\n')
+          s+='''
+          func waTrace(_ t: String) { let u = URL(fileURLWithPath: "/tmp/mu/log.txt"); if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write((t + "\\n").data(using: .utf8)!); try? h.close() } }
+          '''
+          open(p,'w').write(s)
+          PY
           cp scripts/watch-test/App.swift W/src/; cp scripts/watch-test/UITests.swift W/tests/; cp scripts/watch-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "

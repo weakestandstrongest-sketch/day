@@ -141,7 +141,7 @@ struct MuNowPlaying: View {
 
     private var star: some View {
         let on = player.current.map(player.isFavorite) ?? false
-        return Button { Haptic.tap(); if let c = player.current { player.toggleFavorite(c) } } label: { Image(systemName: on ? "star.fill" : "star").contentTransition(.symbolEffect(.replace)).modifier(MuDisc()) }.buttonStyle(MuPress()).accessibilityLabel(on ? "お気に入りから外す" : "お気に入りに追加")
+        return Button { Haptic.tap(); if let c = player.current { player.toggleFavorite(c) } } label: { Image(systemName: on ? "heart.fill" : "heart").contentTransition(.symbolEffect(.replace)).modifier(MuDisc()) }.buttonStyle(MuPress()).accessibilityLabel(on ? "高評価を取り消す" : "高く評価")
     }
 
     private var menu: some View {
