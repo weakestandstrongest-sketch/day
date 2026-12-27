@@ -130,7 +130,7 @@ extension MuUITests {
         tap("ライブラリ"); sleep(2); shot("library"); search("indigo la End"); if !app.buttons["アルバム"].waitForExistence(timeout: 30) { shot("search-slow"); tap("検索を消す"); search("indigo la End"); sleep(15) }; shot("search"); tap("アルバム"); sleep(8); p(0.4, 0.36).tap(); sleep(10); shot("album"); tap("再生"); sleep(8); openMini(); sleep(2); shot("player")
     }
     func testHkYoi() {
-        app.launchArguments = ["mock"]; app.launch(); sleep(60); app.terminate(); sleep(4); app.launchArguments = ["yoi"]; app.launch(); sleep(25); shot("yoi-dark"); p(0.5, 0.5).tap(); sleep(1); say("TREE " + String(app.debugDescription.replacingOccurrences(of: "\n", with: " / ").prefix(5000)))
+        app.launchArguments = ["mock"]; app.launch(); sleep(60); app.terminate(); sleep(4); app.launchArguments = ["yoi"]; app.launch(); for i in 0..<14 { shot("intro-\(i)"); usleep(400_000) }; sleep(12); shot("yoi-dark"); p(0.5, 0.5).tap(); sleep(3); shot("yoi-bar"); app.terminate(); app.launch(); sleep(18); say("TREE " + String(app.debugDescription.replacingOccurrences(of: "\n", with: " / ").prefix(5000)))
         p(0.01, 0.5).press(forDuration: 0.05, thenDragTo: p(0.8, 0.5)); sleep(2); shot("yoi-side"); app.terminate()
         app.launchArguments = ["yoi", "light"]; app.launch(); sleep(15); shot("yoi-light"); app.swipeUp(); sleep(2); shot("yoi-light-2")
     }

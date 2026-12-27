@@ -36,6 +36,7 @@ struct YoiShell: View {
     @State private var model = { OrbitEmbed.embedded = true; sky(!flagged("light")); return AppModel() }()
     var body: some View {
         BrowserView().environment(model).tint(Theme.accent).toggleStyle(SwitchToggleStyle(tint: HibiSky.shared.on ? .green : Theme.accent)).preferredColorScheme(flagged("light") ? .light : .dark)
+            .task { try? await Task.sleep(for: .seconds(8)); model.startIntro() }
     }
 }
 struct Shell: View {
