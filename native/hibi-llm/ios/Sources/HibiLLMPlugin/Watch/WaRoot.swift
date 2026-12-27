@@ -46,7 +46,7 @@ struct WaRoot: View {
         switch tab {
         case .home: WaHome(foot: insets.bottom + 80)
         case .video: WaVideos()
-        case .short: WaShorts()
+        case .short: WaShorts(insets: insets)
         case .dm: WaSiteView(site: model.site(.dm), foot: 0).padding(.bottom, model.chatting || model.typing ? 0 : 66).ignoresSafeArea(.container, edges: model.chatting ? [] : .bottom)
         case .search: WaSearch()
         }

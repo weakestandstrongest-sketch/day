@@ -120,6 +120,8 @@ final class WaModel {
     var tab = Tab.video { didSet { if tab != oldValue { moved(from: oldValue) } } }
     var place = WaPlace.instagram { didSet { rest() } }
     var reels = false { didSet { if reels != oldValue { rest(); if tab == .short { if reels { pause() } else { showShort() } } } } }
+    /// リールのサイトが、画面の下をどれだけ空けるか（開いているあいだに測る）
+    var reelGap = CGFloat(OrbitEmbed.defaults.object(forKey: "wa.reelGap") as? Double ?? 46) { didSet { OrbitEmbed.defaults.set(Double(reelGap), forKey: "wa.reelGap") } }
     /// 文字を打っている・やりとりの画面を開いているあいだは、下のバーを引っこめる
     var typing = false
     var chatting = false

@@ -3,15 +3,32 @@ import SwiftUI
 /// 短い動画：YouTube のショートと、Instagram のリール
 struct WaShorts: View {
     @Environment(WaModel.self) private var model
+    let insets: EdgeInsets
 
     var body: some View {
         ZStack(alignment: .top) {
-            if model.reels {
-                WaSiteView(site: model.site(.reels), foot: 0).padding(.top, model.hideShorts ? 0 : 52).ignoresSafeArea(.container, edges: .bottom)
-            } else { pager.ignoresSafeArea() }
+            if model.reels { reels.ignoresSafeArea() } else { pager.ignoresSafeArea() }
             if !model.hideShorts { WaSwitch(options: [(false, "ショート"), (true, "リール")], now: model.reels) { model.reels = $0 }.padding(.top, 4) }
         }
         .task { if model.shorts.count < 3 { await model.loadShorts() }; if model.shortID == nil { model.shortID = model.shorts.first?.id } }
+    }
+
+    /// リール：9:16 の映像が、時計の下から下のバーの上までにちょうど収まる高さで開く。
+    /// サイトは画面の下をバーのために空けるので、その分（reelGap）だけ下へのばして、バーのうしろへ隠す
+    private var reels: some View {
+        GeometryReader { geo in
+            let room = geo.size.height - insets.top - insets.bottom - LensTabs.height - 6, high = min(room, geo.size.width * 16 / 9)
+            WaSiteView(site: model.site(.reels), foot: 0).frame(width: geo.size.width, height: max(200, high + model.reelGap)).padding(.top, insets.top)
+        }
+        .task {
+            var last: CGFloat = -1, tries = 0
+            while !Task.isCancelled, tries < 5 {
+                try? await Task.sleep(for: .seconds(1))
+                guard !model.typing, let gap = await model.site(.reels).gap() else { continue }
+                if abs(gap - last) < 1.5, abs(gap - model.reelGap) > 1.5 { model.reelGap = gap; tries += 1 }
+                last = gap
+            }
+        }
     }
 
     @ViewBuilder private var pager: some View {
@@ -20,7 +37,7 @@ struct WaShorts: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(model.shorts) { s in WaShortPage(item: s, on: s.id == model.shortID).containerRelativeFrame([.horizontal, .vertical]).id(s.id) }
+                    ForEach(model.shorts) { s in WaShortPage(item: s, on: s.id == model.shortID, top: insets.top).containerRelativeFrame([.horizontal, .vertical]).id(s.id) }
                 }
                 .scrollTargetLayout()
             }
@@ -33,6 +50,8 @@ struct WaShortPage: View {
     @Environment(WaModel.self) private var model
     let item: WaItem
     let on: Bool
+    /// 時計やカメラの部分の高さ
+    let top: CGFloat
     @State private var talk = false
     @State private var channel = false
     @State private var flash = false
@@ -40,12 +59,12 @@ struct WaShortPage: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 9:16 の映像を画面いっぱいに（左右がほんの少しはみ出す）
-            let h = geo.size.height, w = max(geo.size.width, h * 9 / 16)
+            // 9:16 の映像を、はしを切らずに横いっぱいまで。たて長の画面では、時計の下から始める
+            let h = geo.size.height, high = min(h, geo.size.width * 16 / 9), w = high * 9 / 16, y = min(top, h - high)
             ZStack {
                 Color.black
-                WaArt(item: item).frame(width: w, height: h)
-                if on { MuScreen(engine: model.film).frame(width: w, height: h).opacity(model.shown ? 1 : 0) }
+                WaArt(item: item).frame(width: w, height: high).frame(maxHeight: .infinity, alignment: .top).offset(y: y)
+                if on { MuScreen(engine: model.film).frame(width: w, height: high).opacity(model.shown ? 1 : 0).frame(maxHeight: .infinity, alignment: .top).offset(y: y) }
                 // 右のボタンと下のバーのところでは、長押しを受け取らない
                 if on { WaHold(on: true) { v in model.hold(v); if !v { freeAt = Date() } }.padding(.top, 110).padding(.bottom, 290).padding(.trailing, 70).frame(width: geo.size.width, height: h) }
                 LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.18), .init(color: .clear, location: 0.62), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
