@@ -34,7 +34,9 @@ struct WaPlayer: View {
         .frame(width: w, height: h, alignment: .topLeading)
         .onChange(of: item.id) { longText = false }
         .sheet(isPresented: $channel) { WaChannel(id: channelID, name: item.by).environment(model) }
-        .sheet(isPresented: $talk) { WaCommentSheet(token: model.detail?.comments ?? "").environment(model) }
+        // コメントは、映像のすぐ下まで。めくっても広がらず、映像は見えたまま
+        .sheet(isPresented: $talk) { let t = model.detail?.comments ?? ""; WaCommentSheet(token: t, tall: h - insets.top - filmH - 6).id(t).environment(model) }
+        .onChange(of: model.wide) { if !model.wide { talk = false } }
     }
 
     private var channelID: String { item.byId.isEmpty ? model.detail?.byId ?? "" : item.byId }
