@@ -64,6 +64,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeLook", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
@@ -455,6 +456,32 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// ミュージックのいまの曲 → { title, artist, art, playing }（鳴らしていなければ空）
     @objc func musicNow(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.now }) }
+    }
+
+    /// お会計：ほかのアプリを開く { urls: 呼び名（URLスキーム）, bundles: アプリの番号, store: App Store のページ } → { ok, how }。上から順に試す
+    @objc func openApp(_ call: CAPPluginCall) {
+        let urls = (call.getArray("urls") ?? []).compactMap { $0 as? String }.compactMap { URL(string: $0) }.filter { !["javascript", "data", "file", "blob", "about"].contains($0.scheme?.lowercased() ?? "about") }
+        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }
+        DispatchQueue.main.async {
+            func last() {
+                for b in bundles where HibiDevicePlugin.launch(b) { return call.resolve(["ok": true, "how": "bundle"]) }
+                guard let store else { return call.resolve(["ok": false]) }
+                UIApplication.shared.open(store) { call.resolve(["ok": $0, "how": "store"]) }
+            }
+            func next(_ i: Int) {
+                guard i < urls.count else { return last() }
+                UIApplication.shared.open(urls[i]) { $0 ? call.resolve(["ok": true, "how": "url"]) : next(i + 1) }
+            }
+            next(0)
+        }
+    }
+    /// アプリの番号で開く（入っていなければ false）
+    private static func launch(_ bundle: String) -> Bool {
+        guard let c = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type else { return false }
+        let shared = NSSelectorFromString("defaultWorkspace"), open = NSSelectorFromString("openApplicationWithBundleID:")
+        guard c.responds(to: shared), let w = c.perform(shared)?.takeUnretainedValue() as? NSObject, w.responds(to: open), let m = w.method(for: open) else { return false }
+        typealias F = @convention(c) (NSObject, Selector, NSString) -> Bool
+        return unsafeBitCast(m, to: F.self)(w, open, bundle as NSString)
     }
 
     /// { key: "toggle" | "next" | "prev" } → 操作したあとの曲

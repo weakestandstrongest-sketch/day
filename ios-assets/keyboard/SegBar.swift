@@ -31,7 +31,7 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
             v.layer.cornerRadius = 9; v.layer.cornerCurve = .continuous
             if i == sel { v.backgroundColor = look.key; v.layer.borderWidth = 1; v.layer.borderColor = look.ink.withAlphaComponent(0.7).cgColor }
             v.isAccessibilityElement = true; v.accessibilityLabel = "語 " + s.text; v.accessibilityTraits = .button
-            scroll.addSubview(v); chips.append(v); x += w
+            v.addSubview(r); v.addSubview(t); scroll.addSubview(v); chips.append(v); x += w
             if i + 1 < segs.count {
                 let both = !s.latin && !segs[i + 1].latin
                 let l = UIView(frame: CGRect(x: x + 2.5, y: h * 0.28, width: both ? 2 : 1, height: h * 0.46)); l.backgroundColor = look.ink.withAlphaComponent(both ? 0.42 : 0.14); l.layer.cornerRadius = 1
