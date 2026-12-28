@@ -4,7 +4,7 @@ final class KeyUITests: XCTestCase {
     var app: XCUIApplication!
     func say(_ s: String) { let u = URL(fileURLWithPath: "/tmp/key/log.txt"); let d = (s + "\n").data(using: .utf8)!; if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(d); try? h.close() } else { try? d.write(to: u) } }
     func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/key/\(n).png")) }
-    func open(_ a: [String]) { continueAfterFailure = true; app = XCUIApplication(); app.launchArguments = a; app.launch(); sleep(4) }
+    func open(_ a: [String]) { continueAfterFailure = true; cache = [:]; app = XCUIApplication(); app.launchArguments = a; app.launch(); sleep(4) }
     var text: String { (app.textViews["field"].value as? String) ?? "?" }
     lazy var cache: [String: CGPoint] = [:]
     func at(_ l: String) -> CGPoint? {
@@ -66,6 +66,7 @@ final class KeyUITests: XCTestCase {
             say("tree " + app.debugDescription.split(separator: "\n").filter { $0.contains("Keyboard") || $0.contains("Key") || $0.contains("Window") }.prefix(12).joined(separator: " / "))
             let w = app.frame.width, h = app.frame.height; for y in [0.72, 0.78, 0.84] { co(CGPoint(x: w * 0.5, y: h * y)).tap() }; sleep(1); say("real blind text=\(text)")
         }
-        shot("33-real"); sleep(10)
+        shot("33-real"); sleep(3)
     }
+    func testHeights() { for i in 0..<5 { open(["-real"]); sleep(2); tap("あ"); sleep(2); shot("6\(i)-height") } }
 }

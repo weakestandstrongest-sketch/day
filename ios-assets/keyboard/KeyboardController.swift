@@ -2,6 +2,8 @@ import UIKit
 import HibiKeysCore
 
 final class ClickView: UIInputView, UIInputViewAudioFeedback { var enableInputClicksWhenVisible: Bool { true } }
+/// 中身をのせる面。高さは、これの制約で決める
+final class Box: UIView { var laid: (() -> Void)?; override func layoutSubviews() { super.layoutSubviews(); laid?() } }
 
 @objc(KeyboardController)
 final class KeyboardController: UIInputViewController {
@@ -18,16 +20,21 @@ final class KeyboardController: UIInputViewController {
     private let barH: CGFloat = 46, pickH: CGFloat = 38
     private var hap: UIImpactFeedbackGenerator?
 
-    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = true; view = v; inputView = v }
+    static var mode = 1
+    private let box = Box()
+    override func loadView() { if Self.mode != 0, Self.mode != 3 { return super.loadView() }; let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = Self.mode == 0; view = v; if Self.mode == 0 { inputView = v } }
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous; photo.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.maskedCorners = photo.layer.maskedCorners; ground.isHidden = true; view.layer.addSublayer(ground)
-        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { view.addSubview(v) }
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.maskedCorners = photo.layer.maskedCorners; ground.isHidden = true; box.layer.addSublayer(ground)
+        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { box.addSubview(v) }
+        box.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(box)
+        NSLayoutConstraint.activate([box.topAnchor.constraint(equalTo: view.topAnchor), box.leadingAnchor.constraint(equalTo: view.leadingAnchor), box.trailingAnchor.constraint(equalTo: view.trailingAnchor), box.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        box.laid = { [weak self] in self?.arrange() }
         shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; shade.layer.maskedCorners = photo.layer.maskedCorners; panel.isHidden = true
         ok.setImage(UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal); ok.layer.cornerCurve = .continuous; ok.accessibilityLabel = "決める"
         ok.addAction(UIAction { [weak self] _ in self?.settle(); self?.redraw() }, for: .touchUpInside)
-        tall = view.heightAnchor.constraint(equalToConstant: 310); tall.priority = .init(999); tall.isActive = true
+        tall = (Self.mode == 1 || Self.mode == 4 ? box : view).heightAnchor.constraint(equalToConstant: 310); tall.priority = Self.mode == 4 ? .required : .init(999); tall.isActive = Self.mode != 2
         pad.pressed = { [weak self] in guard let self else { return }; if self.config.buzz != false { UIDevice.current.playInputClick(); self.hap?.impactOccurred() } }
         pad.fire = { [weak self] in self?.key($0, $1, $2) }
         pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
@@ -77,7 +84,7 @@ final class KeyboardController: UIInputViewController {
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
     override func viewWillAppear(_ a: Bool) {
-        super.viewWillAppear(a); load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
+        super.viewWillAppear(a); tall.isActive = true; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
     override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
@@ -89,9 +96,8 @@ final class KeyboardController: UIInputViewController {
         default: pad.page = pad.home
         }
     }
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-        let b = view.bounds, top: CGFloat = 4, wide = b.width > 560
+    private func arrange() {
+        let b = box.bounds, top: CGFloat = 4, wide = b.width > 560
         tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) + 4
         photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
