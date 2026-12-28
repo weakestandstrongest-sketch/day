@@ -15,7 +15,7 @@ final class KeysTests: XCTestCase {
         c.go(0); XCTAssertEqual(c.at, 0); XCTAssertEqual(c.text, all); XCTAssertEqual(c.head + c.rest, all); XCTAssertEqual(c.head, c.segs[0].text)
         let rest = c.rest; for x in "きょうは" { c.typeKana(String(x)) }
         XCTAssertEqual(c.rest, rest); XCTAssertTrue(c.head.hasSuffix("今日は"), c.head); print("CARET \(c.text) [\(bars)]")
-        for _ in 0..<3 { c.backspace() }; XCTAssertEqual(c.text, all)
+        for _ in 0..<4 { c.backspace() }; XCTAssertEqual(c.text, all)
         c.go(1); if let o = c.options(1).first(where: { $0.text != c.segs[1].text }) { let r = c.rest; c.pick(1, o); XCTAssertEqual(c.segs[1].text, o.text); XCTAssertEqual(c.rest, r) }
         c.go(c.segs.count - 1); XCTAssertEqual(c.rest, ""); c.typeKana("ね"); XCTAssertTrue(c.text.hasSuffix("ね"))
         c.go(0); while !c.headEmpty { c.backspace() }; XCTAssertFalse(c.isEmpty); XCTAssertEqual(c.at, -1); c.typeKana("あ"); XCTAssertEqual(c.at, 0); c.settle(); XCTAssertTrue(c.isEmpty)
