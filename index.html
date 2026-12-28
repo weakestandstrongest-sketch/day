@@ -14279,10 +14279,11 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v326';
+const APP_VER = 'hibi-v327';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.17.0';
+const HIBI_VERSION = '3.17.1';
 const HIBI_CHANGES = [
+  'カメラ：フィルムのカメラを選ぶと、撮る前の画面が、撮った写真より暗く見えていたのを直しました',
   'Asterism：右下の「＋」が黒くつぶれて見えないのを直しました。黒いメモの一覧では、下のバーも黒に合う色になります',
   '「お財布」の名前を「Wallet」に変えました',
   'Wallet：「Walletの中身」で、払うアプリを指でつかんで上下に自由に動かせるようにしました（右の三本線か、名前の長押し）',
