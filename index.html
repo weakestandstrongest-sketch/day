@@ -5851,8 +5851,9 @@ function keysHTML() {
   const k = KEYS(), seg = (n, a) => `<span class="seg">${a.map(([v, l]) => `<button data-act="kySet" data-n="${n}" data-v="${v}" aria-pressed="${String(k[n]) === v}">${l}</button>`).join('')}</span>`;
   return `<div class="sh-bar"><span></span><b>キーボード</b><button class="r" data-act="close">閉じる</button></div>
   ${keysArt(k)}
+  ${NATIVE && keysOn ? `<div id="ky-note">${keysNoteHTML()}</div>` : ''}
   ${kskRow(k)}
-  ${!NATIVE ? '<p class="note">キーボードは、iPhoneのアプリ版で使えます。設定は、ここで先に決めておけます。</p>' : keysOn ? `<div id="ky-note">${keysNoteHTML()}</div>` : `<div class="set-sec"><h4>はじめに1回だけ</h4><div class="set-list"><ol class="ky-ol"><li>下のボタンで、iPhoneの設定を開く</li><li>「キーボード」を押して「ひび」をオンにする</li><li>「フルアクセスを許可」もオンにする（きせかえ・振動・登録した言葉のため）</li><li>文字を打つところで、地球のマークを長押しして「ひび」を選ぶ</li></ol>
+  ${!NATIVE ? '<p class="note">キーボードは、iPhoneのアプリ版で使えます。設定は、ここで先に決めておけます。</p>' : keysOn ? '' : `<div class="set-sec"><h4>はじめに1回だけ</h4><div class="set-list"><ol class="ky-ol"><li>下のボタンで、iPhoneの設定を開く</li><li>「キーボード」を押して「ひび」をオンにする</li><li>「フルアクセスを許可」もオンにする（きせかえ・振動・登録した言葉のため）</li><li>文字を打つところで、地球のマークを長押しして「ひび」を選ぶ</li></ol>
     <button class="btn primary" data-act="kyOpen">iPhoneの設定を開く</button>
     <p class="note" style="margin:0">「フルアクセス」をオンにすると、打った内容を送れてしまうという注意がiPhoneから出ます。このキーボードは、打った内容をどこにも送りません。オフのままでも文字は打てます。</p></div></div>`}
   <div class="set-sec"><h4>試し打ち</h4><textarea class="inp" id="ky-try" rows="3" placeholder="ここで打ってみてください"></textarea></div>
