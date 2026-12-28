@@ -23,7 +23,7 @@ final class Base: UIViewController {
     }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemGray2
-        MoonOpen.prepare(); HomePaint.prepare()
+        MoonOpen.prepare()
         Task { @MainActor in
             await wait(3)
             let b = view.bounds, r = CGRect(x: 40, y: b.height - 130, width: 56, height: 56)
@@ -31,17 +31,32 @@ final class Base: UIViewController {
             EdgeApps.orbit.open(vc: self, from: r)
             for _ in 0..<100 where !EdgeApps.orbit.isOpen { await wait(0.1) }
             guard let m = EdgeApps.yoi else { say("no model"); say("DONE"); return }
-            say("bounds=\(b) look=\(m.settings.homeLook)")
+            say("bounds=\(b)")
             await wait(3); await shot("empty")
             for (t, u) in [("GitHub", "https://github.com/"), ("Python", "https://www.python.org/"), ("Node.js", "https://nodejs.org/"), ("とても長い名前のページです", "https://pypi.org/")] { m.history.addToSpeedDial(title: t, url: URL(string: u)!) }
-            await wait(8)
-            for l in HomeLook.allCases { m.settings.homeLook = l; await wait(2); await shot(l.rawValue) }
-            m.settings.homeLook = .dial; await wait(1)
-            m.showSettings = true; await wait(4); await shot("settings"); m.showSettings = false; await wait(1.5)
-            m.showDeck = true; await wait(2); await shot("deck"); m.showDeck = false; await wait(1)
-            m.tabs.newTab(in: BrowserSpace.privateID); await wait(2); await shot("private")
-            m.settings.appearance = .light
-            for l in [HomeLook.silk, .dial, .line] { m.settings.homeLook = l; await wait(2); await shot("light-\(l.rawValue)") }
+            await wait(2)
+            // Bing には行かず、同じ組み方の小さなページを、Bing の住所のページとして出す
+            func page(_ path: String, _ html: String) async {
+                guard let w = m.tabs.current?.webView else { say("no tab"); return }
+                w.loadHTMLString("<html><head><title>t</title></head><body>\(html)</body></html>", baseURL: URL(string: "https://www.bing.com" + path)!); await wait(3.5)
+            }
+            func js(_ s: String) async -> String {
+                guard let w = m.tabs.current?.webView else { return "-" }
+                do { return String(describing: try await w.callAsyncJavaScript(s, contentWorld: .defaultClient) ?? "nil") } catch { return "\(error)" }
+            }
+            m.openFromShelf(URL(string: "about:blank")!); await wait(2)
+            for l in BingPicture.allCases { m.settings.bingPicture = l; await page("/", ""); await shot("bing-\(l.rawValue)")
+                say("\(l.rawValue) " + (await js("var r=document.querySelector('yoi-look').shadowRoot,c=r.querySelector('canvas'),b=function(s){var e=r.querySelector(s).getBoundingClientRect();return [e.top|0,e.bottom|0]};return JSON.stringify([innerWidth,innerHeight,c.width,!!c.getContext('webgl'),r.querySelector('#home').dataset.look,b('#me'),b('#cap'),b('#fv'),b('form'),r.querySelectorAll('#fv a').length])"))) }
+            say("set " + (await js("var r=document.querySelector('yoi-look').shadowRoot;r.querySelector('#me').click();r.querySelector('#mn button').click();return 1")))
+            await wait(1.5); await shot("pick")
+            say("pick " + (await js("var r=document.querySelector('yoi-look').shadowRoot;r.querySelector('#pk [data-v=dial]').click();return 1"))); await wait(0.6); say("now \(m.settings.bingPicture)")
+            _ = await js("document.querySelector('yoi-look').shadowRoot.querySelectorAll('#mn button')[1].click()"); await wait(2.5); await shot("edit"); m.showFavorites = false; await wait(1.5)
+            let li = (1...6).map { "<li class='b_algo'><div class='b_tpcn'><a class='tilk' href='https://site\($0).example/'><div class='tpic'><div class='wr_fav'><div class='cico siteicon'><div class='rms_iac' data-src='https://github.com/fluidicon.png'></div></div></div></div><div class='tptt'>サイト\($0)</div><cite>https://site\($0).example › page</cite></a></div><div class='b_algoheader'><a href='https://site\($0).example/p'><h2><strong>題名</strong>の\($0)つめ、すこし長い見出しの場合</h2></a></div><div class='b_caption'><p class='b_lineclamp3'>説明の文が入ります。説明の文が入ります。説明の文が入ります。</p></div></li>" }.joined()
+            await page("/search?q=test", "<ol id='b_results'>\(li)</ol>"); await shot("search")
+            say("results " + (await js("return document.querySelector('yoi-look').shadowRoot.querySelectorAll('.r').length")))
+            m.showSettings = true; await wait(3); await shot("settings"); m.showSettings = false; await wait(1.5)
+            m.settings.appearance = .light; m.settings.bingPicture = .silk; await page("/", ""); await shot("light-silk"); m.settings.appearance = .dark
+            m.openBlankTab(); await wait(3); await shot("yoi-home")
             say("DONE")
         }
     }

@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Shader
-        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader && swift scripts/check-home.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/Orbit/Views/HomeLook.swift /tmp/moon/home
+        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader
       - name: Build
         run: |
           set -euo pipefail
