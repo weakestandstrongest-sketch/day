@@ -88,7 +88,7 @@ final class KeyUITests: XCTestCase {
     }
     /// ひび手帳が書いたきせかえが、本物のキーボードに出るか。2回目は、作り直したものに変わるか
     func testShared() {
-        for (n, a) in [("91-plain", ["-real", "-share", "plain"]), ("92-clear", ["-real", "-share", "clear"])] {
+        for (n, a) in [("91-plain", ["-real", "-share", "plain"]), ("92-skin", ["-real", "-skin1", "-share", "skin"]), ("93-photo", ["-real", "-skin2", "-photo", "-share", "ph"])] {
             open(a); sleep(3); let pad = app.descendants(matching: .any)["pad"].firstMatch; if pad.exists { if pad.frame.width > 300 { pad.pinch(withScale: 0.5, velocity: -1) } }; sleep(3); say("\(n) pad=\(pad.exists ? "\(pad.frame)" : "none")"); shot(n)
         }
     }

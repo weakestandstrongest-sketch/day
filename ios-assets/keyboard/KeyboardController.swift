@@ -155,17 +155,7 @@ final class KeyboardController: UIInputViewController {
         super.viewWillAppear(a); tall.isActive = true; if let l = Self.last, l !== self { l.settle(); l.photo.image = nil }; Self.last = self; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
-    // 試験：後ろの板を消せるか
-    private func strip() {
-        guard config.stamp?.hasPrefix("clear") == true else { return }
-        view.backgroundColor = .clear; view.isOpaque = false
-        for v in view.subviews where v !== box { v.isHidden = true }
-        var n = 0, up: UIView? = view.superview
-        while let v = up { n += 1; v.backgroundColor = .clear; v.isOpaque = false; v.layer.backgroundColor = nil
-            for x in v.subviews where !view.isDescendant(of: x) { x.isHidden = true }; up = v.superview }
-        view.window?.backgroundColor = .clear; view.window?.isOpaque = false
-    }
-    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); strip(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.strip() }; view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
+    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
     override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); if Self.last === self || Self.last == nil { settle() } }
     override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); photo.image = nil }
     private func start() {
