@@ -14,7 +14,7 @@ struct CommandBarView: View {
     @State private var urlField: UITextField?
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isCurrentURL: Bool { app.tabs.current?.url?.absoluteString == trimmed }
+    private var isCurrentURL: Bool { app.tabs.current?.url?.absoluteString == trimmed || (!trimmed.isEmpty && URLParser.searchWords(app.tabs.current?.url) == trimmed) }
 
     private func close() {
         focused = false
@@ -140,7 +140,7 @@ struct CommandBarView: View {
             }
         }
         .onAppear {
-            if let url = app.tabs.current?.url { text = url.absoluteString; selectsURL = true }
+            if let url = app.tabs.current?.url { text = URLParser.searchWords(url) ?? url.absoluteString; selectsURL = true }
             focused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in

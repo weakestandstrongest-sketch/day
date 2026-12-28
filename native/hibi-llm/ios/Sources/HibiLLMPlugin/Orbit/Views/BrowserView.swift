@@ -507,7 +507,7 @@ struct FloatingBar: View {
                 if small {
                     HStack(spacing: 5) {
                         if tab?.url?.scheme == "http" { Image(systemName: "lock.open.fill").foregroundStyle(.orange) }
-                        Text(URLParser.displayHost(tab?.url)).lineLimit(1)
+                        Text(URLParser.searchWords(tab?.url) ?? URLParser.displayHost(tab?.url)).lineLimit(1)
                     }
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 14)
