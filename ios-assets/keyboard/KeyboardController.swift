@@ -1,0 +1,326 @@
+import ImageIO
+import UIKit
+import HibiKeysCore
+
+final class ClickView: UIInputView, UIInputViewAudioFeedback { var enableInputClicksWhenVisible: Bool { true } }
+/// 中身をのせる面。高さは、これの制約で決める
+final class Box: UIView { var laid: (() -> Void)?; override func layoutSubviews() { super.layoutSubviews(); laid?() } }
+
+@objc(KeyboardController)
+final class KeyboardController: UIInputViewController {
+    private var config = KeysConfig()
+    /// 変換の部分（辞書が重い）は、アプリを移るたびに作り直さず、1つを使い回す。写真も、いま出ているキーボードだけが持つ。
+    /// メモリを使いすぎると、iPhone がこのキーボードを止めて、標準のキーボードに戻してしまうため
+    private static var made: (c: Composer, learn: Bool)?
+    private static weak var last: KeyboardController?
+    private var maker: Composer? { Self.made?.c }
+    private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); Self.made = (c, config.learn != false); return c }
+    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
+    private var tall: NSLayoutConstraint!
+    /// いま本文に入っている（とこちらが思っている）字
+    private var shown = ""
+    /// そのうち、カーソルより後ろにあるもの（途中の語を選んだとき）
+    private var rest = ""
+    /// 続けて押したときに変える字
+    private var cyc: (keys: [String], list: [String], n: Int, at: TimeInterval)?
+    private var edited = Date.distantPast
+    private var sel: Int?
+    private var offered: [Pick] = [], guessCount = 0
+    private let barH: CGFloat = 46, pickH: CGFloat = 38
+    private var hap: UIImpactFeedbackGenerator?
+
+    private let box = Box()
+    /// キーボードの中身。つまむと、この面だけが小さくなって、右か左に寄る
+    private let card = UIView(), move = UIButton(type: .system), grow = UIButton(type: .system)
+    private var scale = CGFloat(1), right = true, pinchFrom: CGFloat?
+    /// 横の欄（数字など）をしまって、フリックだけを大きく出しているか。候補の段の端のボタンか、2本指で広げて切り替える
+    private var alone = UserDefaults.standard.bool(forKey: "alone"), used = false
+    private let swap = UIButton(type: .system)
+    private var canSwap: Bool { pad.home == .kana && (pad.page == .kana || pad.page == .digits) && Shape(config).w < 0.99 }
+    private static let least: CGFloat = 0.62, most: CGFloat = 0.88
+    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .default); v.allowsSelfSizing = false; view = v }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; card.layer.addSublayer(ground); box.addSubview(card)
+        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { card.addSubview(v) }
+        let own = UserDefaults.standard; if let s = own.object(forKey: "scale") as? Double, s < 1 { scale = min(max(CGFloat(s), Self.least), Self.most) }; right = own.object(forKey: "right") as? Bool ?? true
+        for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
+        move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
+        grow.addAction(UIAction { [weak self] _ in self?.resize(1) }, for: .touchUpInside)
+        pad.accessibilityIdentifier = "pad"; swap.isHidden = true; card.addSubview(swap)
+        swap.addAction(UIAction { [weak self] _ in guard let self else { return }; self.show(alone: !self.alone) }, for: .touchUpInside)
+        pad.pinch = { [weak self] r, end in
+            guard let self else { return }
+            let from = self.pinchFrom ?? self.scale; self.pinchFrom = end ? nil : from
+            // ふつうの大きさから：広げると横の欄をしまい、しまっているときにつまむと、まず欄を出す（そこから先は、次につまんだとき小さく）
+            if from == 1, self.canSwap, !self.used, self.alone ? r < 0.85 : r > 1.15 { self.used = true; self.show(alone: !self.alone) }
+            if self.used || (from == 1 && self.canSwap && self.alone) { if end { self.used = false; self.arrange() }; return }
+            let s = min(max(from * r, Self.least), 1)
+            // 指の動きのあいだは幅だけ。高さは、離してから1回で変える（下のアプリが何度も並べ直さないように）
+            if end { self.resize(s > (Self.most + 1) / 2 ? 1 : min(s, Self.most)) } else { self.scale = s; self.arrange() }
+        }
+        box.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(box)
+        NSLayoutConstraint.activate([box.topAnchor.constraint(equalTo: view.topAnchor), box.leadingAnchor.constraint(equalTo: view.leadingAnchor), box.trailingAnchor.constraint(equalTo: view.trailingAnchor), box.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        box.laid = { [weak self] in self?.arrange() }
+        shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; panel.isHidden = true
+        ok.setImage(UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal); ok.layer.cornerCurve = .continuous; ok.accessibilityLabel = "決める"
+        ok.addAction(UIAction { [weak self] _ in guard let self else { return }; self.guardText(); self.seek(self.composer.segs.count - 1); self.settle(); self.redraw() }, for: .touchUpInside)
+        tall = view.heightAnchor.constraint(equalToConstant: 310); tall.priority = .init(999); tall.isActive = true
+        pad.pressed = { [weak self] in guard let self else { return }; if self.config.buzz != false { UIDevice.current.playInputClick(); self.hap?.impactOccurred() } }
+        pad.fire = { [weak self] in self?.key($0, $1, $2) }
+        pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
+        pad.climb = { [weak self] n in self?.climb(n) }
+        pad.track = { [weak self] on in guard let self else { return }; if on { self.settle(); self.redraw(); self.hap?.impactOccurred() }; UIView.animate(withDuration: 0.18) { self.segBar.alpha = on ? 0.25 : 1; self.pickBar.alpha = on ? 0.25 : 1 } }
+        segBar.tap = { [weak self] i in guard let self else { return }; self.guardText()
+            // 選んだ語の終わりにカーソルを移す。もう一度押すと、いちばん後ろに戻る
+            let n = self.composer.segs.count; guard i < n else { self.redraw(); return }
+            if self.sel == i { self.sel = nil; self.seek(n - 1) } else { self.sel = i; self.seek(i) }
+            self.redraw() }
+        segBar.move = { [weak self] i, n, _ in guard let self, self.intact() else { return }; if i + 1 > self.composer.at { self.seek(i + 1) }; self.composer.move(i, to: n); self.sel = nil; self.apply() }
+        segBar.cut = { [weak self] i, n in guard let self, self.intact() else { return }; if i > self.composer.at { self.seek(i) }; self.composer.cut(i, at: n); self.sel = nil; self.apply() }
+        pickBar.tap = { [weak self] in self?.choose($0) }
+        panel.close = { [weak self] in self?.panel.isHidden = true; self?.pad.isHidden = false }
+        panel.del = { [weak self] in self?.key(.del, "", 0) }
+        panel.put = { [weak self] s in guard let self else { return }; self.guardText(); self.composer.typePlain(s); self.apply() }
+        load()
+    }
+    private func makeComposer() -> Composer {
+        let lib = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?.appendingPathComponent("keys-memory", isDirectory: true)
+        let c = Composer(memory: config.learn == false ? nil : lib); c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? []
+        c.mixer.taught = Set(UserDefaults.standard.stringArray(forKey: "taught") ?? [])
+        return c
+    }
+
+    // ---- 設定（ひび手帳が App Group に書いたもの。読めないときは前に読めたもの）
+    private func load() {
+        let own = UserDefaults.standard
+        fetch(own)
+        let was = config
+        if let d = own.data(forKey: "config"), let c = try? JSONDecoder().decode(KeysConfig.self, from: d) { config = c }
+        if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); if config.forget != nil { composer.kanji.forget(); composer.mixer.taught = [] } }
+        if let m = Self.made, was != config { let c = m.c; if m.learn != (config.learn != false) { settle(); Self.made = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
+        photo.image = config.photo == true ? picture() : nil
+        pad.home = config.layout == "qwerty" ? .roman : .kana; fit()
+        panel.phrases = config.phrases ?? []
+        hap = config.buzz != false && hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
+        paint()
+    }
+    /// 受け取った写真の控え（キーボード自身の場所）
+    private static let kept = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent(HibiGroup.keysPhoto)
+    /// ひび手帳が置いた設定を受け取る：App Group から。だめなら（フルアクセスのとき）仲間だけの置き場から
+    private func fetch(_ own: UserDefaults) {
+        struct Mark: Decodable { var stamp: String?, photo: Bool?, at: Double? }
+        func mark(_ d: Data?) -> Mark? { d.flatMap { try? JSONDecoder().decode(Mark.self, from: $0) } }
+        var data = HibiGroup.newest(HibiGroup.keysName).flatMap { try? Data(contentsOf: $0) }, picture: Data?
+        if hasFullAccess, let b = UIPasteboard(name: .init(HibiGroup.keysBoard), create: false), let other = b.data(forPasteboardType: HibiGroup.keysType), let m = mark(other), m.at ?? 0 > mark(data)?.at ?? 0 {
+            data = other; if m.photo == true { picture = b.data(forPasteboardType: HibiGroup.keysPhotoType) }
+        }
+        guard let data, let new = mark(data) else { return }
+        let old = own.data(forKey: "config"), has = FileManager.default.fileExists(atPath: Self.kept.path)
+        if new.photo == true {
+            if data != old || !has { if let p = picture ?? HibiGroup.newest(HibiGroup.keysPhoto).flatMap({ try? Data(contentsOf: $0) }) { try? p.write(to: Self.kept, options: .atomic) } }
+        } else if has { try? FileManager.default.removeItem(at: Self.kept) }
+        if data != old { own.set(data, forKey: "config") }
+        guard hasFullAccess, let stamp = new.stamp, own.string(forKey: "told") != stamp || data != old else { return }
+        // 受け取ったことを、ひび手帳に知らせる（設定の印だけ。打った内容は書かない）
+        own.set(stamp, forKey: "told")
+        guard let note = try? JSONSerialization.data(withJSONObject: ["stamp": stamp, "photo": FileManager.default.fileExists(atPath: Self.kept.path), "at": Date().timeIntervalSince1970]) else { return }
+        if !HibiGroup.write(note, HibiGroup.keysSeen) { UIPasteboard(name: .init(HibiGroup.keysBoard + ".seen"), create: true)?.items = [[HibiGroup.keysSeenType: note]] }
+    }
+    /// 写真は、画面の幅に合わせた大きさで開く
+    private func picture() -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(Self.kept as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let c = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 1100] as CFDictionary) else { return nil }
+        return UIImage(cgImage: c)
+    }
+    private func paint() {
+        let dark: Bool = config.look == "dark" ? true : config.look == "light" ? false : textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+        let l = Look(dark: dark, photo: photo.image != nil, skin: config.skin)
+        view.overrideUserInterfaceStyle = config.skin != nil ? .unspecified : config.look == "dark" ? .dark : config.look == "light" ? .light : .unspecified
+        // きせかえの地：1色か、ang の向き（0 が上から下、時計まわり）のグラデーション
+        let g = l.ground; CATransaction.begin(); CATransaction.setDisableActions(true); ground.isHidden = g.isEmpty
+        if let a = g.first { ground.colors = (g.count > 1 ? g : [a, a]).map(\.cgColor); let t = (config.skin?.ang ?? 0) * .pi / 180, x = -sin(t) / 2, y = cos(t) / 2; ground.startPoint = CGPoint(x: 0.5 - x, y: 0.5 - y); ground.endPoint = CGPoint(x: 0.5 + x, y: 0.5 + y) }
+        CATransaction.commit()
+        pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
+        photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
+        move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
+        // 小さくしたときの余白は、うしろが透けるように、色はキーのある面だけに塗る
+        view.backgroundColor = .clear; card.layer.cornerCurve = .continuous
+        card.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
+    }
+    override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
+
+    override func viewWillAppear(_ a: Bool) {
+        super.viewWillAppear(a); tall.isActive = true; if let l = Self.last, l !== self { l.settle(); l.photo.image = nil }; Self.last = self; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
+        DispatchQueue.main.async { [weak self] in _ = self?.composer }
+    }
+    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
+    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); if Self.last === self || Self.last == nil { settle() } }
+    override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); photo.image = nil }
+    private func start() {
+        switch textDocumentProxy.keyboardType ?? .default {
+        case .URL, .emailAddress, .asciiCapable: pad.page = .abc
+        case .numberPad, .decimalPad, .phonePad, .numbersAndPunctuation, .asciiCapableNumberPad: pad.page = pad.home == .kana ? .digits : .sym
+        default: pad.page = pad.home
+        }
+        box.setNeedsLayout()
+    }
+    private static func sign(_ n: String) -> UIImage? { UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)) }
+    private func fit() { let s = Shape(config); pad.shape = alone ? s.alone : s; box.setNeedsLayout() }
+    private func show(alone on: Bool) {
+        alone = on; UserDefaults.standard.set(on, forKey: "alone")
+        UIView.transition(with: pad, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.fit(); self.pad.layoutIfNeeded() }
+        arrange()
+    }
+    /// 大きさと寄せる側を決めて、覚えておく
+    private func resize(_ s: CGFloat) {
+        scale = s; UserDefaults.standard.set(Double(s), forKey: "scale"); UserDefaults.standard.set(right, forKey: "right")
+        if UIAccessibility.isReduceMotionEnabled { arrange(); return }
+        UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { self.arrange(); self.pad.layoutIfNeeded(); self.view.superview?.layoutIfNeeded() }
+    }
+    private func arrange() {
+        let all = box.bounds, top: CGFloat = 4, wide = all.width > 560, w = (all.width * scale).rounded()
+        card.frame = CGRect(x: right ? all.width - w : 0, y: 0, width: w, height: all.height)
+        card.layer.cornerRadius = scale < 1 ? 24 : 0; let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
+        for (v, y) in [(grow, all.height / 2 - 30), (move, all.height / 2 + 30)] { v.isHidden = gap < 44 || live; v.bounds.size = CGSize(width: 44, height: 44); v.center = CGPoint(x: mid, y: y) }
+        move.setImage(Self.sign(right ? "chevron.left" : "chevron.right"), for: .normal)
+        if !live { let small = 1 - (1 - scale) * 0.5; tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) * small + 4 }
+        photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
+        segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
+        let on = canSwap, left = config.left == true, e: CGFloat = on ? 44 : 0
+        pickBar.frame = CGRect(x: left ? e : 0, y: top + barH, width: b.width - e, height: pickH)
+        swap.isHidden = !on; swap.frame = CGRect(x: left ? 0 : b.width - 44, y: top + barH - 3, width: 44, height: 44)
+        if on { swap.setImage(Self.sign(left ? "sidebar.left" : "sidebar.right"), for: .normal); swap.accessibilityLabel = alone ? "横の欄を出す" : "横の欄をしまう" }
+        let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r
+    }
+
+    // ---- 本文とのやりとり
+    /// 本文が、こちらの思っているとおりか（場所を動かした・送信した、を見つける）
+    private func intact() -> Bool {
+        guard !shown.isEmpty || !rest.isEmpty else { return true }
+        let b = textDocumentProxy.documentContextBeforeInput ?? "", a = textDocumentProxy.documentContextAfterInput ?? ""
+        return (b.hasSuffix(shown) || (!b.isEmpty && shown.hasSuffix(b))) && (rest.isEmpty || (a.isEmpty ? !shown.isEmpty : a.hasPrefix(rest) || rest.hasPrefix(a)))
+    }
+    /// カーソルを i 番目の語の終わりへ
+    private func seek(_ i: Int) {
+        composer.go(i); let r = composer.rest, d = rest.utf16.count - r.utf16.count
+        if d != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: d); edited = Date() }
+        shown = composer.head; rest = r
+    }
+    /// 改行をまたいで、上か下の行の同じあたりへ（折り返しだけの行は、iPhone から場所がわからない）
+    private func climb(_ n: Int) {
+        let a = textDocumentProxy.documentContextBeforeInput ?? "", b = textDocumentProxy.documentContextAfterInput ?? ""
+        let up = a.split(separator: "\n", omittingEmptySubsequences: false), down = b.split(separator: "\n", omittingEmptySubsequences: false), col = up.last?.utf16.count ?? 0
+        if n < 0, up.count > 1 { let l = up[up.count - 2].utf16.count; textDocumentProxy.adjustTextPosition(byCharacterOffset: -(col + 1 + max(l - col, 0))) }
+        if n > 0, down.count > 1 { textDocumentProxy.adjustTextPosition(byCharacterOffset: down[0].utf16.count + 1 + min(col, down[1].utf16.count)) }
+    }
+    private func guardText() { if Date().timeIntervalSince(edited) > 0.4, !intact() { settle() } }
+    private func settle() { maker?.settle(); shown = ""; rest = ""; sel = nil; cyc = nil }
+    private func apply() {
+        let gone = composer.takeDropped(), text = composer.head, want = gone + text
+        let a = Array(shown), b = Array(want); var i = 0
+        while i < a.count, i < b.count, a[i] == b[i] { i += 1 }
+        for _ in i..<max(a.count, i) { textDocumentProxy.deleteBackward() }
+        if i < b.count { textDocumentProxy.insertText(String(b[i...])) }
+        shown = text; rest = composer.rest; edited = Date(); redraw()
+    }
+    override func textDidChange(_ t: UITextInput?) {
+        super.textDidChange(t)
+        pad.enterName = Self.enters[textDocumentProxy.returnKeyType ?? .default] ?? "改行"
+        pad.enterBlue = pad.enterName != "改行"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, !self.shown.isEmpty || !self.rest.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
+    }
+
+    private func redraw() {
+        let c = maker, s = c?.segs ?? []
+        if let i = sel, i >= s.count { sel = nil }
+        segBar.set(s, sel: sel, at: c?.at ?? -1); ok.isHidden = s.isEmpty
+        if s.isEmpty { offered = []; guessCount = 0; let p = Array((config.phrases ?? []).prefix(8)); pickBar.set(p); pad.picks = p; return }
+        let i = sel ?? c?.at ?? -1; guard i >= 0 else { offered = []; guessCount = 0; pickBar.set([]); pad.picks = []; return }
+        let g = sel == nil ? Array((c?.guesses ?? []).prefix(6)) : [], o = c?.options(i) ?? []
+        guessCount = g.count; offered = g + o; pad.picks = Array(offered.prefix(4).map(\.text))
+        pickBar.set(offered.map(\.text), on: g.count + (o.firstIndex { $0.text == s[i].text } ?? -99))
+    }
+    private func choose(_ n: Int) {
+        guard intact() || Date().timeIntervalSince(edited) < 0.4 else { settle(); redraw(); return }
+        if composer.isEmpty { if let p = config.phrases, n < p.count { composer.typePlain(p[n]); apply() }; return }
+        guard n < offered.count else { return }
+        if n < guessCount { composer.guess(offered[n]) } else { composer.pick(sel ?? composer.at, offered[n]); UserDefaults.standard.set(Array(composer.mixer.taught), forKey: "taught") }
+        sel = nil; apply()
+    }
+
+    // ---- キー
+    private func key(_ a: KeyAct, _ s: String, _ n: Int) {
+        guardText()
+        let c = composer, was = cyc; cyc = nil
+        switch a {
+        case .char(let ks):
+            sel = nil
+            // 同じキーを続けて押したら、次の字に変える（か→き→く）。フリックや、間をあけたときは変えない
+            if config.multi != false, ks.count > 1, s == ks[0] {
+                if let w = was, w.keys == ks, pad.beat.down - w.at < 0.6 {
+                    let n = (w.n + 1) % w.list.count, x = w.list[n]
+                    if !c.turnLast(w.list[w.n], x) { c.backspace(); if pad.page == .kana || x.first?.isNumber == true { c.typeKana(x) } else { c.typePlain(x) } }
+                    cyc = (ks, w.list, n, pad.beat.up); apply(); return
+                }
+                cyc = (ks, Self.rounds[s] ?? ks.filter { !$0.isEmpty }, 0, pad.beat.up)
+            }
+            switch pad.page {
+            case .roman: c.typeRoman(s == "ー" ? "-" : s)
+            case .kana: c.typeKana(s)
+            case .abc: c.typeAbc(s)
+            default: if pad.home == .kana, s.first?.isNumber == true { c.typeKana(s) } else { c.typePlain(s) }
+            }
+            if pad.shift == 1 { pad.shift = 0 }
+            apply()
+        case .daku: c.changeLast { Self.turn[$0] }; apply()
+        case .del:
+            sel = nil
+            if c.headEmpty { textDocumentProxy.deleteBackward(); edited = Date() } else { c.backspace(); apply() }
+        case .space:
+            sel = nil
+            switch pad.page { case .roman: c.typeRoman(" "); case .kana: c.typePlain("　"); case .abc: c.typeAbc(" "); default: c.typePlain(pad.home == .kana ? "　" : " ") }
+            apply()
+        case .enter: settle(); textDocumentProxy.insertText("\n"); redraw()
+        case .shift: pad.shift = pad.shift == 0 ? 1 : pad.shift == 1 && Date().timeIntervalSince(shiftAt) < 0.35 ? 2 : 0; shiftAt = Date()
+        case .cursor: settle(); textDocumentProxy.adjustTextPosition(byCharacterOffset: s == "r" ? 1 : -1); redraw()
+        case .globe: advanceToNextInputMode()
+        case .put(let t): sel = nil; c.typePlain(t); apply()
+        case .pick(let i): choose(i)
+        case .edit(let i): edit(i)
+        case .page(let p): pad.shift = 0; pad.page = p; box.setNeedsLayout()
+        case .panel:
+            let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; panel.isHidden = false; pad.isHidden = true; panel.draw()
+        }
+    }
+    private static let rounds: [String: [String]] = ["あ": "あいうえおぁぃぅぇぉ", "た": "たちつてとっ", "や": "やゆよゃゅょ", "わ": "わをんゎー〜"].mapValues { $0.map { String($0) } }
+    private var shiftAt = Date.distantPast
+    /// 横の欄の「編集」。並びは Shape.edits。コピーと貼り付けには、フルアクセスがいる
+    private func edit(_ i: Int) {
+        settle(); let t = textDocumentProxy, a = t.documentContextBeforeInput ?? "", b = t.documentContextAfterInput ?? ""
+        switch i {
+        case 0: t.adjustTextPosition(byCharacterOffset: -1)
+        case 1: t.adjustTextPosition(byCharacterOffset: 1)
+        case 2: t.adjustTextPosition(byCharacterOffset: -a.count)
+        case 3: t.adjustTextPosition(byCharacterOffset: b.count)
+        case 4: if hasFullAccess, let s = t.selectedText { UIPasteboard.general.string = s }
+        case 5: if hasFullAccess, let s = t.selectedText { UIPasteboard.general.string = s; t.deleteBackward() }
+        case 6: if hasFullAccess, let s = UIPasteboard.general.string { t.insertText(s) }
+        default: // 1語：うしろの空白と、同じ種類の字の続きまで
+            func kind(_ c: Character) -> Int { let u = c.unicodeScalars.first!.value; return c.isWhitespace ? 0 : (0x3041...0x309F).contains(u) ? 1 : (0x30A0...0x30FF).contains(u) ? 2 : u < 0x250 && (c.isLetter || c.isNumber) ? 3 : c.isLetter ? 4 : 5 }
+            if t.selectedText?.isEmpty == false { t.deleteBackward(); break }
+            let r = Array(a.reversed()); var n = 0; while n < r.count, kind(r[n]) == 0 { n += 1 }
+            if n < r.count { let k = kind(r[n]); while n < r.count, kind(r[n]) == k { n += 1 } }
+            for _ in 0..<max(n, 1) { t.deleteBackward() }
+        }
+        redraw()
+    }
+    private static let enters: [UIReturnKeyType: String] = [.go: "開く", .search: "検索", .google: "検索", .yahoo: "検索", .send: "送信", .done: "完了", .next: "次へ", .join: "参加", .continue: "続ける", .route: "経路"]
+    /// ゛゜小：押すたびに変わる
+    private static let turn: [Character: Character] = {
+        var m: [Character: Character] = [:]
+        for g in ["あぁ", "いぃ", "うぅゔ", "えぇ", "おぉ", "かが", "きぎ", "くぐ", "けげ", "こご", "さざ", "しじ", "すず", "せぜ", "そぞ", "ただ", "ちぢ", "つっづ", "てで", "とど", "はばぱ", "ひびぴ", "ふぶぷ", "へべぺ", "ほぼぽ", "やゃ", "ゆゅ", "よょ", "わゎ"] { let a = Array(g); for (i, c) in a.enumerated() { m[c] = a[(i + 1) % a.count] } }
+        return m
+    }()
+}

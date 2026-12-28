@@ -1,0 +1,144 @@
+import UIKit
+import HibiKeysCore
+
+/// 上の段：打った語が並ぶ。押すと選び直し、あいだの線を引くと区切り直し、長押しで2つに分ける
+final class SegBar: UIView, UIGestureRecognizerDelegate {
+    var look = Look(dark: true, photo: false) { didSet { draw() } }
+    var tap: ((Int) -> Void)?, move: ((Int, Int, Bool) -> Void)?, cut: ((Int, Int) -> Void)?
+    private let scroll = UIScrollView()
+    private var segs: [Seg] = [], sel: Int?, at = -1, chips: [UIView] = [], lines: [(x: CGFloat, i: Int)] = []
+    private var drag: (i: Int, n: Int, all: Int, x: CGFloat)?
+    private var pan: UIPanGestureRecognizer!
+
+    override init(frame: CGRect) {
+        super.init(frame: frame); scroll.showsHorizontalScrollIndicator = false; scroll.alwaysBounceHorizontal = true; addSubview(scroll)
+        pan = UIPanGestureRecognizer(target: self, action: #selector(dragged)); pan.delegate = self; scroll.addGestureRecognizer(pan); scroll.panGestureRecognizer.require(toFail: pan)
+        scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        let l = UILongPressGestureRecognizer(target: self, action: #selector(held)); l.minimumPressDuration = 0.45; scroll.addGestureRecognizer(l)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { scroll.frame = bounds; draw() }
+
+    /// at：カーソルのすぐ前の語。途中にあるときだけ、そこに棒を出す
+    func set(_ s: [Seg], sel: Int?, at: Int) { segs = s; self.sel = sel; self.at = at; draw() }
+    private func draw() {
+        chips.forEach { $0.removeFromSuperview() }; chips = []; lines = []
+        var x: CGFloat = 8; let h = bounds.height
+        func caret(_ x: CGFloat) { let c = UIView(frame: CGRect(x: x, y: h * 0.26, width: 2.5, height: h * 0.52)); c.backgroundColor = look.accent; c.layer.cornerRadius = 1.25; scroll.addSubview(c); chips.append(c) }
+        if at < 0, !segs.isEmpty { caret(3) }
+        for (i, s) in segs.enumerated() {
+            let v = UIView(), t = UILabel(), r = UILabel()
+            t.text = s.text.replacingOccurrences(of: "\n", with: "⏎"); t.font = look.font(18); t.textColor = i == sel ? look.cap : look.ink; r.text = s.ruby ?? ""; r.font = look.font(9.5); r.textColor = i == sel ? look.capDim : look.dim; r.textAlignment = .center; t.textAlignment = .center
+            let w = max(t.intrinsicContentSize.width, r.intrinsicContentSize.width, 12) + 14
+            v.frame = CGRect(x: x, y: 2, width: w, height: h - 4); r.frame = CGRect(x: 0, y: 3, width: w, height: 12); t.frame = CGRect(x: 0, y: 14, width: w, height: h - 20)
+            v.layer.cornerRadius = 9; v.layer.cornerCurve = .continuous
+            if i == sel { v.backgroundColor = look.key; v.layer.borderWidth = 1; v.layer.borderColor = look.ink.withAlphaComponent(0.7).cgColor }
+            v.isAccessibilityElement = true; v.accessibilityLabel = "語 " + s.text; v.accessibilityTraits = .button
+            v.addSubview(r); v.addSubview(t); scroll.addSubview(v); chips.append(v); x += w
+            if i + 1 < segs.count {
+                let both = !s.latin && !segs[i + 1].latin
+                let l = UIView(frame: CGRect(x: x + 2.5, y: h * 0.28, width: both ? 2 : 1, height: h * 0.46)); l.backgroundColor = look.ink.withAlphaComponent(both ? 0.42 : 0.14); l.layer.cornerRadius = 1
+                if both { l.isAccessibilityElement = true; l.accessibilityLabel = "区切り \(i)" }
+                scroll.addSubview(l); chips.append(l); if both { lines.append((x + 3.5, i)) }
+                if i == at { l.backgroundColor = .clear; caret(x + 2.25) }
+                x += 7
+            }
+        }
+        scroll.contentSize = CGSize(width: x + 8, height: h)
+        guard drag == nil else { return }
+        let near = sel ?? at, all = boxes
+        if near < segs.count - 1 || sel != nil, let v = all.indices.contains(near) ? all[near] : all.first { scroll.scrollRectToVisible(v.frame.insetBy(dx: -30, dy: 0), animated: false) }
+        else { scroll.contentOffset.x = max(0, scroll.contentSize.width - bounds.width) }
+    }
+    private var boxes: [UIView] { chips.filter { $0.accessibilityTraits.contains(.button) } }
+    private func hit(_ x: CGFloat) -> Int? { boxes.indices.min { abs(boxes[$0].frame.midX - x) - boxes[$0].frame.width / 2 < abs(boxes[$1].frame.midX - x) - boxes[$1].frame.width / 2 } }
+    private func line(_ x: CGFloat) -> Int? { lines.min { abs($0.x - x) < abs($1.x - x) }.flatMap { abs($0.x - x) < 15 ? $0.i : nil } }
+
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard g === pan else { return true }
+        let p = pan.location(in: scroll), t = pan.translation(in: scroll); return line(p.x - t.x) != nil
+    }
+    @objc private func dragged(_ g: UIPanGestureRecognizer) {
+        let x = g.location(in: scroll).x
+        switch g.state {
+        case .began:
+            guard let i = line(x - g.translation(in: scroll).x), i + 1 < segs.count else { return }
+            drag = (i, segs[i].kana.count, segs[i].kana.count + segs[i + 1].kana.count, x)
+            UISelectionFeedbackGenerator().selectionChanged()
+        case .changed, .ended:
+            guard let d = drag else { return }
+            let n = d.n + Int(((x - d.x) / 15).rounded()), end = g.state == .ended
+            if end { drag = nil }
+            move?(d.i, end ? min(max(n, 0), d.all) : min(max(n, 1), d.all - 1), end)
+        default: drag = nil
+        }
+    }
+    @objc private func tapped(_ g: UITapGestureRecognizer) { if let i = hit(g.location(in: scroll).x) { tap?(i) } }
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let i = hit(g.location(in: scroll).x), !segs[i].latin, segs[i].kana.count > 1 else { return }
+        let f = boxes[i].frame, n = segs[i].kana.count
+        cut?(i, min(max(Int(((g.location(in: scroll).x - f.minX) / f.width * CGFloat(n)).rounded()), 1), n - 1))
+    }
+}
+
+/// 下の段：候補
+final class PickBar: UIView {
+    var look = Look(dark: true, photo: false) { didSet { draw() } }
+    var tap: ((Int) -> Void)?
+    private let scroll = UIScrollView()
+    private var items: [String] = [], on = -1
+    override init(frame: CGRect) { super.init(frame: frame); scroll.showsHorizontalScrollIndicator = false; scroll.alwaysBounceHorizontal = true; scroll.delaysContentTouches = true; addSubview(scroll) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { let w = scroll.frame.width; scroll.frame = bounds; if w != bounds.width { draw() } }
+    func set(_ t: [String], on: Int = -1) { if t != items { scroll.contentOffset.x = 0 }; items = t; self.on = on; draw() }
+    private func draw() {
+        scroll.subviews.forEach { $0.removeFromSuperview() }
+        var x: CGFloat = 8; let h = bounds.height
+        for (i, s) in items.enumerated() {
+            let b = UIButton(type: .custom); b.setTitle(s.replacingOccurrences(of: "\n", with: " "), for: .normal); b.titleLabel?.font = look.font(17); b.titleLabel?.lineBreakMode = .byTruncatingTail
+            b.setTitleColor(i == on ? look.cap : look.ink, for: .normal); b.setTitleColor(look.dim, for: .highlighted); b.tag = i; b.addTarget(self, action: #selector(hit), for: .touchUpInside); b.accessibilityLabel = "候補 " + s
+            let w = min(max(b.intrinsicContentSize.width + 22, 44), 300); b.frame = CGRect(x: x, y: 2, width: w, height: h - 4); b.layer.cornerRadius = (h - 4) / 2; b.layer.cornerCurve = .continuous
+            if i == on { b.backgroundColor = look.key }
+            scroll.addSubview(b); x += w + 2
+        }
+        scroll.contentSize = CGSize(width: x + 6, height: h)
+    }
+    @objc private func hit(_ b: UIButton) { tap?(b.tag) }
+}
+
+/// 絵文字・定型文・予定
+final class PanelView: UIView {
+    var look = Look(dark: true, photo: false) { didSet { draw() } }
+    var phrases: [String] = [], plans: [String] = []
+    var put: ((String) -> Void)?, close: (() -> Void)?, del: (() -> Void)?
+    private var tab = 0
+    private let scroll = UIScrollView(), bar = UIStackView()
+    private static let emoji = "😀😄😁😆😅😂🤣🥹😊😇🙂🙃😉😌😍🥰😘😋😛😝😜🤪🧐🤓😎🥸🤩🥳😏😒😞😔😟😕🙁😣😖😫😩🥺😢😭😤😠😡🤯😳🥵🥶😱😨😰😥😓🤗🤔🫣🤭🫡🤫😶😐😑😬🙄😯😮😲🥱😴🤤😪😵🤐🤢🤧😷🤒👻💀🙈🙏👍👎👏🙌🤝✌️🤞🫶👌🤙💪👋✋☝️👀❤️🩷🧡💛💚🩵💙💜🖤🤍💔💕✨⭐️🌟💫🔥🎆🎉🎊🎁🎂🌸🌷🌻🍀🍁❄️☀️🌤☁️☔️⚡️🌈🌙🌊🐶🐱🐰🐻🐼🐧🐟🍎🍓🍑🍙🍣🍜🍛🍕🍔🍟🍰🍫🍦☕️🍵🍺🏠🏫🏥🚉🚃🚌🚗✈️🚲🏃🚶📱💻📷🎧🎵🎤🎮📚📖✏️📝📅⏰⌛️🔔📍✅❌⭕️❗️❓💯💤💦💬👑💍👕👓🎒⚽️⚾️🏀🎾🏊".map(String.init)
+    override init(frame: CGRect) {
+        super.init(frame: frame); addSubview(scroll); addSubview(bar); bar.distribution = .fillEqually; bar.spacing = 6
+        for (i, t) in ["もどる", "絵文字", "定型文", "予定", "⌫"].enumerated() { let b = UIButton(type: .system); b.setTitle(t, for: .normal); b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium); b.tag = i; b.layer.cornerRadius = 9; b.layer.cornerCurve = .continuous; b.addTarget(self, action: #selector(press), for: .touchUpInside); bar.addArrangedSubview(b) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    @objc private func press(_ b: UIButton) { switch b.tag { case 0: close?(); case 4: del?(); default: tab = b.tag - 1; draw() } }
+    override func layoutSubviews() { bar.frame = CGRect(x: 6, y: bounds.height - 42, width: bounds.width - 12, height: 38); scroll.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 46); draw() }
+    func draw() {
+        guard bounds.width > 0, !isHidden else { return }
+        for case let b as UIButton in bar.arrangedSubviews { b.setTitleColor(look.sideInk, for: .normal); b.titleLabel?.font = look.font(15, .medium); b.backgroundColor = b.tag == tab + 1 ? look.down : look.side }
+        scroll.subviews.forEach { $0.removeFromSuperview() }; scroll.contentOffset = .zero
+        func add(_ s: String, _ f: CGRect, _ size: CGFloat, _ left: Bool) {
+            let b = UIButton(type: .custom); b.setTitle(s, for: .normal); b.setTitleColor(look.ink, for: .normal); b.titleLabel?.font = .systemFont(ofSize: size); b.frame = f
+            if left { b.contentHorizontalAlignment = .leading; b.configuration = nil; b.titleLabel?.lineBreakMode = .byTruncatingTail; b.backgroundColor = look.key; b.layer.cornerRadius = 10; b.layer.cornerCurve = .continuous; var c = UIButton.Configuration.plain(); c.title = s; c.baseForegroundColor = look.cap; c.contentInsets = .init(top: 0, leading: 14, bottom: 0, trailing: 14); c.titleLineBreakMode = .byTruncatingTail; b.configuration = c }
+            b.addAction(UIAction { [weak self] _ in self?.put?(s) }, for: .touchUpInside); scroll.addSubview(b)
+        }
+        if tab == 0 {
+            let n = 9, w = (bounds.width - 8) / CGFloat(n)
+            for (i, e) in Self.emoji.enumerated() { add(e, CGRect(x: 4 + w * CGFloat(i % n), y: 2 + 42 * CGFloat(i / n), width: w, height: 42), 28, false) }
+            scroll.contentSize = CGSize(width: bounds.width, height: 42 * CGFloat((Self.emoji.count + n - 1) / n) + 8)
+        } else {
+            let a = tab == 1 ? phrases : plans
+            for (i, s) in a.enumerated() { add(s, CGRect(x: 8, y: 4 + 46 * CGFloat(i), width: bounds.width - 16, height: 40), 16, true) }
+            scroll.contentSize = CGSize(width: bounds.width, height: 46 * CGFloat(a.count) + 8)
+            if a.isEmpty { let l = UILabel(frame: CGRect(x: 20, y: 30, width: bounds.width - 40, height: 60)); l.numberOfLines = 0; l.textAlignment = .center; l.font = .systemFont(ofSize: 14); l.textColor = look.dim; l.text = tab == 1 ? "ひび手帳の「キーボード」で、よく使う文を登録できます" : "これからの予定が、ここに並びます"; scroll.addSubview(l) }
+        }
+    }
+}

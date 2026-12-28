@@ -56,7 +56,7 @@ struct HibiWidgetData: Codable {
     var at: Double?
 }
 func loadData() -> HibiWidgetData? {
-    guard let u = HibiGroup.widgetFile, let d = try? Data(contentsOf: u) else { return nil }
+    guard let u = HibiGroup.newest(HibiGroup.widgetName), let d = try? Data(contentsOf: u) else { return nil }
     return try? JSONDecoder().decode(HibiWidgetData.self, from: d)
 }
 extension Color {

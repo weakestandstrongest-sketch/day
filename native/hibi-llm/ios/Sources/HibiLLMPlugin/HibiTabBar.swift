@@ -58,11 +58,10 @@ struct HibiBarView: View {
         .frame(maxWidth: .infinity)
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: s.maxWidth)
         // 沈む・出てくる：沈むときはすっと速く（なめらかに加速）、出てくるときはふわっと減速して止まる（はね返らない）。
-        // 動く距離・縮み・ぼかしを小さめにして、目で追いやすい動きにする
+        // 動く距離・縮みを小さめにして（ぼかしは、本物のガラスの部品が消えるので使わない）、目で追いやすい動きにする
         .scaleEffect(s.hidden || s.tucked ? 0.96 : 1, anchor: .bottom)
         .offset(y: s.hidden || s.tucked ? 84 : 0)
         .opacity(s.hidden || s.tucked ? 0 : 1)
-        .blur(radius: s.hidden || s.tucked ? 3 : 0)
         .animation(s.hidden || s.tucked ? HibiBarView.sink : HibiBarView.rise, value: s.hidden || s.tucked)
     }
 
@@ -96,7 +95,8 @@ struct HibiBarView: View {
 
     @ViewBuilder private var bar: some View {
         if #available(iOS 26.0, *) {
-            items.glassEffect(.regular.interactive(), in: .capsule)
+            LensTabs(tabs: s.tabs.map { LensTab(id: $0.id, title: $0.title, symbol: $0.symbol) }, selected: s.selected, tint: s.tint, onPick: onTab)
+                .frame(height: LensTabs.height)
         } else {
             items.background(.ultraThinMaterial, in: Capsule())
         }

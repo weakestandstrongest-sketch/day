@@ -55,7 +55,9 @@ final class LocalAI {
     let physicalMemory = Int64(ProcessInfo.processInfo.physicalMemory)
 
     init() {
-        selectedModelID = OrbitEmbed.defaults.string(forKey: "localModel") ?? ""
+        // LLM-jp は 4.1 から 4.2 に入れ替えた。4.1 を選んでいたら 4.2 に
+        let saved = OrbitEmbed.defaults.string(forKey: "localModel") ?? ""
+        selectedModelID = saved == "llm-jp-4.1-8B" ? "llm-jp-4.2-8B" : saved
         contextSetting = OrbitEmbed.defaults.integer(forKey: "localContext")
         refresh()
         if selectedModelID.isEmpty {

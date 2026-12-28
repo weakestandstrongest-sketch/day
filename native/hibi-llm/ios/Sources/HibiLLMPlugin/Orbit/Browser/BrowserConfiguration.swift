@@ -33,6 +33,7 @@ final class BrowserConfiguration {
     let pickerBridge = PickerBridge()
     let securityBridge = SecurityBridge()
     let mediaKeeper = MediaKeeper()
+    let bingBridge = BingBridge()
     private var baseList: WKContentRuleList?
     private var strongList: WKContentRuleList?
     private var onlineLists: [WKContentRuleList] = []
@@ -54,6 +55,7 @@ final class BrowserConfiguration {
             // 暗号化されていないページのパスワード欄を見つける（ページのスクリプトから見えない別の世界で動かす）
             config.userContentController.add(securityBridge, contentWorld: .defaultClient, name: "orbitSecurity")
             config.userContentController.add(mediaKeeper, contentWorld: .defaultClient, name: "orbitMedia")
+            config.userContentController.addScriptMessageHandler(bingBridge, contentWorld: .defaultClient, name: "yoiHome")
             Self.addBaseScripts(to: config.userContentController)
         }
     }
@@ -62,6 +64,7 @@ final class BrowserConfiguration {
     fileprivate static func addBaseScripts(to controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: SecurityScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         MediaKeeper.install(on: controller)
+        BingLook.install(on: controller)
     }
 
     private static func make(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
@@ -182,6 +185,8 @@ enum AdCleanScript {
     static let source = #"""
     (function () {
       if (window.__orbitAdClean) return; window.__orbitAdClean = 1;
+      // ログインのページには手を出さない
+      if (/^(login|account|signup)\.(live|microsoftonline|microsoft)\.com$/.test(location.hostname)) return;
       var LABEL = /^(広告|PR|AD|Ad|Ads|Sponsored|SPONSORED|スポンサー|スポンサーリンク|Advertisement|ADVERTISEMENT|プロモーション)$/;
       var NAME = /(^|[-_\s])(ad|ads|adv|advert|advertisement|adsense|adunit|adslot|ad-slot|ad-unit|sponsored|dfp|gpt-ad|banner-ad|pr-ad)([-_\s\d]|$)/i;
       var HOST = /doubleclick|googlesyndication|adservice|amazon-adsystem|taboola|outbrain|criteo|adnxs|microad|i-mobile|nend\.net|fout\.jp|socdm|yads|logly|popin\.cc|uzou|adingo|zucks|ad-stir|impact-ad|a8\.net|valuecommerce|accesstrade|moshimo|geniee|fluct|adsrvr|pubmatic|rubiconproject|openx|smartadserver|teads|seedtag|primis|vidazoo|aniview|connatix|exoclick|adsterra|propeller|mgid|revcontent/;

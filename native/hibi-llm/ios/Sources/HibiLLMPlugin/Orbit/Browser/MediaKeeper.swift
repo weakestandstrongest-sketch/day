@@ -91,7 +91,11 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
     static let pageScript = #"""
     (function () {
       if (!/(^|\.)(youtube|youtube-nocookie)\.com$/.test(location.hostname) || window.__orbitMedia) return;
-      Object.defineProperty(window, '__orbitMedia', { value: true });
+      // 自分で止めたとき（ロック画面のボタン・ミュージックの一時停止）：鳴らし直さない
+      var stoppedAt = 0, alive = false, aliveSmall = false, haltedAt = 0, byPage = false;
+      function stop() { stoppedAt = Date.now(); alive = aliveSmall = false; }
+      Object.defineProperty(window, '__orbitMedia', { value: { stop: stop } });
+      try { var MS = MediaSession.prototype, act = MS.setActionHandler; MS.setActionHandler = function (n, f) { return act.call(this, n, f && (n === 'pause' || n === 'stop') ? function () { stop(); return f.apply(this, arguments); } : f); }; } catch (e) {}
       var D = Document.prototype, get = Object.getOwnPropertyDescriptor(D, 'visibilityState').get;
       function away() { return get.call(document) === 'hidden'; }
       function fake(name, value) { try { Object.defineProperty(D, name, { configurable: true, enumerable: true, get: function () { return value; } }); } catch (e) {} }
@@ -101,23 +105,24 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
       var M = HTMLMediaElement.prototype, pause = M.pause, play = M.play, smallAt = 0;
       var H = HTMLVideoElement.prototype, mode = Object.getOwnPropertyDescriptor(H, 'webkitPresentationMode'), setMode = H.webkitSetPresentationMode;
       function small(v) { try { return !!mode && v instanceof HTMLVideoElement && mode.get.call(v) === 'picture-in-picture'; } catch (e) { return false; } }
-      function again(v) { if (small(v) && v.paused && !v.ended && Date.now() - smallAt < 3000 && pausedByPage < smallAt) { var p = play.call(v); if (p && p.catch) p.catch(function () {}); } }
+      function again(v) { if (aliveSmall && small(v) && v.paused && !v.ended && Date.now() - smallAt < 3000 && pausedByPage < smallAt) { var p = play.call(v); if (p && p.catch) p.catch(function () {}); } }
       M.pause = function () {
         // 小窓にした・画面を閉じた直後にページが止めにきたものは、聞かない（あとで自分で止めたものは、そのまま止める）
-        if (this === last && !this.ended && Date.now() - Math.max(smallAt, leftAt) < 3000 && (small(this) || away())) return;
+        if (this === last && !this.ended && Date.now() - stoppedAt > 500 && Date.now() - Math.max(smallAt, leftAt) < 3000 && (small(this) || away())) return;
         pausedByPage = Date.now(); return pause.apply(this, arguments);
       };
       function revive() {
         // 閉じた拍子に iPhone が止めたものだけ。ロック画面などで自分で止めたものは、そのままにする
-        if (!last || !away() || !last.paused || last.ended || pausedByPage > leftAt || Date.now() - leftAt > 4000) return;
+        if (!alive || !last || !away() || !last.paused || last.ended || pausedByPage > leftAt || Date.now() - leftAt > 4000) return;
         var p = play.call(last); if (p && p.catch) p.catch(function () {});
       }
       window.addEventListener('play', function (e) { if (e.target instanceof HTMLMediaElement) last = e.target; }, true);
-      window.addEventListener('pause', function (e) { if (e.target === last) { revive(); setTimeout(revive, 150); } }, true);
+      window.addEventListener('pause', function (e) { if (e.target === last) { haltedAt = Date.now(); byPage = haltedAt - pausedByPage < 400; revive(); setTimeout(revive, 150); } }, true);
       ['visibilitychange', 'webkitvisibilitychange'].forEach(function (name) {
         window.addEventListener(name, function (e) {
           e.stopImmediatePropagation();
-          if (away()) { leftAt = Date.now(); [0, 200, 600, 1500, 3000].forEach(function (t) { setTimeout(revive, t); }); }
+          // 閉じたときに鳴っていたもの（閉じる直前に iPhone が止めたものも）だけを、鳴らし直す。前から止めてあったものは、そのまま
+          if (away()) { leftAt = Date.now(); alive = !!last && !last.ended && Date.now() - stoppedAt > 1000 && (!last.paused || (leftAt - haltedAt < 1000 && !byPage)); [0, 200, 600, 1500, 3000].forEach(function (t) { setTimeout(revive, t); }); }
         }, true);
       });
       // YouTube は、小窓になったのを見つけると止める。小窓にしたことが、ページからは分からないようにする
@@ -125,7 +130,7 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
       ['webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture'].forEach(function (name) {
         window.addEventListener(name, function (e) {
           e.stopImmediatePropagation();
-          if (small(e.target)) { smallAt = Date.now(); [150, 500, 1200].forEach(function (t) { setTimeout(function () { again(e.target); }, t); }); }
+          if (small(e.target)) { smallAt = Date.now(); aliveSmall = smallAt - stoppedAt > 1000 && (!e.target.paused || smallAt - haltedAt < 1000); [150, 500, 1200].forEach(function (t) { setTimeout(function () { again(e.target); }, t); }); }
         }, true);
       });
       window.addEventListener('resize', function (e) { if (small(e.target)) e.stopImmediatePropagation(); }, true);

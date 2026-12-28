@@ -1,1 +1,1 @@
-572898e71d1fb2689304cad188064f87eb28fa9e Pitch detection: NSDF over two lengths of sound (26-4400 Hz, steadier in noise); metronome keeps going in the iPhone app when it is closed
+144b8a6b0f1ad54bc4e5ffc714b800aa963b9db6 コード・純正律を組み込んだことを知らせる（ひび手帳の見た目を入れるため）

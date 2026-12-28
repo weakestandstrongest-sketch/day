@@ -19,11 +19,17 @@ struct MuItem: Codable, Hashable, Identifiable {
     var wide = false
     var color: Int?
     var gone: Bool?
+    /// YouTube Music で「高く評価」しているか（一覧に書いてあったときだけ）
+    var liked: Bool?
+    /// プレイリストの中での、この1曲の番号（外すときに使う）
+    var entry: String?
     /// 動く映像がある（ミュージックビデオなど）
     var video: Bool?
     /// 同じ曲の、もう一方（曲なら動画、動画なら曲）。入っていても1つだけ
     var pair: [MuItem]?
     var isVideo: Bool { video == true }
+    /// しまっておくときの形（♥ は変わるので、いっしょにしまわない）
+    var plain: MuItem { var x = self; x.liked = nil; return x }
 
     var artist: String {
         let names = artists.map(\.name).filter { !$0.isEmpty }
@@ -79,11 +85,16 @@ struct MuPage: Codable, Hashable {
     var shelves: [MuShelf] = []
     var cont = ""
     var chips: [Chip] = []
+    /// 自分で作ったプレイリスト（曲を外せる）
+    var mine: Bool?
 
     var songs: [MuItem] { shelves.filter { $0.style == "rows" }.flatMap(\.items).filter { $0.kind == "song" && $0.gone != true } }
 }
 
 struct MuQueuePage: Codable { var title: String; var items: [MuItem]; var lyrics: String; var cont: String }
+
+/// 曲を入れる先になる、自分のプレイリスト
+struct MuPick: Codable, Identifiable { var id: String; var title: String; var sub: String; var art: String; var has: Bool }
 
 /// 開く先
 enum MuRoute: Hashable {

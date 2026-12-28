@@ -1,1 +1,1 @@
-9c9742171888d5955a39146e3829265d85c3ba26 Native camera: the corner marks keep all four corners
+401aff8b9745f762e72005864b9fd5f073669730 Twelve cameras instead of seven filters: each with its own colour, glow, grain and vignette; new black layout, camera picker, flash, colour temperature, brightness and focal length

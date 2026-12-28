@@ -71,5 +71,41 @@ unless embed.files_references.include?(wt.product_reference)
   bf = embed.add_file_reference(wt.product_reference, true)
   bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 end
+
+# ---- キーボードの拡張機能 HibiKeys（iPhone 全体で使える）。変換の部分は native/hibi-keys（Swift のパッケージ）
+kdir = File.join(root, 'ios/App/HibiKeys')
+FileUtils.mkdir_p(kdir)
+ksrc = Dir[File.join(root, 'ios-assets/keyboard/*.swift')] + [File.join(root, 'native/hibi-llm/ios/Sources/HibiLLMPlugin/HibiShared.swift')]
+(ksrc + [File.join(root, 'ios-assets/keyboard/Info.plist')]).each { |f| FileUtils.cp(f, kdir) }
+kt = proj.targets.find { |t| t.name == 'HibiKeys' } || proj.new_target(:app_extension, 'HibiKeys', :ios, '17.0', nil, :swift)
+kgrp = proj.main_group.find_subpath('HibiKeys', true)
+kgrp.set_source_tree('<group>')
+kgrp.set_path('HibiKeys')
+ksrc.map { |f| File.basename(f) }.each do |n|
+  ref = kgrp.files.find { |f| f.path == n } || kgrp.new_reference(n)
+  kt.add_file_references([ref]) unless kt.source_build_phase.files_references.include?(ref)
+end
+kt.build_configurations.each do |c|
+  s = c.build_settings
+  wt.build_configurations.first.build_settings.each { |k, v| s[k] = v }
+  s['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.weakestandstrongest.hibi.keys'
+  s['INFOPLIST_FILE'] = 'HibiKeys/Info.plist'
+end
+unless kt.package_product_dependencies.any? { |d| d.product_name == 'HibiKeysCore' }
+  pkg = proj.new(Xcodeproj::Project::Object::XCLocalSwiftPackageReference)
+  pkg.relative_path = '../../native/hibi-keys'
+  proj.root_object.package_references << pkg
+  dep = proj.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
+  dep.product_name = 'HibiKeysCore'
+  kt.package_product_dependencies << dep
+  bf = proj.new(Xcodeproj::Project::Object::PBXBuildFile)
+  bf.product_ref = dep
+  kt.frameworks_build_phase.files << bf
+end
+app.add_dependency(kt) unless app.dependencies.any? { |d| d.target == kt }
+unless embed.files_references.include?(kt.product_reference)
+  bf = embed.add_file_reference(kt.product_reference, true)
+  bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+end
 proj.save
-puts 'added: App Intents + background refresh (App), HibiWidgets extension'
+puts 'added: App Intents + background refresh (App), HibiWidgets extension, HibiKeys keyboard'

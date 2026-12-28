@@ -190,6 +190,7 @@ struct BrowserView: View {
                             .allowsHitTesting(false)
                     }
                     .overlay(alignment: .top) { LoadBar(tab: tab).id(tab.id).padding(.top, -2) }
+                    .overlay { PullDrop(pull: tab.pull, top: geo.safeAreaInsets.top).id(tab.id) }
             } else {
                 StartPageView()
             }
@@ -460,6 +461,7 @@ struct FloatingBar: View {
             }
         }
         .sheet(isPresented: Binding(get: { app.showArchive }, set: { app.showArchive = $0 })) { ArchiveView().environment(app) }
+        .sheet(isPresented: Binding(get: { app.showFavorites }, set: { app.showFavorites = $0 })) { FavoritesListView().environment(app) }
         .sheet(isPresented: $adding) { FavoriteEditor().environment(app) }
         .sheet(isPresented: $importing) { BookmarkImportView().environment(app) }
     }
@@ -506,7 +508,7 @@ struct FloatingBar: View {
                 if small {
                     HStack(spacing: 5) {
                         if tab?.url?.scheme == "http" { Image(systemName: "lock.open.fill").foregroundStyle(.orange) }
-                        Text(URLParser.displayHost(tab?.url)).lineLimit(1)
+                        Text(URLParser.searchWords(tab?.url) ?? URLParser.displayHost(tab?.url)).lineLimit(1)
                     }
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 14)

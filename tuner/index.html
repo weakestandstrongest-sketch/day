@@ -1365,6 +1365,7 @@ function mountSub(host) {
     for (const el of doc.body.querySelectorAll('script, style, link')) el.parentNode.removeChild(el);
     body.innerHTML = doc.body.innerHTML;
     root.append(st, body);
+    document.dispatchEvent(new Event('submount')); // ひび手帳の中では、見た目をここにも入れてもらう
     // 動き：document をこのシャドウ DOM に向けた代わりのものを渡して、元の順に動かす
     const wrapped = new WeakMap();
     const shim = new Proxy(document, {

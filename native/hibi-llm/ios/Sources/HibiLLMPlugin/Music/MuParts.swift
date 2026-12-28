@@ -17,13 +17,37 @@ final class MuNav {
     /// 下へ読み進めているあいだ、バーを小さくする
     var small = false
     var showAccount = false
+    /// 再生画面の中で、下へ引いて閉じるのを止める（レコードの水面をなぞるとき）
+    var hold = false
 
     func go(_ route: MuRoute) { paths[tab, default: []].append(route); small = false }
     func binding(_ tab: Tab) -> Binding<[MuRoute]> { Binding { self.paths[tab] ?? [] } set: { self.paths[tab] = $0 } }
 }
 
+/// 画面の地：「光」では時刻の空、ふだんは黒
+struct MuGround: View {
+    var body: some View { if HibiSky.shared.on { HibiSkyView() } else { Color.black.ignoresSafeArea() } }
+}
+
+/// 時計の下に、流れてきた文字が重ならないようにする地。「光」では、うしろと同じ空をもう一度描いて、つなぎ目を見せない
+struct MuVeil: View {
+    var body: some View {
+        if HibiSky.shared.on {
+            Color.clear.overlay(alignment: .top) {
+                HibiSkyPaint().frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
+            }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        } else {
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.8), location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
 enum MuLook {
-    static let accent = Color(red: 1, green: 0.27, blue: 0.36)
+    /// ひび手帳の「光」では、色は曲の絵だけにして、印や文字は白に
+    @MainActor static var accent: Color { HibiSky.shared.on ? .white : Color(red: 1, green: 0.27, blue: 0.36) }
+    /// accent の上にのせる文字
+    @MainActor static var ink: Color { HibiSky.shared.on ? .black : .white }
     static let spring = Animation.spring(response: 0.42, dampingFraction: 0.86)
     static let edge: CGFloat = 20
     /// 下に浮かぶバーの分
@@ -132,6 +156,17 @@ struct MuBackdrop: View {
 
 // MARK: 小さな部品
 
+/// 高く評価した曲の印（名前の前に出す、小さな ♥）
+struct MuHeart: View {
+    @Environment(MuPlayer.self) private var player
+    let item: MuItem
+    var body: some View {
+        if item.kind == "song", player.isFavorite(item) {
+            Image(systemName: "heart.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.7)).accessibilityLabel("高く評価した曲").transition(.scale.combined(with: .opacity))
+        }
+    }
+}
+
 struct MuExplicit: View { var body: some View { Image(systemName: "e.square.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("露骨な表現") } }
 
 /// 丸いガラスのボタン
@@ -162,6 +197,8 @@ struct MuMenu: View {
     @Environment(MuNav.self) private var nav
     let item: MuItem
     var inPlayer = false
+    /// 自分のプレイリストの中の曲だけ：そこから外す
+    var remove: (() -> Void)?
 
     var body: some View {
         if item.kind == "song" {
@@ -170,12 +207,14 @@ struct MuMenu: View {
                 Button("キューの最後に追加", systemImage: "text.line.last.and.arrowtriangle.forward") { player.playLast(item) }
             }
             Button("ラジオを始める", systemImage: "dot.radiowaves.left.and.right") { player.radio(item) }
+            Button("プレイリストに追加", systemImage: "text.badge.plus") { player.adding = item }
         } else if !item.playlist.isEmpty {
             Button("再生", systemImage: "play") { player.play(list: item) }
             Button("シャッフル", systemImage: "shuffle") { player.play(list: item, shuffle: true) }
         }
         if item.kind != "mix" {
-            Button(player.isFavorite(item) ? "お気に入りから外す" : "お気に入りに追加", systemImage: player.isFavorite(item) ? "star.slash" : "star") { Haptic.tap(); player.toggleFavorite(item) }
+            let on = player.isFavorite(item)
+            Button(item.kind == "song" ? (on ? "高評価を取り消す" : "高く評価") : on ? "お気に入りから外す" : "お気に入りに追加", systemImage: item.kind == "song" ? (on ? "heart.slash" : "heart") : on ? "star.slash" : "star") { Haptic.tap(); player.toggleFavorite(item) }
         }
         Divider()
         if let album = item.album { Button("アルバムを開く", systemImage: "square.stack") { open(MuItem(kind: "album", id: album.id, title: album.name)) } }
@@ -183,6 +222,7 @@ struct MuMenu: View {
             Button(a.name.isEmpty ? "アーティストを開く" : a.name, systemImage: "music.mic") { open(MuItem(kind: "artist", id: a.id, title: a.name)) }
         }
         if let url = item.share { ShareLink(item: url) { Label("共有", systemImage: "square.and.arrow.up") } }
+        if let remove { Divider(); Button("このプレイリストから外す", systemImage: "minus.circle", role: .destructive) { Haptic.tap(); remove() } }
     }
 
     private func open(_ to: MuItem) { withAnimation(MuLook.spring) { player.showPlayer = false }; nav.go(.item(to)) }
@@ -194,6 +234,7 @@ struct MuRow: View {
     let item: MuItem
     var number: Int?
     var menu = true
+    var remove: (() -> Void)?
     let action: () -> Void
 
     var body: some View {
@@ -211,7 +252,7 @@ struct MuRow: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).lineLimit(1).foregroundStyle(now ? MuLook.accent : .white)
-                        HStack(spacing: 4) { if item.explicit { MuExplicit() }; Text(item.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                        HStack(spacing: 4) { MuHeart(item: item); if item.explicit { MuExplicit() }; Text(item.line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -220,14 +261,14 @@ struct MuRow: View {
             .buttonStyle(MuPress())
             if item.kind != "song" { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             else if menu {
-                Menu { MuMenu(item: item) } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle()) }
+                Menu { MuMenu(item: item, remove: remove) } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel("\(item.title) のメニュー")
             }
         }
         .frame(minHeight: 58)
         .opacity(item.gone == true ? 0.35 : 1)
         .disabled(item.gone == true)
-        .contextMenu { MuMenu(item: item) }
+        .contextMenu { MuMenu(item: item, remove: remove) }
     }
 
     private var wave: some View { Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: player.playing).foregroundStyle(MuLook.accent).accessibilityLabel("再生中") }
@@ -245,7 +286,7 @@ struct MuCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: round ? width / 2 : 12, style: .continuous))
                 .padding(.bottom, 4)
             Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            HStack(spacing: 4) { if item.explicit { MuExplicit() }; Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            HStack(spacing: 4) { MuHeart(item: item); if item.explicit { MuExplicit() }; Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         .frame(width: item.wide ? width * 1.6 : width)
         .contentShape(Rectangle())

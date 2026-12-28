@@ -156,7 +156,7 @@ struct AssistantPanel: View {
                         Label("AIモデルを選ぶ・ダウンロード", systemImage: "arrow.down.circle.fill")
                             .font(.footnote.weight(.semibold))
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).foregroundStyle(Theme.onAccent)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -383,7 +383,7 @@ private struct ApprovalCard: View {
                 Button("拒否") { onDecide(false) }
                     .buttonStyle(.bordered)
                 Button("許可") { onDecide(true) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).foregroundStyle(Theme.onAccent)
             }
         }
         .padding(14)

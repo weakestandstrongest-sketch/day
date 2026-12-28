@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-struct MuEntry: Identifiable, Hashable { let id = UUID(); var item: MuItem }
+struct MuEntry: Identifiable, Hashable { let id = UUID(); var item: MuItem; /// 自動再生で足した曲
+    var auto = false }
 
 enum MuRepeat: Int { case off, all, one }
 
@@ -9,7 +10,9 @@ enum MuRepeat: Int { case off, all, one }
 @MainActor
 @Observable
 final class MuPlayer {
-    @ObservationIgnored let engine = MuEngine()
+    @ObservationIgnored let engine = MuEngine(scripts: [MuListen.source])
+    /// 曲の強弱が届いた（曲の番号、0.02秒きざみの始まり、低い音、細かい音）。レコードの画面が受け取る
+    @ObservationIgnored var onSound: ((String, Int, [Int], [Int]) -> Void)?
     @ObservationIgnored private let store = OrbitEmbed.defaults
 
     // 再生
@@ -24,7 +27,9 @@ final class MuPlayer {
     @ObservationIgnored private var heardAt = Date()
     private(set) var shuffled = false
     private(set) var repeats = MuRepeat.off
-    var autoplay = true { didSet { store.set(autoplay, forKey: "mu.autoplay"); if autoplay { topUp() } } }
+    var autoplay = true { didSet { store.set(autoplay, forKey: "mu.autoplay"); if autoplay { cleared = false; topUp() } } }
+    /// 「消去」した。次に何かをかけるまでは、似た曲を足さない（自動再生の設定はそのまま）
+    private(set) var cleared = false
     private(set) var rate = 1.0
     /// 動画のある曲で、映像を見るか（ヘッドホンの印を選ぶとジャケットになる）
     private(set) var wantsVideo = true
@@ -37,26 +42,46 @@ final class MuPlayer {
     @ObservationIgnored private var plain: [MuEntry] = []
     @ObservationIgnored private var moreQueue = ""
     @ObservationIgnored private var failures = 0
-    @ObservationIgnored private var toppingUp = false
+    @ObservationIgnored private var toppingUp: UUID?
     @ObservationIgnored private var loadedID: String?
     @ObservationIgnored private var session = UUID()
+    /// いま始めようとしている曲の印。用意ができる前に止めたら替えて、あとから鳴り出さないようにする
+    @ObservationIgnored private var starting = UUID()
 
     // 歌詞
     private(set) var lyrics: [MuLine] = []
     private(set) var lyricsState = "" // "" 読み込み中・あり ／ それ以外は知らせる言葉
     @ObservationIgnored private var lyricsFor = ""
+    /// どこの歌詞か（歌詞の下に小さく出す）
+    private(set) var lyricsSource = ""
+    /// auto / official / none / LRCLIB の番号
+    private(set) var lyricsChoice = "auto"
+    private(set) var officialLyrics = ""
+    @ObservationIgnored private var lyricPicks: [LyricPick] = []
 
     // 保存しておくもの
     private(set) var favorites: [MuItem] = []
     private(set) var history: [MuItem] = []
     private(set) var searches: [String] = []
+    /// YouTube Music で高く評価した曲の番号（ログインしているあいだ）
+    private(set) var liked: Set<String> = []
+    /// この起動のあいだに、ここで付けた・外したもの（一覧や番号の控えが古くても、こちらを正しいとする）
+    private var marked: [String: Bool] = [:]
+    @ObservationIgnored private var likedAt = Date.distantPast
 
     // 画面
     var signedIn = false
     var account = ""
     var accountArt = ""
     var showPlayer = false
+    /// ライブラリの「レコード棚」から：再生画面をレコードで開く
+    var wantsRecord = false
     var toast: String?
+    /// プレイリストに入れようとしている曲（入っているあいだ、選ぶ画面が出る）
+    var adding: MuItem?
+    /// いまプレイリストから外した曲（開いている一覧からも消す）
+    struct Removed: Equatable { var list: String; var song: String; var entry: String?; var id = UUID() }
+    private(set) var removed: Removed?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// スリープタイマー：この時刻に止める／この曲で止める
     private(set) var sleepAt: Date?
@@ -64,18 +89,24 @@ final class MuPlayer {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
 
     var current: MuItem? { queue.indices.contains(index) ? queue[index].item : nil }
+    /// 1曲やミックスから始めた：∞ を押していなくても、おすすめの曲がずっと続く（YouTube Music と同じ）
+    private(set) var radioOn = false
+    var goesOn: Bool { (autoplay || radioOn) && !cleared }
+    func toggleGoesOn() { if goesOn { radioOn = false; autoplay = false } else { autoplay = true } }
     var upcoming: ArraySlice<MuEntry> { index + 1 < queue.count ? queue[(index + 1)...] : [] }
 
     init() {
         func read<T: Decodable>(_ key: String, _ type: T.Type) -> T? { store.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) } }
         favorites = read("mu.favorites", [MuItem].self) ?? []
         history = read("mu.history", [MuItem].self) ?? []
+        liked = Set(store.stringArray(forKey: "mu.liked") ?? [])
+        lyricPicks = read("mu.lyricPicks", [LyricPick].self) ?? []
         searches = store.stringArray(forKey: "mu.searches") ?? []
         autoplay = store.object(forKey: "mu.autoplay") as? Bool ?? true
         wantsVideo = store.object(forKey: "mu.video") as? Bool ?? true
         // 前に聴いていたところ（鳴らしはしない）
         if let saved = read("mu.queue", [MuItem].self), !saved.isEmpty {
-            queue = saved.map { MuEntry(item: $0) }
+            queue = saved.map { MuEntry(item: $0.plain) }
             index = min(max(0, store.integer(forKey: "mu.index")), saved.count - 1)
             source = store.string(forKey: "mu.source") ?? ""
             duration = current?.dur ?? 0
@@ -84,14 +115,15 @@ final class MuPlayer {
         engine.onReady = { [weak self] on in
             guard let self else { return }
             signedIn = on
-            if on { Task { await self.loadAccount() } } else { account = ""; accountArt = "" }
+            if on { Task { await self.loadAccount(); await self.loadLiked() } }
+            else { account = ""; accountArt = ""; if !liked.isEmpty { liked = []; store.removeObject(forKey: "mu.liked") } }
         }
     }
 
     private func save<T: Encodable>(_ value: T, _ key: String) { if let data = try? JSONEncoder().encode(value) { store.set(data, forKey: key) } }
     private func saveQueue() {
         // 長いキューは、いまの曲の前後だけ
-        let from = max(0, index - 20), to = min(queue.count, index + 80)
+        let from = max(0, index - 100), to = min(queue.count, index + 100)
         guard from < to else { return }
         save(queue[from..<to].map(\.item), "mu.queue"); store.set(index - from, forKey: "mu.index"); store.set(source, forKey: "mu.source")
     }
@@ -100,6 +132,24 @@ final class MuPlayer {
         struct Me: Decodable { var name: String; var art: String }
         guard let me = try? await engine.ask(Me.self, "return await __mu.account()") else { return }
         account = me.name; accountArt = me.art
+    }
+
+    /// 高く評価した曲の番号を集める（♥ を出すため）。全部そろったときだけ入れかえる
+    private func loadLiked() async {
+        guard Date().timeIntervalSince(likedAt) > 600 else { return }
+        likedAt = Date()
+        do {
+            var page = try await self.page("VLLM"), ids: [String] = [], seen: Set<String> = []
+            for _ in 0..<40 {
+                ids += page.shelves.flatMap(\.items).filter { $0.kind == "song" }.map(\.id)
+                let cont = page.shelves.last { !($0.cont ?? "").isEmpty }?.cont ?? page.cont
+                guard !cont.isEmpty, seen.insert(cont).inserted, signedIn else { break }
+                try await Task.sleep(for: .milliseconds(300))
+                page = try await more(cont)
+            }
+            guard signedIn else { return }
+            liked = Set(ids); store.set(ids, forKey: "mu.liked")
+        } catch { likedAt = .distantPast }
     }
 
     func say(_ text: String) {
@@ -117,12 +167,35 @@ final class MuPlayer {
     func remember(_ text: String) { searches = Array(([text] + searches.filter { $0 != text }).prefix(12)); store.set(searches, forKey: "mu.searches") }
     func forget(_ text: String?) { searches = text == nil ? [] : searches.filter { $0 != text }; store.set(searches, forKey: "mu.searches") }
 
+    // MARK: 自分のプレイリスト
+
+    func ownLists(for song: MuItem) async throws -> [MuPick] { try await engine.ask([MuPick].self, "return await __mu.own(id)", ["id": song.id]) }
+    /// 入れられたら nil、だめなら知らせる言葉
+    func add(_ song: MuItem, to list: MuPick) async -> String? {
+        switch (try? await engine.run("return await __mu.add(list, id)", ["list": list.id, "id": song.id])) as? String {
+        case "ok": return nil
+        case "dup": return "「\(list.title)」には、もう入っています"
+        default: return "追加できませんでした"
+        }
+    }
+    /// entry がないときは、同じ曲をプレイリストの中から探して外す
+    func remove(_ song: MuItem, from list: String, entry: String? = nil) async -> String? {
+        let id = list.hasPrefix("VL") ? String(list.dropFirst(2)) : list
+        guard (try? await engine.run("return await __mu.remove(list, id, entry)", ["list": id, "id": song.id, "entry": entry ?? ""])) as? String == "ok" else { return "外せませんでした" }
+        removed = Removed(list: id, song: song.id, entry: entry)
+        return nil
+    }
+    func createList(_ title: String, with song: MuItem) async -> String? {
+        (try? await engine.run("return await __mu.create(title, id)", ["title": title, "id": song.id])) as? String == "ok" ? nil : "作れませんでした"
+    }
+
     // MARK: 再生を始める
 
     /// 並んでいる曲を、選んだところから
     func play(_ songs: [MuItem], from start: Int = 0, source: String, shuffle: Bool = false) {
         let list = songs.filter { $0.kind == "song" && $0.gone != true }
         guard !list.isEmpty else { return }
+        if list.count == 1, repeats == .off { return play(list[0], source: source) } // シングルも、1曲のときと同じように似た曲へ続ける
         let first = songs.indices.contains(start) ? list.firstIndex(of: songs[start]) ?? 0 : 0
         var entries = list.map { MuEntry(item: $0) }
         plain = entries
@@ -134,11 +207,12 @@ final class MuPlayer {
     /// 1曲から始める：似た曲がそのまま続く
     func play(_ song: MuItem, source: String) {
         plain = []; shuffled = false; index = 0
-        begin([MuEntry(item: song)], source)
+        begin([MuEntry(item: song)], source, radio: true)
         let mark = session
         Task {
-            guard let found = try? await queuePage(video: song.id, list: "RDAMVM" + song.id), mark == session else { return }
-            queue = queue + found.items.filter { $0.id != song.id }.map { MuEntry(item: $0) }
+            guard let found = await similar(to: song.id, mark) else { return }
+            let have = Set(queue.map(\.item.id))
+            queue += found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0) }
             fill(song.id, from: found.items.first { $0.id == song.id })
             moreQueue = found.cont
             queueChanged()
@@ -157,6 +231,7 @@ final class MuPlayer {
                 guard !found.items.isEmpty else { throw MuEngine.Problem.page("曲が見つかりませんでした") }
                 play(found.items, source: item.title, shuffle: shuffle)
                 moreQueue = found.cont
+                if item.kind == "mix" { radioOn = true; topUp() }
             } catch { waiting = false; say(error.localizedDescription) }
         }
     }
@@ -179,8 +254,8 @@ final class MuPlayer {
         if queue[i].item.artists.allSatisfy(\.name.isEmpty) { queue[i].item.artists = other.artists }
     }
 
-    private func begin(_ entries: [MuEntry], _ name: String) {
-        session = UUID(); queue = entries; source = name; moreQueue = ""; failures = 0
+    private func begin(_ entries: [MuEntry], _ name: String, radio: Bool = false) {
+        session = UUID(); cleared = false; radioOn = radio; queue = entries; source = name; moreQueue = ""; failures = 0
         start()
     }
 
@@ -207,18 +282,19 @@ final class MuPlayer {
         guard let song = current else { return }
         settle(on: song)
         position = time; playing = true; waiting = true
-        let mark = session
+        let mark = UUID(); starting = mark
         Task {
             do {
                 try await engine.open()
                 attach()
                 guard await engine.readyPlayer(for: song.id) else { throw MuEngine.Problem.page("プレーヤーを開けませんでした") }
-                guard mark == session, current?.id == song.id else { return }
-                loadedID = song.id
+                guard mark == starting, current?.id == song.id else { return }
                 if engine.webView.superview is MuScreen.Holder { try await engine.run("__mu.stage(true)") } // ページを開き直していたとき
+                guard mark == starting, current?.id == song.id else { return }
+                loadedID = song.id
                 try await engine.run("return __mu.play(song, after, at)", ["song": payload(song), "after": ahead, "at": time])
                 if rate != 1 { try await engine.run("__mu.rate(r)", ["r": rate]) }
-            } catch { if mark == session { playing = false; waiting = false; say(error.localizedDescription) } }
+            } catch { if mark == starting { playing = false; waiting = false; say(error.localizedDescription) } }
         }
         topUp()
     }
@@ -270,15 +346,29 @@ final class MuPlayer {
 
     func toggle() {
         guard let song = current else { return }
-        if loadedID != song.id { return start(at: position) }
+        if loadedID != song.id {
+            if playing { return halt() } // まだ用意しているところ：始めずにやめる
+            return start(at: position)
+        }
         playing.toggle()
         let on = playing
         Task { try? await engine.run(on ? "__mu.resume()" : "__mu.pause()") }
     }
 
+    /// ほかの音（動画など）を鳴らすので止める
+    func halt() {
+        guard playing || waiting else { return }
+        stop()
+    }
+    /// 曲と曲のあいだでも、かならず止める
+    private func stop() {
+        playing = false; waiting = false; starting = UUID()
+        Task { try? await engine.run("window.__mu && __mu.pause()") }
+    }
+
     func next() {
         guard let i = following(auto: false) else {
-            if autoplay, current != nil { Task { await fetchMore(); if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }
+            if autoplay || radioOn, current != nil { Task { let mark = session; while toppingUp == mark { try? await Task.sleep(for: .milliseconds(200)) }; guard mark == session else { return }; if index + 1 >= queue.count { await fetchMore() }; guard mark == session else { return }; if index + 1 < queue.count { jump(to: index + 1) } else { say("次の曲がありません") } } }
             return
         }
         jump(to: i)
@@ -333,15 +423,16 @@ final class MuPlayer {
         queueChanged()
     }
 
-    /// 「次に再生」の並べかえ（offset は次の曲から数える）
+    /// 並べかえ（聴き終わった曲も入れた、いちばん上から数える）。いまの曲は鳴ったまま
     func move(_ from: IndexSet, _ to: Int) {
-        var list = Array(upcoming)
-        list.move(fromOffsets: from, toOffset: to)
-        queue = Array(queue[...index]) + list
+        guard queue.indices.contains(index) else { return }
+        let now = queue[index].id
+        queue.move(fromOffsets: from, toOffset: to)
+        index = queue.firstIndex { $0.id == now } ?? 0
         queueChanged()
     }
 
-    func clearUpcoming() { queue = Array(queue.prefix(index + 1)); moreQueue = ""; autoplay = false; queueChanged() }
+    func clearUpcoming() { queue = Array(queue.prefix(index + 1)); moreQueue = ""; cleared = true; queueChanged() }
 
     private func queueChanged() { saveQueue(); syncNext(); topUp() }
 
@@ -353,17 +444,27 @@ final class MuPlayer {
 
     /// 残りが少なくなったら、似た曲を足しておく
     private func topUp() {
-        guard autoplay, repeats == .off, !toppingUp, queue.count - index <= 3, current != nil else { return }
+        guard goesOn, repeats == .off, toppingUp != session, queue.count - index <= 10, current != nil else { return }
         Task { await fetchMore() }
     }
 
+    /// 似た曲。つながらなければ少し待ってもう一度。そのあいだに別のものをかけたら、やめる
+    private func similar(to id: String, _ mark: UUID) async -> MuQueuePage? {
+        for wait in [0, 2, 6] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard mark == session else { return nil }
+            if let found = try? await queuePage(video: id, list: "RDAMVM" + id), !found.items.isEmpty { return mark == session ? found : nil }
+        }
+        return nil
+    }
+
     private func fetchMore() async {
-        guard !toppingUp, let last = queue.last?.item else { return }
-        toppingUp = true; defer { toppingUp = false }
+        guard toppingUp != session, let last = queue.last?.item else { return }
         let mark = session
-        guard let found = try? await queuePage(video: last.id, list: "RDAMVM" + last.id), mark == session else { return }
+        toppingUp = mark; defer { if toppingUp == mark { toppingUp = nil } }
+        guard let found = await similar(to: last.id, mark) else { return }
         let have = Set(queue.map(\.item.id))
-        let fresh = found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0) }
+        let fresh = found.items.filter { !have.contains($0.id) }.map { MuEntry(item: $0, auto: true) }
         guard !fresh.isEmpty else { return }
         queue += fresh
         saveQueue(); syncNext()
@@ -371,7 +472,14 @@ final class MuPlayer {
 
     // MARK: ページからの知らせ
 
+    /// レコードの画面を出しているあいだだけ、曲の強弱を読んでもらう
+    func listen(_ on: Bool, keep: Bool) { Task { _ = try? await engine.run("window.__mu && __mu.listen && __mu.listen(on, keep)", ["on": on, "keep": keep]) } }
+
     private func heard(_ e: [String: Any]) {
+        if e["name"] as? String == "sound" {
+            if let id = e["id"] as? String, id == current?.id, let from = e["from"] as? Int, let lo = e["lo"] as? [Int], let hi = e["hi"] as? [Int], lo.count == hi.count { onSound?(id, from, lo, hi) }
+            return
+        }
         let t = e["t"] as? Double ?? 0, d = e["d"] as? Double ?? 0
         switch e["name"] as? String ?? "" {
         case "moved":
@@ -379,11 +487,12 @@ final class MuPlayer {
             guard let id = e["id"] as? String, let i = following(auto: true), queue.indices.contains(i), queue[i].item.id == id else { return start() }
             index = i; loadedID = id; settle(on: queue[i].item); syncNext(); topUp()
         case "ended":
-            if sleepAfterSong { sleepAfterSong = false; playing = false; waiting = false; return }
-            if following(auto: true) == nil { playing = false; waiting = false; if autoplay { topUp() } }
+            if sleepAfterSong { sleepAfterSong = false; stop(); return } // 止めたことをページにも伝える（キューを変えたときに鳴り出さないように）
+            if following(auto: true) == nil { playing = false; waiting = false; topUp() }
         case "next": next()
         case "previous": previous()
         case "lost": loadedID = nil; playing = false; waiting = false
+        case "dark": break // 映像だけが止まっている（音は続いているので、曲はそのまま）
         case "fail":
             guard e["want"] as? String == current?.id else { return }
             failures += 1
@@ -401,12 +510,36 @@ final class MuPlayer {
     /// いまの位置（知らせと知らせの間も、なめらかに進む）
     func time(at now: Date) -> Double { playing && !waiting ? min(position + max(0, now.timeIntervalSince(heardAt)) * rate, max(duration, position)) : position }
 
-    // MARK: お気に入り
+    // MARK: 高く評価した曲・お気に入りのアルバムとアーティスト
 
-    func isFavorite(_ item: MuItem) -> Bool { favorites.contains { $0.id == item.id } }
+    /// ログインする前に ♡ を付けるなどして、YouTube Music の「高く評価した曲」にまだ入っていない曲
+    var strays: [MuItem] { signedIn && !liked.isEmpty ? favorites.filter { $0.kind == "song" && !liked.contains($0.id) } : [] }
+    /// それを、まとめて入れる
+    func sendStrays() {
+        let songs = strays
+        guard !songs.isEmpty else { return }
+        say("\(songs.count)曲を「高く評価した曲」に入れています")
+        Task {
+            for s in songs.reversed() {
+                guard signedIn else { return }
+                guard (try? await engine.run("return await __mu.like(id, on)", ["id": s.id, "on": true])) != nil else { return say("とちゅうで止まりました。もう一度ためしてください") }
+                liked.insert(s.id); store.set(Array(liked), forKey: "mu.liked")
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            say("「高く評価した曲」に入れました")
+        }
+    }
+
+    func isFavorite(_ item: MuItem) -> Bool {
+        if let v = marked[item.id] { return v }
+        if favorites.contains(where: { $0.id == item.id }) { return true }
+        return item.kind == "song" && (item.liked ?? liked.contains(item.id))
+    }
     func toggleFavorite(_ item: MuItem) {
         let on = !isFavorite(item)
-        favorites = on ? [item] + favorites : favorites.filter { $0.id != item.id }
+        marked[item.id] = on
+        favorites = (on ? [item.plain] : []) + favorites.filter { $0.id != item.id }
+        if item.kind == "song", signedIn { if on { liked.insert(item.id) } else { liked.remove(item.id) }; store.set(Array(liked), forKey: "mu.liked") }
         save(favorites, "mu.favorites")
         if signedIn, item.kind == "song" { Task { _ = try? await engine.run("return await __mu.like(id, on)", ["id": item.id, "on": on]) } }
     }
@@ -422,59 +555,85 @@ final class MuPlayer {
         sleepTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
             guard let self, !Task.isCancelled else { return }
-            _ = try? await engine.run("__mu.pause()"); playing = false; sleepAt = nil
+            stop(); sleepAt = nil
         }
     }
     func sleepAtEnd() { sleep(minutes: nil); sleepAfterSong = true; syncNext(); say("この曲が終わったら止めます") }
 
     // MARK: 歌詞
 
+    /// 自分でえらんだ歌詞（曲ごと）
+    struct LyricPick: Codable { var song = ""; var id: String; var text: String; var timed: Bool }
+
+    /// 探すときに使う名前。動画の題名には飾りが多いので、曲のほうの名前があればそれ
+    var lyricsSong: MuLyricsFinder.Song {
+        guard let song = current else { return .init(title: "", artists: [], dur: 0) }
+        return Self.naming(song, dur: song.dur > 0 ? song.dur : duration)
+    }
+    private static func naming(_ song: MuItem, dur: Double) -> MuLyricsFinder.Song {
+        let named = song.isVideo ? song.pair?.first ?? song : song
+        let names = named.artists.map(\.name).filter { !$0.isEmpty }, artists = names.isEmpty ? [named.artist].filter { !$0.isEmpty } : names
+        return .init(title: named.isVideo ? MuLyricsFinder.songName(named.title, artist: artists.first ?? "") : named.title, artists: artists, dur: dur)
+    }
+
     func loadLyrics() {
         guard let song = current, lyricsFor != song.id else { return }
-        lyricsFor = song.id; lyrics = []; lyricsState = "歌詞を探しています"
+        lyricsFor = song.id; lyrics = []; lyricsState = "歌詞を探しています"; officialLyrics = ""; lyricsSource = ""; lyricsChoice = "auto"
+        let picked = lyricPicks.first { $0.song == song.id }
+        if let picked { show(picked) }
         Task {
-            var found = await Self.synced(song)
-            if found.isEmpty, let q = try? await queuePage(video: song.id, list: "RDAMVM" + song.id), !q.lyrics.isEmpty {
-                struct Plain: Decodable { var text: String }
-                let text = (try? await engine.ask(Plain.self, "return await __mu.lyrics(id)", ["id": q.lyrics]))?.text ?? ""
-                found = Self.plain(text)
+            final class Box { var done = false; var item: MuItem?; var text = ""; var from = "" }
+            // YouTube Music が持っている歌詞と、曲の正しい名前・長さ
+            let box = Box()
+            let asking = Task { @MainActor in
+                if let q = try? await queuePage(video: song.id, list: "RDAMVM" + song.id) {
+                    box.item = q.items.first { $0.id == song.id }
+                    struct Plain: Decodable { var text: String; var from: String }
+                    if !q.lyrics.isEmpty, let p = try? await engine.ask(Plain.self, "return await __mu.lyrics(id)", ["id": q.lyrics]) { box.text = p.text; box.from = p.from }
+                }
+                box.done = true
             }
+            var name = Self.naming(song, dur: song.dur)
+            let early = name
+            async let first = MuLyricsFinder.hits(early)
+            for _ in 0..<50 where !box.done { try? await Task.sleep(for: .milliseconds(100)) }
+            var hits = await first
+            if let item = box.item {
+                if name.dur == 0 { name.dur = item.dur }
+                let better = Self.naming(item, dur: name.dur)
+                if hits?.isEmpty ?? true, !better.artists.isEmpty, better.title != name.title || better.artists != name.artists { name = better; hits = await MuLyricsFinder.hits(better) }
+            }
+            let list = hits ?? [], text = box.text, asked = name
+            var found = await Task.detached { MuLyricsFinder.choose(asked, list, official: text) }.value
+            if found == nil, !text.isEmpty, let more = await MuLyricsFinder.search([("track_name", MuLyricsFinder.base(asked.title))]) {
+                found = await Task.detached { MuLyricsFinder.chooseByWords(asked, more, official: text) }.value
+            }
+            if found == nil, !box.done { await asking.value }
             guard lyricsFor == song.id else { return }
-            lyrics = found
-            lyricsState = found.isEmpty ? "この曲の歌詞は見つかりませんでした" : ""
+            officialLyrics = box.text
+            guard lyricsChoice == "auto" else { return } // 自分でえらんだもの
+            lyricsSource = found == nil ? "YouTube Music" + (box.from.isEmpty ? "" : "（\(box.from)）") : "LRCLIB"
+            lyrics = MuLyricsFinder.lines(found ?? .init(text: box.text, timed: false))
+            lyricsState = lyrics.isEmpty ? "この曲の歌詞は見つかりませんでした" : ""
+            if lyrics.isEmpty, hits == nil { lyricsFor = "" } // つながらなかった：開きなおしたら、もう一度探す
         }
     }
 
-    private static func plain(_ text: String) -> [MuLine] {
-        text.isEmpty ? [] : text.components(separatedBy: .newlines).enumerated().map { MuLine(id: $0.offset, t: -1, text: $0.element) }
+    private func show(_ p: LyricPick) {
+        lyricsChoice = p.id
+        lyrics = MuLyricsFinder.lines(.init(text: p.text, timed: p.timed))
+        lyricsSource = p.id == "official" ? "YouTube Music" : "LRCLIB"
+        lyricsState = lyrics.isEmpty ? "歌詞を出さない設定にしています" : ""
     }
 
-    /// 時刻つきの歌詞（LRCLIB：だれでも使える歌詞の集まり）。送るのは曲名・アーティスト名だけ
-    private static func synced(_ song: MuItem) async -> [MuLine] {
-        struct Hit: Decodable { var duration: Double?; var syncedLyrics: String?; var plainLyrics: String? }
-        guard var c = URLComponents(string: "https://lrclib.net/api/search") else { return [] }
-        // 動画の題名には飾りが多いので、曲のほうの名前があればそれで探す
-        let named = song.isVideo ? song.pair?.first ?? song : song
-        c.queryItems = [.init(name: "track_name", value: named.title), .init(name: "artist_name", value: named.artists.first?.name ?? named.artist)]
-        guard let url = c.url else { return [] }
-        var request = URLRequest(url: url, timeoutInterval: 10)
-        request.setValue("music-player", forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: request), let hits = try? JSONDecoder().decode([Hit].self, from: data) else { return [] }
-        // 長さが合うもの（別の版の歌詞だとずれる）
-        let near = hits.filter { song.dur == 0 || abs(($0.duration ?? 0) - song.dur) < 4 }.sorted { abs(($0.duration ?? 0) - song.dur) < abs(($1.duration ?? 0) - song.dur) }
-        // 同じ曲にローマ字のものと日本語のものがあれば、日本語のほう
-        func best(_ list: [String]) -> String? { let l = list.filter { !$0.isEmpty }; return l.first { $0.contains(#/[ぁ-んァ-ヶ]/#) } ?? l.first }
-        if let text = best(near.compactMap(\.syncedLyrics)) { return lrc(text) }
-        return plain(best(hits.compactMap(\.plainLyrics)) ?? "")
+    /// えらんだ歌詞をその曲に覚えさせる。nil なら自動に戻す（えらんでいるあいだに次の曲へ進んでいても、元の曲につける）
+    func choose(_ pick: LyricPick?, for id: String) {
+        lyricPicks.removeAll { $0.song == id }
+        var pick = pick; pick?.song = id
+        if let pick { lyricPicks = Array(([pick] + lyricPicks).prefix(300)) }
+        save(lyricPicks, "mu.lyricPicks")
+        guard current?.id == id else { return }
+        if let pick { show(pick) } else { lyricsFor = ""; loadLyrics() }
     }
-
-    static func lrc(_ text: String) -> [MuLine] {
-        var out: [(Double, String)] = []
-        for line in text.components(separatedBy: .newlines) {
-            var rest = Substring(line), times: [Double] = []
-            while let m = rest.firstMatch(of: #/^\[(\d+):(\d+(?:\.\d+)?)\]/#) { times.append((Double(m.1) ?? 0) * 60 + (Double(m.2) ?? 0)); rest = rest[m.range.upperBound...] }
-            for t in times { out.append((t, rest.trimmingCharacters(in: .whitespaces))) }
-        }
-        return out.sorted { $0.0 < $1.0 }.enumerated().map { MuLine(id: $0.offset, t: $0.element.0, text: $0.element.1) }
-    }
+    func lyricsChoice(for id: String) -> String { lyricPicks.first { $0.song == id }?.id ?? "auto" }
 }

@@ -50,6 +50,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "alarmRing", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmQuiet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "widgetSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keysSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keysInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "siriSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeIntent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "liveSet", returnType: CAPPluginReturnPromise),
@@ -62,7 +64,14 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "orbitArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeLook", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "navSet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "assistSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
@@ -84,6 +93,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -168,19 +178,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func camSet(_ call: CAPPluginCall) {
-        let look = (call.getArray("look") as? [NSNumber])?.map(\.doubleValue)
+        let film = call.getObject("film").map { Film($0) }
         let f = call.getObject("focus"), p = f.flatMap { o -> CGPoint? in
             guard let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue else { return nil }
             return CGPoint(x: x, y: y)
         }
-        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), look: look, focus: p, ev: call.getDouble("ev"))
+        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), film: film, focus: p, ev: call.getDouble("ev"))
         DispatchQueue.main.async { self.camPlace(call); call.resolve() }
     }
 
     /// 映像の枠（ページの中の位置）
     private func camPlace(_ call: CAPPluginCall) {
         guard let o = call.getObject("rect"), let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue, let w = (o["w"] as? NSNumber)?.doubleValue, let h = (o["h"] as? NSNumber)?.doubleValue else { return }
-        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0)
+        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0, dur: call.getDouble("dur") ?? 0)
     }
 
     @objc func camStill(_ call: CAPPluginCall) {
@@ -234,12 +244,59 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - widgets (the JSON goes to the App Group, then every widget reloads)
 
     @objc func widgetSet(_ call: CAPPluginCall) {
-        guard let json = call.getString("json"), let url = HibiGroup.widgetFile else { return call.resolve(["ok": false, "group": HibiGroup.id]) }
-        do { try json.data(using: .utf8)?.write(to: url, options: .atomic) } catch { return call.resolve(["ok": false, "group": HibiGroup.id, "error": error.localizedDescription]) }
+        guard let data = call.getString("json")?.data(using: .utf8), HibiGroup.write(data, HibiGroup.widgetName) else { return call.resolve(["ok": false, "group": HibiGroup.id]) }
         #if canImport(WidgetKit)
         if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         #endif
         call.resolve(["ok": true, "group": HibiGroup.id])
+    }
+
+    // MARK: - キーボード「ひび」に渡すもの（App Group の hibi-keys.json と hibi-keys.jpg）
+
+    /// ok：どちらかの置き場に書けた。needPhoto：写真のきせかえなのに、写真がまだ渡っていない
+    @objc func keysSet(_ call: CAPPluginCall) {
+        guard let d = call.getString("json")?.data(using: .utf8), var o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return call.resolve(["ok": false]) }
+        let titles = call.getArray("titles", String.self) ?? [], photo = call.getString("photo").flatMap { Data(base64Encoded: $0) }
+        DispatchQueue.global(qos: .utility).async {
+            // 予定の名前に、よみをつける
+            let own = (o["words"] as? [[String: Any]]) ?? [], has = Set(own.compactMap { $0["w"] as? String })
+            o["words"] = own + titles.filter { !has.contains($0) }.compactMap { t in Self.reading(t).map { ["w": t, "r": $0] } }
+            o["at"] = Date().timeIntervalSince1970 // 置き場が2つあるので、新しいほうを選ぶため
+            let wants = (o["photo"] as? Bool) == true
+            // 渡した写真は、アプリの中にも1つ残す（置き場が変わったり空になったりしても、渡し直せる）
+            let kept = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(HibiGroup.keysPhoto)
+            if let photo { try? FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true); try? photo.write(to: kept, options: .atomic) }
+            let picture = wants ? photo ?? (try? Data(contentsOf: kept)) : nil
+            if wants, picture == nil { return call.resolve(["ok": false, "needPhoto": true]) }
+            guard let json = try? JSONSerialization.data(withJSONObject: o) else { return call.resolve(["ok": false]) }
+            if let picture { if photo != nil || HibiGroup.newest(HibiGroup.keysPhoto) == nil { HibiGroup.write(picture, HibiGroup.keysPhoto) } } else { HibiGroup.remove(HibiGroup.keysPhoto) }
+            let shared = HibiGroup.write(json, HibiGroup.keysName)
+            DispatchQueue.main.async {
+                var item: [String: Any] = [HibiGroup.keysType: json]; if let picture { item[HibiGroup.keysPhotoType] = picture }
+                let board = UIPasteboard(name: .init(HibiGroup.keysBoard), create: true); board?.items = [item]
+                call.resolve(["ok": shared || board != nil, "group": shared])
+            }
+        }
+    }
+    private static func reading(_ s: String) -> String? {
+        let c = s as CFString, all = CFRange(location: 0, length: CFStringGetLength(c))
+        guard let z = CFStringTokenizerCreate(nil, c, all, kCFStringTokenizerUnitWordBoundary, Locale(identifier: "ja") as CFLocale) else { return nil }
+        var out = ""
+        while CFStringTokenizerAdvanceToNextToken(z) != [] {
+            guard let l = CFStringTokenizerCopyCurrentTokenAttribute(z, kCFStringTokenizerAttributeLatinTranscription) as? String, let h = l.applyingTransform(.latinToHiragana, reverse: false) else { return nil }
+            out += h
+        }
+        let ok = !out.isEmpty && out.unicodeScalars.allSatisfy { (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }
+        return ok && out != s ? out : nil
+    }
+    /// 「ひび」のキーボードが、iPhone の設定でオンになっているか
+    @objc func keysInfo(_ call: CAPPluginCall) {
+        let a = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String] ?? [], me = Bundle.main.bundleIdentifier ?? "-"
+        // キーボードが、どの設定まで受け取ったか（フルアクセスがオンのときだけ、キーボードが書ける）
+        var seen: [String: Any] = [:], at = 0.0
+        let notes = [HibiGroup.newest(HibiGroup.keysSeen).flatMap { try? Data(contentsOf: $0) }, UIPasteboard(name: .init(HibiGroup.keysBoard + ".seen"), create: false)?.data(forPasteboardType: HibiGroup.keysSeenType)]
+        for d in notes.compactMap({ $0 }) { if let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let t = o["at"] as? Double, t > at { seen = o; at = t } }
+        call.resolve(["on": a.contains { $0.hasPrefix(me) && $0.hasSuffix(".keys") }, "group": !HibiGroup.folders.isEmpty, "seen": seen["stamp"] as? String ?? "", "photo": seen["photo"] as? Bool ?? false])
     }
 
     // MARK: - what Siri / Shortcuts read without opening the app
@@ -352,27 +409,142 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
     @MainActor private func watchEdge() {
+        if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
         let o = EdgeApps.orbit, m = EdgeApps.music
         if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
     }
 
-    /// { app: "yoi" | "music" | "", wait }：ショートカットから。ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。
+    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "dine" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
+    /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
+    /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
+    /// ひび手帳の「光」の見た目を、アプリ版だけの画面（ミュージック・yoi・Jam・Gyoukai）に渡す。空の色は時刻で変わるので、変わるたびに呼ばれる
+    @objc func edgeLook(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, dark = call.getBool("dark") ?? true
+        let day = call.getArray("day", String.self) ?? [], night = call.getArray("night", String.self) ?? []
+        let x = call.getDouble("x") ?? 0.8, y = call.getDouble("y") ?? 0.14
+        let css = (call.getObject("css") ?? [:]).compactMapValues { $0 as? String }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                HibiSky.shared.set(on: on, dark: dark, day: HibiSky.sky(day), night: HibiSky.sky(night), sun: UnitPoint(x: x, y: y))
+                var vars: [String: String] = [:]
+                if day.count == 4 { vars = ["--hs1": day[0], "--hs2": day[1], "--hs3": day[2], "--hsl": day[3], "--hsx": "\(x * 100)%", "--hsy": "\(y * 100)%"] }
+                for (web, key) in [(EdgeWebController.jam, "jam"), (EdgeWebController.gyoukai, "gyoukai")] {
+                    web.setLook(on ? .init(css: css[key] ?? "", dark: dark, vars: vars) : .init())
+                }
+            }
+            call.resolve()
+        }
+    }
+
     @objc func edgeOpen(_ call: CAPPluginCall) {
-        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false
+        let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+        var rect: CGRect?
+        if let r = call.getObject("rect") {
+            let n: (String) -> CGFloat = { CGFloat((r[$0] as? NSNumber)?.doubleValue ?? 0) }
+            if n("w") > 0 { rect = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) }
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
-                let target: EdgeAppHost? = app == "yoi" ? EdgeApps.orbit : app == "music" ? EdgeApps.music : nil
-                if let t = target, t.isOpen { return true }
-                for h in [EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close() }
-                guard let t = target, !wait else { return false }
-                t.open(vc: vc)
+                let target = EdgeApps.host(app)
+                if app == "jam" { EdgeWebController.jam.setURL(page) } else if app == "dine" { EdgeWebController.dine.setURL(page) }
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close(to: target == nil ? rect : nil) }
+                guard let t = target else { return false }
+                if t.isOpen, wait { return true }
+                guard !wait else { return false }
+                if app == "music", player { MuHost.reveal() }
+                if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
+                else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
+                else { t.open(vc: vc, from: rect) }
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// ミュージックのいまの曲 → { title, artist, art, playing }（鳴らしていなければ空）
+    @objc func musicNow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.now }) }
+    }
+
+    /// お会計：ほかのアプリを開く { urls: 呼び名（URLスキーム）, bundles: アプリの番号, store: App Store のページ } → { ok, how }。上から順に試す
+    @objc func openApp(_ call: CAPPluginCall) {
+        let urls = (call.getArray("urls") ?? []).compactMap { $0 as? String }.compactMap { URL(string: $0) }.filter { !["javascript", "data", "file", "blob", "about"].contains($0.scheme?.lowercased() ?? "about") }
+        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }
+        DispatchQueue.main.async {
+            func last() {
+                for b in bundles where HibiDevicePlugin.launch(b) { return call.resolve(["ok": true, "how": "bundle"]) }
+                guard let store else { return call.resolve(["ok": false]) }
+                UIApplication.shared.open(store) { call.resolve(["ok": $0, "how": "store"]) }
+            }
+            func next(_ i: Int) {
+                guard i < urls.count else { return last() }
+                UIApplication.shared.open(urls[i]) { $0 ? call.resolve(["ok": true, "how": "url"]) : next(i + 1) }
+            }
+            next(0)
+        }
+    }
+    /// アプリの番号で開く（入っていなければ false）
+    private static func launch(_ bundle: String) -> Bool {
+        guard let c = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type else { return false }
+        let shared = NSSelectorFromString("defaultWorkspace"), open = NSSelectorFromString("openApplicationWithBundleID:")
+        guard c.responds(to: shared), let w = c.perform(shared)?.takeUnretainedValue() as? NSObject, w.responds(to: open), let m = w.method(for: open) else { return false }
+        typealias F = @convention(c) (NSObject, Selector, NSString) -> Bool
+        return unsafeBitCast(m, to: F.self)(w, open, bundle as NSString)
+    }
+
+    /// { key: "toggle" | "next" | "prev" } → 操作したあとの曲
+    @objc func musicDo(_ call: CAPPluginCall) {
+        let key = call.getString("key") ?? ""
+        DispatchQueue.main.async { call.resolve(MainActor.assumeIsolated { MuHost.press(key); return MuHost.now }) }
+    }
+
+    /// 3つのボタンの「戻る」：上に出ているアプリの中で1つ戻る → { handled }（戻るところがなければ false）
+    @objc func edgeBack(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let done: Bool = MainActor.assumeIsolated { EdgeAppHost.top?.back?() ?? false }
+            call.resolve(["handled": done])
+        }
+    }
+
+    /// { on, light, height }：ホーム画面とそこから開いたアプリの、下の3つのボタン。押されたら "nav" { key, shot }
+    @objc func navSet(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, light = call.getBool("light") ?? false, height = CGFloat(call.getDouble("height") ?? 56)
+        let clock = call.getString("clock") ?? "" // 時計や電波の色：いま出ている画面の明るさに合わせる（"dark"＝黒い字）
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
+            MainActor.assumeIsolated {
+                self.watchEdge()
+                let n = HibiNav.shared
+                if n.onTap == nil { n.onTap = { [weak self] key, shot in self?.notifyListeners("nav", data: ["key": key, "shot": shot ?? ""]) } }
+                n.set(on: on, light: light, height: height, in: root)
+                let style: UIStatusBarStyle = clock == "dark" ? .darkContent : clock == "light" ? .lightContent : .default
+                if self.bridge?.statusBarStyle != style { self.bridge?.statusBarStyle = style }
+            }
+            call.resolve()
+        }
+    }
+
+    /// { on, items: [{ key, label, symbol, image }], double, long, opacity }：画面に浮かぶボタン。えらばれたら "assist" { key }
+    @objc func assistSet(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false, double = call.getString("double") ?? "", long = call.getString("long") ?? "", opacity = CGFloat(call.getDouble("opacity") ?? 0.4)
+        let items = (call.getArray("items") ?? []).compactMap { x -> HibiAssist.Item? in
+            guard let o = x as? [String: Any], let key = o["key"] as? String else { return nil }
+            return HibiAssist.Item(key: key, label: o["label"] as? String ?? "", symbol: o["symbol"] as? String ?? "", image: o["image"] as? String ?? "")
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let root = self.bridge?.viewController?.view else { return call.reject("no view") }
+            MainActor.assumeIsolated {
+                self.watchEdge()
+                let a = HibiAssist.shared
+                if a.onPick == nil { a.onPick = { [weak self] key in self?.notifyListeners("assist", data: ["key": key]) } }
+                a.set(on: on, items: items, double: double, long: long, opacity: opacity, in: root)
+            }
+            call.resolve()
         }
     }
 
@@ -771,7 +943,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }
