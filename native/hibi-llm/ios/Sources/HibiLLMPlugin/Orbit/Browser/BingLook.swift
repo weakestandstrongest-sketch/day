@@ -132,7 +132,7 @@ enum BingLook {
         '.d{display:flex;gap:16px;margin-top:10px}.d>div{flex:1}.d b{display:block;font-size:20px;line-height:1.4;font-weight:500;letter-spacing:-.008em;color:var(--lk);overflow-wrap:anywhere}.d span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px;font-size:14.500px;line-height:1.62;color:var(--dim);overflow-wrap:anywhere}.d img{flex:none;width:96px;height:96px;border-radius:14px;margin-top:4px;background:var(--ph)}',
         'h2{margin:30px 20px 12px;font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.015em}',
         '.qa>div{border-top:.5px solid var(--line);margin-left:20px}.qa button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:8px 20px 8px 0;line-height:1.45}.qa svg{width:18px;height:18px;margin-left:auto;opacity:.5;transition:transform .35s var(--sp)}.qa [aria-expanded=true] svg{transform:rotate(180deg)}.qa p{margin:0;height:0;overflow:hidden;visibility:hidden;font-size:15px;line-height:1.7;color:var(--dim);padding-right:20px;transition:height .4s var(--sp),visibility .4s}.qa [aria-expanded=true]+p{visibility:visible}.qa p span{display:block;padding-bottom:18px}',
-        '.s{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;padding:0 20px;scrollbar-width:none}.s::-webkit-scrollbar{display:none}.s button{flex:none;width:150px;height:150px;border-radius:14px;overflow:hidden;scroll-snap-align:start;background:var(--ph)}',
+        '.s{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;padding:0 20px;scrollbar-width:none}.s::-webkit-scrollbar{display:none}.s button{flex:none;width:150px;height:150px;border-radius:14px;overflow:hidden;scroll-snap-align:start;background:var(--ph)}.s{position:relative}.s.bn{padding-top:34px;padding-bottom:34px;background:var(--bg)}.s.bn button{opacity:0}.ps h2{position:relative;z-index:1}.sw{position:relative;margin:-20px 0 -14px}.bd{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}',
         '.w a{display:flex;align-items:center;gap:14px;padding:0 20px;min-height:54px}.w svg{width:18px;height:18px;opacity:.45}.nx{display:flex;align-items:center;justify-content:center;gap:8px;height:54px;margin:26px 20px 0;border-radius:27px;box-shadow:inset 0 0 0 1px var(--line);font-weight:600}.nx svg{width:17px;height:17px}',
         '.g{columns:2;column-gap:4px;padding:16px 12px 0}.g button{display:block;width:100%;margin-bottom:4px;border-radius:10px;overflow:hidden;background:var(--ph);min-height:90px;break-inside:avoid}.g img{height:auto}',
         '.v{display:block;margin:18px 20px 26px}.v i{display:block;position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--ph)}.v em{position:absolute;right:12px;bottom:12px;font-style:normal;font-size:13px;line-height:26px;padding:0 10px;border-radius:13px;background:rgba(0,0,0,.6);color:#fff;font-variant-numeric:tabular-nums}.v b{display:block;margin:11px 0 4px;font-size:18px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}.v small{font-size:14px;color:var(--dim)}',
@@ -218,6 +218,50 @@ enum BingLook {
         if (M) M.remove(); M = wrap; root.appendChild(wrap); cover(true); return b;
       }
 
+      // 横にすべる写真の列：端に近づくほど、レンズのように上下へ引き伸ばされ、ふちに色がにじむ
+      function bend(strip) {
+        if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+        var cv = document.createElement('canvas'), F = document.createElement('canvas'), L = document.createElement('canvas'), Z = 76, on = false, last = 0, vel = 0, px = 0, amp = 1;
+        cv.setAttribute('aria-hidden', 'true'); cv.className = 'bd'; strip.parentNode.insertBefore(cv, strip.nextSibling); strip.classList.add('bn');
+        function draw() {
+          var W = strip.clientWidth, H = strip.clientHeight, q = Math.min(2, devicePixelRatio || 1); if (!W || !cv.isConnected) return false;
+          [cv, F].forEach(function (c) { if (c.width !== Math.round(W * q) || c.height !== Math.round(H * q)) { c.width = Math.round(W * q); c.height = Math.round(H * q); } });
+          var zw = Math.round(Z * q); if (L.width !== zw || L.height !== F.height) { L.width = zw; L.height = F.height; }
+          var f = F.getContext('2d'), x = cv.getContext('2d'), l = L.getContext('2d'), s0 = strip.getBoundingClientRect(), bg = getComputedStyle(strip).backgroundColor;
+          f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.fillStyle = bg; var dir = /^rgba?\(0/.test(bg) ? 1 : -1; f.fillRect(0, 0, F.width, F.height); f.setTransform(q, 0, 0, q, 0, 0);
+          [].forEach.call(strip.children, function (b) {
+            var r = b.getBoundingClientRect(), X = r.left - s0.left, Y = r.top - s0.top, e = b.firstElementChild; if (X > W || X + r.width < 0 || !e) return;
+            var w = e.naturalWidth || e.width, h = e.naturalHeight || e.height; if (e.complete === false || !w || !h) w = 0;
+            f.save(); f.beginPath(); f.roundRect(X, Y, r.width, r.height, 14); f.clip(); f.fillStyle = 'rgba(128,128,128,.18)'; f.fillRect(X, Y, r.width, r.height);
+            if (w) { var k = Math.max(r.width / w, r.height / h), a = r.width / k, c = r.height / k; try { f.drawImage(e, (w - a) / 2, (h - c) / 2, a, c, X, Y, r.width, r.height); } catch (_) {} }
+            f.restore();
+          });
+          x.globalCompositeOperation = 'source-over'; x.drawImage(F, 0, 0);
+          var left = strip.scrollLeft, rest = strip.scrollWidth - W - left, hh = F.height;
+          [[0, Math.min(1, left / 70)], [1, Math.min(1, rest / 70)]].forEach(function (sd) {
+            var g = sd[1] * amp, x0 = sd[0] ? F.width - zw : 0; if (g < .01) return;
+            x.globalCompositeOperation = 'source-over'; x.fillStyle = '#000'; x.fillRect(x0, 0, zw, hh); x.globalCompositeOperation = 'lighter';
+            ['rgb(128,0,0)', 'rgb(85,28,0)', 'rgb(42,56,0)', 'rgb(0,87,0)', 'rgb(0,56,42)', 'rgb(0,28,85)', 'rgb(0,0,128)'].forEach(function (c, n) {
+              n = (n / 3 - 1) * dir;
+              l.globalCompositeOperation = 'source-over'; l.drawImage(F, x0, 0, zw, hh, 0, 0, zw, hh); l.globalCompositeOperation = 'multiply'; l.fillStyle = c; l.fillRect(0, 0, zw, hh);
+              for (var i = 0; i < zw; i += 2) {
+                var u = (i + 1) / zw, d = sd[0] ? u : 1 - u, e = d * d * (3 - 2 * d), up = 1 + g * e * (.34 + n * .045), sx = i + (sd[0] ? -1 : 1) * g * e * zw * (.28 + n * .05);
+                sx = Math.max(0, Math.min(zw - 2, sx)); x.drawImage(L, sx, 0, 2, hh, x0 + i, hh / 2 - hh * up / 2, 2, hh * up);
+              }
+            });
+          });
+          return true;
+        }
+        // すべる速さで少しだけ強く曲がり、止まるとなめらかに戻る
+        function tick(t) {
+          var s = strip.scrollLeft, v = Math.abs(s - px); px = s; var to = 1 + Math.min(.25, v * .02); vel = vel * .72 + (to - amp) * .16; amp += vel;
+          if (!draw()) { on = false; return; }
+          if (v > .1) last = t; if (t - last > 700 && Math.abs(amp - 1) < .003) { on = false; amp = 1; draw(); return; } requestAnimationFrame(tick);
+        }
+        function go() { if (!on) { on = true; last = performance.now(); requestAnimationFrame(tick); } }
+        strip.addEventListener('scroll', go, { passive: true }); strip.addEventListener('load', go, true);
+        new ResizeObserver(go).observe(strip); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', go); go();
+      }
       function all(o) {
         var k = [], s;
         if (o.im.length >= 3) k.push(h('div', { 'class': 'ph' }, o.im.slice(0, 3).map(shot)));
@@ -233,7 +277,7 @@ enum BingLook {
           k.push(s);
         }
         o.r.slice(2).forEach(function (r) { k.push(row(r)); });
-        if (o.im.length > 5) { s = sec('', '画像'); s.appendChild(h('div', { 'class': 's' }, o.im.slice(3).map(shot))); k.push(s); }
+        if (o.im.length > 5) { s = sec('ps', '画像'); var st = h('div', { 'class': 's' }, o.im.slice(3).map(shot)); s.appendChild(h('div', { 'class': 'sw' }, st)); bend(st); k.push(s); }
         if (o.w.length) { s = sec('w', 'つづけて調べる'); o.w.forEach(function (w) { s.appendChild(h('a', { href: '/search?q=' + encodeURIComponent(w) }, ic(LENS), h('span', { text: w }))); }); k.push(s); }
         if (o.next) k.push(h('a', { 'class': 'nx', href: o.next }, h('span', { text: 'つぎの結果' }), ic(NEXT)));
         frame(k);
