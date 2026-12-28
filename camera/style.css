@@ -1203,6 +1203,7 @@ body.thru #camera { background: none; }
   transition: opacity 0.3s;
 }
 #focus.on { opacity: 1; animation: focus-in 0.32s var(--ease); }
+.picking #focus.on { opacity: 0; animation: none; }
 @keyframes focus-in { from { opacity: 0; transform: scale(1.35); } }
 /* 明るさ：横の線の上を丸が動く */
 #focus::before, #focus i { content: ""; position: absolute; left: calc(100% + 15px); }

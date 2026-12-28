@@ -474,11 +474,12 @@ struct Film {
             o = m.outputImage ?? o
         }
         if grain > 0 {
-            // 灰色を中心にした粒を足し引きする
+            // 灰色を中心にした粒を足し引きする（リニアライト：下 + 2×上 − 1）。
+            // 足し算の合成だと透明度まで足されて 2 になり、画面が半分の明るさになっていた
             let t = Self.noise.transformed(by: CGAffineTransform(translationX: e.minX - .random(in: 0..<512).rounded(), y: e.minY - .random(in: 0..<512).rounded())).cropped(to: e)
-            let a = grain * 0.55, m = CIFilter.colorMatrix(); m.inputImage = t
-            m.rVector = CIVector(x: a, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: a, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: a, w: 0); m.biasVector = CIVector(x: -a / 2, y: -a / 2, z: -a / 2, w: 0)
-            let p = CIFilter.additionCompositing(); p.inputImage = m.outputImage; p.backgroundImage = o
+            let a = grain * 0.55 / 2, m = CIFilter.colorMatrix(); m.inputImage = t
+            m.rVector = CIVector(x: a, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: a, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: a, w: 0); m.biasVector = CIVector(x: 0.5 - a / 2, y: 0.5 - a / 2, z: 0.5 - a / 2, w: 0)
+            let p = CIFilter.linearLightBlendMode(); p.inputImage = m.outputImage; p.backgroundImage = o
             o = Self.clamp(p.outputImage ?? o)
         }
         return o.cropped(to: e)
