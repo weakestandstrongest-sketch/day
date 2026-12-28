@@ -39,6 +39,8 @@ public struct KeysConfig: Codable, Equatable {
     /// 写真の上の暗さ 0〜1
     public var dim: Double?
     public var buzz: Bool?
+    /// 同じキーを続けて押すと字が変わる（か→き→く）
+    public var multi: Bool?
     public var learn: Bool?
     /// 変わったら、覚えたことを消す
     public var forget: String?
