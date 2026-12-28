@@ -14,16 +14,6 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    HomeLookPicker(look: $settings.homeLook)
-                        .listRowInsets(EdgeInsets())
-                    NavigationLink("下に並べる4つを選ぶ") { FavoritesListView() }
-                } header: {
-                    Text("ホーム画面")
-                } footer: {
-                    Text("新しいタブの絵です。下には、ブックマークの上から4つが並びます。足りないときは、よく見るサイトが入ります。")
-                }
-
-                Section {
                     Picker("AIを動かす場所", selection: $settings.aiProvider) {
                         ForEach(AIProvider.allCases) { provider in
                             Text(provider.label).tag(provider)
@@ -75,6 +65,12 @@ struct SettingsView: View {
                             Text(engine.name).tag(engine)
                         }
                     }
+                    Picker("Bingのトップの絵", selection: $settings.bingPicture) {
+                        ForEach(BingPicture.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    NavigationLink("Bingのトップに並べる4つ") { FavoritesListView() }
                     Picker("アドレスバーでEnter", selection: $settings.omniboxDefault) {
                         ForEach(OmniboxDefault.allCases) { option in
                             Text(option.label).tag(option)

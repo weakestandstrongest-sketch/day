@@ -68,5 +68,11 @@ final class KeyUITests: XCTestCase {
         }
         shot("33-real"); sleep(3)
     }
+    /// ひび手帳が書いたきせかえが、本物のキーボードに出るか。2回目は、作り直したものに変わるか
+    func testShared() {
+        for (n, a) in [("71-share-skin1", ["-real", "-skin1", "-share", "one"]), ("72-share-skin2", ["-real", "-skin2", "-photo", "-share", "two"])] {
+            open(a); sleep(3); say("\(n) \(app.staticTexts["state"].label)"); shot(n)
+        }
+    }
     func testHeights() { for i in 0..<5 { open(["-real"]); sleep(2); tap("あ"); sleep(2); shot("6\(i)-height") } }
 }

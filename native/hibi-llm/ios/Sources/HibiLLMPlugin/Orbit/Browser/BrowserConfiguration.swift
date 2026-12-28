@@ -33,6 +33,7 @@ final class BrowserConfiguration {
     let pickerBridge = PickerBridge()
     let securityBridge = SecurityBridge()
     let mediaKeeper = MediaKeeper()
+    let bingBridge = BingBridge()
     private var baseList: WKContentRuleList?
     private var strongList: WKContentRuleList?
     private var onlineLists: [WKContentRuleList] = []
@@ -54,6 +55,7 @@ final class BrowserConfiguration {
             // 暗号化されていないページのパスワード欄を見つける（ページのスクリプトから見えない別の世界で動かす）
             config.userContentController.add(securityBridge, contentWorld: .defaultClient, name: "orbitSecurity")
             config.userContentController.add(mediaKeeper, contentWorld: .defaultClient, name: "orbitMedia")
+            config.userContentController.addScriptMessageHandler(bingBridge, contentWorld: .defaultClient, name: "yoiHome")
             Self.addBaseScripts(to: config.userContentController)
         }
     }

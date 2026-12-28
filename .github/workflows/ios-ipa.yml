@@ -73,8 +73,6 @@ jobs:
       # yoi を開くときの動きの描画（MoonOpen.swift の中のシェーダー）は、アプリの中で組み立てるので、ここで先に確かめて絵にする
       - name: Check the yoi opening shader
         run: swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift moon-frames
-      - name: Check the yoi home pictures
-        run: swift scripts/check-home.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/Orbit/Views/HomeLook.swift moon-frames/home
       - uses: actions/upload-artifact@v4
         with:
           name: moon-frames

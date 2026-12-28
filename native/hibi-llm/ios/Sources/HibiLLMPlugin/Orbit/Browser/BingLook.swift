@@ -5,7 +5,7 @@ import WebKit
 /// 結果を取り出せなかったとき（ページの作りが変わった、確認の画面が出た、など）は、もとのページをそのまま見せる。
 enum BingLook {
     static func install(on controller: WKUserContentController) {
-        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        controller.addUserScript(WKUserScript(source: source.replacingOccurrences(of: "//HOME//", with: BingHome.script), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
     }
 
     static let source = #"""
@@ -51,6 +51,7 @@ enum BingLook {
       function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
       function pic(i) {
         if (!i) return '';
+        // iPhone 用のページは、画像を後から入れる空の箱（data-src つき）を置いている
         var s = i.getAttribute('data-src-hq') || i.getAttribute('data-src') || i.currentSrc || i.getAttribute('src') || '';
         return /^data:image\/(png|jpe?g|webp)/.test(s) && s.length > 400 ? s : /^data:/.test(s) ? '' : web(s);
       }
@@ -59,7 +60,7 @@ enum BingLook {
       // ---- ページから取り出す ----
       function images(root) {
         var seen = {}, o = [];
-        root.querySelectorAll('a.iusc[m], .iusc[m]').forEach(function (a) {
+        root.querySelectorAll('.iusc[m]').forEach(function (a) {
           var m = meta(a, 'm'), t = web(m.turl || ''), f = web(m.murl || '');
           if (!t || seen[t]) return; seen[t] = 1;
           o.push({ t: t, f: f, p: web(m.purl || ''), n: String(m.t || '').replace(/[\ue000\ue001]/g, '') });
@@ -73,37 +74,47 @@ enum BingLook {
           if (!u || !m.vt || seen[u]) return; seen[u] = 1;
           o.push({ u: u, n: String(m.vt), d: String(m.du || ''), t: pic(box && box.querySelector('img')), s: txt(box && box.querySelector('.mc_vtvc_meta_block')) });
         });
+        // iPhone 用のページ
+        root.querySelectorAll('.mc_vtvc[mmeta]').forEach(function (v) {
+          var m = meta(v, 'mmeta'), u = real(m.murl || m.pgurl || ''), n = v.querySelector('.mc_vtvc_title'), t = n && (n.getAttribute('title') || txt(n));
+          if (!u || !t || seen[u]) return; seen[u] = 1;
+          var s = []; v.querySelectorAll('.mc_vtvc_meta_row span').forEach(function (x) { var w = txt(x); if (w && !x.querySelector('span')) s.push(w); });
+          o.push({ u: u, n: t, d: txt(v.querySelector('.mc_bc_rc.items, .mc_bc_rc')), t: pic(v.querySelector('.mc_vtvc_th img, .mc_vtvc_th .rms_iac')) || web(m.turl || ''), s: s.slice(-2).concat(s.slice(0, -2)).join('・') });
+        });
         return o;
       }
-      function results() {
-        var o = { r: [], q: [], w: [], im: [], a: '', au: '', has: false, next: '' }, seen = {}, L = document.querySelectorAll('#b_results > li.b_algo');
-        if (!L.length) L = document.querySelectorAll('#b_results li.b_algo');
+      function results(D) {
+        D = D || document;
+        var o = { r: [], q: [], w: [], im: [], a: '', au: '', has: false, next: '' }, seen = {}, L = D.querySelectorAll('#b_results > li.b_algo');
+        if (!L.length) L = D.querySelectorAll('#b_results li.b_algo');
+        if (!L.length) L = D.querySelectorAll('#b_results > li:not(.b_ad)');
         L.forEach(function (li) {
           if (li.closest('.b_ad')) return;
-          var a = li.querySelector('h2 a[href]'), u = a && real(a.getAttribute('href')), n = txt(a);
-          if (!u || !n || seen[u]) return; seen[u] = 1;
+          // 題名とリンクの組み方は、パソコン用（題名の中にリンク）と iPhone 用（リンクの中に題名）で逆になっている
+          var t = li.querySelector('h2'), a = t && (t.querySelector('a[href]') || t.closest('a[href]') || li.querySelector('.b_algoheader a[href], a.tilk[href]')), u = a && real(a.getAttribute('href')), n = txt(t);
+          if (!u || /(^|\.)bing\.com$/.test(host(u)) || !n || seen[u]) return; seen[u] = 1;
           var p = li.querySelector('.b_caption p, p[class*="lineclamp"], p'), s = '';
           if (p) { p = p.cloneNode(true); p.querySelectorAll('.algoSlug_icon, script, style').forEach(function (x) { x.remove(); }); s = txt(p); }
-          var fav = li.querySelector('.tpic img, .wr_fav img, .tilk img, .b_tpcn img'), im = '';
-          li.querySelectorAll('img').forEach(function (i) { if (im || i === fav || i.closest('.tpic, .wr_fav, .tilk, .b_tpcn')) return; var w = +i.getAttribute('width') || i.naturalWidth || 0; if (w >= 60) im = pic(i); });
+          var fav = li.querySelector('.tpic img, .wr_fav img, .tilk img, .b_tpcn img, .tpic .rms_iac, .wr_fav .rms_iac'), im = '';
+          li.querySelectorAll('img, .rms_iac').forEach(function (i) { if (im || i === fav || i.closest('.tpic, .wr_fav, .tilk, .b_tpcn')) return; var w = +(i.getAttribute('width') || i.getAttribute('data-width')) || i.naturalWidth || 0; if (w >= 60) im = pic(i); });
           o.r.push({ u: u, n: n, s: s, h: txt(li.querySelector('.tptt')) || host(u), c: txt(li.querySelector('cite')).replace(/^https?:\/\/(www\.)?/, '') || host(u), i: pic(fav), im: im });
         });
         // 短い答え（Bing が大きく出している言葉だけ。ないときは作らない）
-        var top = document.querySelector('#b_results > li.b_ans.b_top, #b_results > li.b_ans:first-child, #b_pole .b_ans'), f = top && top.querySelector('.b_focusTextLarge, .b_focusTextMedium, .b_focusTextSmall, .rwrl');
+        var top = D.querySelector('#b_results > li.b_ans.b_top, #b_results > li.b_ans:first-child, #b_pole .b_ans'), f = top && top.querySelector('.b_focusTextLarge, .b_focusTextMedium, .b_focusTextSmall, .rwrl');
         if (f) { o.a = txt(f).slice(0, 220); var l = top.querySelector('a[href*="/ck/"], cite'); o.au = l && l.getAttribute('href') ? real(l.getAttribute('href')) : ''; if (/(^|\.)bing\.com$/.test(host(o.au))) o.au = ''; }
         o.has = !o.a && !!top && txt(top).length > 20;
         var qs = {};
-        document.querySelectorAll('#relatedQnAListDisplay .slide, .df_qnacontent').forEach(function (d) {
+        D.querySelectorAll('#relatedQnAListDisplay .slide, .df_qnacontent').forEach(function (d) {
           var q = txt(d.querySelector('.df_qntext')), a = txt(d.querySelector('.rwrl, .df_ansatt'));
           if (q && a && !qs[q] && o.q.length < 5) { qs[q] = 1; o.q.push([q, a.slice(0, 400)]); }
         });
         var ws = {};
-        document.querySelectorAll('.b_rs a[href], .b_rrsr a[href], #brsv3 a[href]').forEach(function (a) {
+        D.querySelectorAll('.b_rs a[href], .b_rrsr a[href], #brsv3 a[href]').forEach(function (a) {
           var w = ''; try { w = new URL(a.href, location.href).searchParams.get('q') || ''; } catch (e) {}
           if (w && w !== Q && !ws[w] && o.w.length < 8) { ws[w] = 1; o.w.push(w); }
         });
-        o.im = images(document).slice(0, 12);
-        var nx = document.querySelector('a.sb_pagN[href], a[class*="sb_pagN"][href]'); o.next = nx ? web(nx.getAttribute('href')) : '';
+        o.im = images(D).slice(0, 12);
+        var nx = D.querySelector('a.sb_pagN[href], a[class*="sb_pagN"][href]'); o.next = nx ? web(nx.getAttribute('href')) : '';
         return o;
       }
 
@@ -137,8 +148,14 @@ enum BingLook {
         '.g{columns:2;column-gap:4px;padding:16px 12px 0}.g button{display:block;width:100%;margin-bottom:4px;border-radius:10px;overflow:hidden;background:var(--ph);min-height:90px;break-inside:avoid}.g img{height:auto}',
         '.v{display:block;margin:18px 20px 26px}.v i{display:block;position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--ph)}.v em{position:absolute;right:12px;bottom:12px;font-style:normal;font-size:13px;line-height:26px;padding:0 10px;border-radius:13px;background:rgba(0,0,0,.6);color:#fff;font-variant-numeric:tabular-nums}.v b{display:block;margin:11px 0 4px;font-size:18px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}.v small{font-size:14px;color:var(--dim)}',
         '#im{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,0);color:#fff;visibility:hidden;transition:background .35s,visibility 0s .4s}#im.o{background:#000;visibility:visible;transition:background .35s}#im img{position:absolute;object-fit:contain;transition:.42s var(--sp)}#im div{position:absolute;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 96px);display:flex;gap:12px;align-items:center;opacity:0;transition:opacity .25s}#im.o div{opacity:1;transition-delay:.2s}#im span{flex:1;font-size:15px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#im a{flex:none;line-height:44px;padding:0 20px;border-radius:22px;background:#fff;color:#000;font-weight:600;font-size:15px}',
-        '#home{position:relative;height:100vh;height:100svh;min-height:480px;padding:0;overflow:hidden;background:#070707;color:#fff}#home canvas{position:absolute;inset:0;width:100%;height:100%}#cap{position:absolute;left:28px;top:max(92px,calc(env(safe-area-inset-top) + 70px))}#cap b{display:block;font-size:46px;line-height:1.08;letter-spacing:-.03em}#cap span{display:block;margin-top:8px;font-size:18px;opacity:.86}#lo{position:absolute;left:0;right:0;bottom:130px;padding:0 20px;display:grid;gap:14px}',
-        '#lo form,#lo a{display:flex;align-items:center;gap:12px;height:56px;border-radius:28px;padding:0 20px;background:rgba(24,19,12,.46);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 0 0 .5px rgba(255,255,255,.22)}#lo input{flex:1;height:56px;font-size:18px}#lo input::placeholder{color:#fff;opacity:.7}#lo a,#lo button{justify-content:center;font-weight:600}#lo button{line-height:44px;text-align:center;font-size:14px;font-weight:400;opacity:.8}',
+        '#home{position:relative;height:100vh;height:100svh;min-height:480px;padding:0;overflow:hidden;background:var(--bg)}#home>canvas{position:absolute;inset:0;width:100%;height:100%}#home #me{position:absolute;right:14px;top:max(58px,calc(env(safe-area-inset-top) + 8px));color:var(--ink);opacity:.8}',
+        '#cap{position:absolute;left:28px;right:28px;pointer-events:none}#cap b{display:block;font-weight:500;font-size:50px;line-height:1.1;letter-spacing:-.04em}#cap span{display:block;margin-top:8px;font-size:17px;line-height:1.4;color:light-dark(#6f6a61,#a19a8e)}#home>svg{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;visibility:hidden}',
+        '[data-look=water] #cap,[data-look=dial] #cap,[data-look=line] #cap{text-align:center}[data-look=water] #cap b{font-size:40px;font-weight:400;letter-spacing:-.02em}[data-look=water] #cap span{margin-top:4px}[data-look=dial] #cap b{font-size:26px;letter-spacing:-.01em}[data-look=dial] #cap span{font-size:15px;margin-top:2px}[data-look=line] #cap b{font-size:min(108px,27vw);font-weight:200;letter-spacing:-.04em;line-height:120px}[data-look=line] #cap span{margin-top:48px;font-size:16px}#home[data-look=dial]>svg{visibility:visible}',
+        '#home line{stroke-linecap:round;stroke:light-dark(#1b1a18,#f6f2ea)}#home line.k{stroke-linecap:butt;stroke:light-dark(#8a857b,#8d8779)}#home line.K{stroke-linecap:butt;stroke:light-dark(#1b1a18,#f3e3c4)}#home line.S{stroke:light-dark(#9a7436,#d9b981)}#home circle{fill:var(--bg);stroke:light-dark(#9a7436,#d9b981);stroke-width:.9}',
+        '#lo{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 92px);padding:0 20px}#fv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:22px;min-height:86px}#fv>*{display:block;text-align:center;font-size:12px;line-height:1.4}#fv>:active i{transform:scale(.93)}#fv span{display:block;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}',
+        '#fv i{display:grid;place-items:center;width:62px;height:62px;margin:0 auto;border-radius:18px;overflow:hidden;font:500 22px -apple-system,sans-serif;transition:transform .3s var(--sp);background:light-dark(linear-gradient(150deg,#fff,#f4f3f1),#0a0a0b);background:linear-gradient(150deg,light-dark(#fff,#1b1b1d),light-dark(#f4f3f1,#0a0a0b));box-shadow:inset 0 .7px 0 light-dark(#fff,rgba(255,240,214,.42)),inset 0 0 0 .7px light-dark(rgba(0,0,0,.09),rgba(255,255,255,.1)),0 8px 22px -6px light-dark(rgba(0,0,0,.16),rgba(0,0,0,.8))}[data-look=water] #fv i{border-radius:50%}#fv img{width:36px;height:36px;border-radius:9px;filter:grayscale(1)}#fv svg{opacity:.6;stroke-width:1.500}',
+        '#lo form{display:flex;align-items:center;gap:12px;height:54px;border-radius:27px;padding:0 20px}#lo form svg{opacity:.7}#lo input{flex:1;height:54px;font-size:17px}#lo input::placeholder{color:var(--ink);opacity:.6}',
+        '#pk{position:absolute;z-index:4;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 84px);border-radius:30px;padding:16px 0 8px;visibility:hidden;transform:translateY(120%);transition:transform .45s var(--sp),visibility .45s}.pk #pk{visibility:visible;transform:none}#pk div{display:flex;gap:10px;overflow-x:auto;padding:4px 16px;scrollbar-width:none}#pk div::-webkit-scrollbar{display:none}#pk div button{flex:none;width:96px;text-align:center;font-size:12px;line-height:1.4;color:var(--dim)}#pk canvas{display:block;width:88px;height:191px;margin:0 auto 7px;border-radius:15px;box-shadow:0 0 0 .5px var(--line)}#pk [aria-pressed=true]{color:var(--ink);font-weight:600}#pk [aria-pressed=true] canvas{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}#pk .ok{display:block;margin:4px auto 0;padding:0 30px;line-height:44px;font-weight:600}',
         '@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}'
       ].join('\n');
       function sheet(t) { var s = new CSSStyleSheet(); s.replaceSync(t); return s; }
@@ -153,7 +170,7 @@ enum BingLook {
         if (on && document.head && !document.querySelector('meta[name=viewport]')) document.head.appendChild(vp = h('meta', { name: 'viewport', content: 'width=device-width,initial-scale=1,viewport-fit=cover' }));
         if (!on && vp) { vp.setAttribute('content', 'width=980'); vp.remove(); vp = null; }
       }
-      var root = null, box = null, M = null, shown = '', given = false, light = 0, vp = null;
+      var root = null, box = null, M = null, shown = '', given = false, light = 0, vp = null, strips = null;
       function mount() {
         if (box) return;
         box = h('yoi-look'); root = box.attachShadow({ mode: 'open' }); root.adoptedStyleSheets = [sheet(CSS)];
@@ -277,10 +294,26 @@ enum BingLook {
           k.push(s);
         }
         o.r.slice(2).forEach(function (r) { k.push(row(r)); });
-        if (o.im.length > 5) { s = sec('ps', '画像'); var st = h('div', { 'class': 's' }, o.im.slice(3).map(shot)); s.appendChild(h('div', { 'class': 'sw' }, st)); bend(st); k.push(s); }
+        function strip(s, l) { var st = h('div', { 'class': 's' }, l.map(shot)); s.appendChild(h('div', { 'class': 'sw' }, st)); bend(st); }
+        if (o.im.length > 5) { s = sec('ps', '画像'); strip(s, o.im.slice(3)); k.push(s); }
+        else if (!o.im.length) { var ps = sec('ps'); k.push(ps); }
         if (o.w.length) { s = sec('w', 'つづけて調べる'); o.w.forEach(function (w) { s.appendChild(h('a', { href: '/search?q=' + encodeURIComponent(w) }, ic(LENS), h('span', { text: w }))); }); k.push(s); }
         if (o.next) k.push(h('a', { 'class': 'nx', href: o.next }, h('span', { text: 'つぎの結果' }), ic(NEXT)));
         frame(k);
+        // iPhone 用のページには画像が入っていないので、画像の検索から少しだけもらう
+        if (ps) (strips || (strips = moreImg(1))).then(function (l) { if (l.length > 5 && ps.isConnected) { ps.appendChild(h('h2', { text: '画像' })); strip(ps, l.slice(0, 12)); } }).catch(function () {});
+        if (!o.next && o.r.length > 3) further(o.r);
+      }
+      // 下まで来たら、つぎの結果を足す
+      function further(had) {
+        var end = h('div', { style: 'height:1px' }), wrap = M, seen = {}, n = 11, busy = false; had.forEach(function (r) { seen[r.u] = 1; });
+        wrap.appendChild(end);
+        var ob = new IntersectionObserver(function (e) {
+          if (!e[0].isIntersecting || busy) return; busy = true;
+          ask('/search?q=' + encodeURIComponent(Q) + '&first=' + n + '&FORM=PERE', results).then(function (o) {
+            var c = 0; o.r.forEach(function (r) { if (seen[r.u]) return; seen[r.u] = 1; c++; wrap.insertBefore(row(r), end); }); if (!c) throw 0; n += 10; busy = false; ob.unobserve(end); ob.observe(end);
+          }).catch(function () { ob.disconnect(); });
+        }, { rootMargin: '700px' }); ob.observe(end);
       }
       // 画像・動画は、下まで来たら続きを足す（Bing 自身の「続き」を同じように頼む）
       function grid(list, make, cls, more) {
@@ -300,26 +333,7 @@ enum BingLook {
         return h('a', { 'class': 'v', href: v.u }, h('i', null, i, v.d ? h('em', { text: v.d }) : null), h('b', { text: v.n }), h('small', { text: v.s || host(v.u) }));
       }
 
-      function home() {
-        mount(); var a = account(), d = new Date(), cv = h('canvas'), q = h('input', { name: 'q', type: 'search', placeholder: '検索', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': '検索する言葉' });
-        var form = h('form', { action: '/search' }, ic(LENS), q);
-        form.addEventListener('submit', function (e) { e.preventDefault(); if (q.value.trim()) location.href = '/search?q=' + encodeURIComponent(q.value.trim()); });
-        var w = h('main', { id: 'home' }, cv, h('div', { id: 'cap' }, h('b', { text: (d.getMonth() + 1) + '月' + d.getDate() + '日' }), h('span', { text: '日月火水木金土'.charAt(d.getDay()) + '曜日' })),
-          h('div', { id: 'lo' }, form, a.name ? h('a', { href: 'https://account.microsoft.com/' }, h('span', { text: a.name + ' でログイン中' })) : h('a', { href: a.url }, h('span', { text: 'Microsoftにログイン' })), h('button', { text: 'もとのページで見る', on: { click: original } })));
-        if (M) M.remove(); M = w; root.appendChild(w); cover(true); glow(cv);
-      }
-      // 粒子のある、真鍮色のゆっくりした光
-      function glow(c) {
-        var g = c.getContext('webgl', { antialias: false }); if (!g) return;
-        c.width = 420; c.height = 912; g.viewport(0, 0, 420, 912); var p = g.createProgram();
-        [[g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}'],
-         [g.FRAGMENT_SHADER, 'precision highp float;varying vec2 v;uniform float t;float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec2 u=vec2(v.x*.46,v.y);float a=n(u*1.7+38.7+t*.5),b=n(u*2.3+vec2(a*1.6,-t*.7)+16.4);float y=v.x*.72+(1.-v.y)*.62+(a-.5)*.85+(b-.5)*.35,f=smoothstep(.42,1.02,y)*(1.-smoothstep(1.04,1.5,y)*.75);f*=1.-.5*smoothstep(.7,.95,v.y);vec3 c=mix(mix(vec3(.027),vec3(.365,.29,.2),smoothstep(0.,.62,f)),vec3(.94,.863,.722),pow(f,3.2));c+=(h(floor(v*vec2(420.,912.))+82.)-.5)*mix(.06,.17,f);gl_FragColor=vec4(c*mix(.62,1.,smoothstep(0.,.3,v.y)),1.);}']
-        ].forEach(function (s) { var o = g.createShader(s[0]); g.shaderSource(o, s[1]); g.compileShader(o); g.attachShader(p, o); });
-        g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) return; g.useProgram(p);
-        g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); var l = g.getAttribLocation(p, 'a'); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 2, g.FLOAT, false, 0, 0);
-        var ut = g.getUniformLocation(p, 't'), last = -99, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-        (function go(t) { if (!still && !document.hidden) light = requestAnimationFrame(go); else if (!still) setTimeout(function () { light = requestAnimationFrame(go); }, 500); if (t - last < 40) return; last = t; g.uniform1f(ut, t / 16000); g.drawArrays(g.TRIANGLES, 0, 3); })(performance.now());
-      }
+//HOME//
 
       // ---- 進めかた ----
       if (plain) { addEventListener('DOMContentLoaded', pill); return; }

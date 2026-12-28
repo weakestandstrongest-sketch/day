@@ -25,6 +25,8 @@ public struct KeysConfig: Codable, Equatable {
     /// "dark" "light" "auto"
     public var look: String?
     public var photo: Bool?
+    /// 設定の印（変わるたびに変わる）。受け取ったことを、ひび手帳に知らせるのに使う
+    public var stamp: String?
     public var skin: KeysSkin?
     /// フリックの横の欄 "none" "emoji" "num" "edit" "phrase" "pick"
     public var side: String?
