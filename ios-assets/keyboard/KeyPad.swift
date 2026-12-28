@@ -27,6 +27,8 @@ struct Shape: Equatable {
     var side = "none", left = false, w: CGFloat = 1, text: CGFloat = 1, favs: [String] = [], phrases: [String] = []
     static let edits = ["←", "→", "先頭", "末尾", "コピー", "切る", "貼る", "1語⌫"]
     init() {}
+    /// 横の欄をしまって、フリックだけを幅いっぱいにした形
+    var alone: Shape { var s = self; s.side = "none"; s.left = false; s.w = 1; s.favs = []; s.phrases = []; return s }
     init(_ c: KeysConfig) {
         side = c.side ?? "none"; left = c.left ?? false; text = CGFloat(min(max(c.text ?? 1, 0.7), 1.4)); favs = Array((c.favs ?? []).prefix(8)); phrases = side == "phrase" ? Array((c.phrases ?? []).prefix(4)) : []
         w = CGFloat(min(max(c.keyW ?? 1, 0.6), 1)); if side != "none" { w = min(w, 0.82) }
@@ -100,11 +102,15 @@ final class KeyPad: UIView {
     var pressed: (() -> Void)?
     /// 決まったとき。2つ目は、くり返しの回数（0 が最初）
     var fire: ((KeyAct, String, Int) -> Void)?
+    /// 2本指でつまむ・広げる：始めを 1 とした指の間かくと、終わったか
+    var pinch: ((CGFloat, Bool) -> Void)?
+    private var pinching: (a: UITouch, b: UITouch, base: CGFloat)?
     /// 空白を押したまま動かして、カーソルを動かす
     var slide: ((Int) -> Void)?
 
     private var keys: [Key] = [], caps: [Cap] = []
-    private final class Hold { var i: Int; let at: CGPoint; var dir = 0; var timer: Timer?; var count = 0; var sliding = false; var moved: CGFloat = 0; init(_ i: Int, _ p: CGPoint) { self.i = i; at = p } }
+    private final class Hold { var i: Int; let at: CGPoint; let seq: Int; let began = Date(); weak var touch: UITouch?; var from = CGPoint.zero; var fired = false; var dir = 0; var timer: Timer?; var count = 0; var sliding = false; var moved: CGFloat = 0; init(_ i: Int, _ p: CGPoint, _ n: Int) { self.i = i; at = p; seq = n } }
+    private var count = 0
     private var holds: [UITouch: Hold] = [:]
     private let bubble = UILabel()
     private var cross: [UILabel] = []
@@ -230,13 +236,19 @@ final class KeyPad: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         // 次のキーを押したら、前に押していた字を先に決める（速く打っても順番が入れ替わらない）
-        for (t, h) in holds where !touches.contains(t) { if case .char = keys[h.i].act { finish(t, h) } }
+        // ほぼ同時に置いた2本は、つまむ動きかもしれないので、どちらかを離すまで待つ（順番は finish が守る）
+        if pinching != nil { return }
+        let many = holds.count > 1
+        for (t, h) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where !touches.contains(t) && (many || Date().timeIntervalSince(h.began) > Self.together) { if case .char = keys[h.i].act { finish(t, h) } }
+        let pair = !many && (holds.count + touches.count) == 2
+        if pair { for h in holds.values where keys[h.i].act == .del && !h.fired { h.timer?.invalidate(); later(h, 0.25) } }
         for t in touches {
             let p = t.location(in: self); guard let i = find(p) else { continue }
-            let h = Hold(i, p); holds[t] = h; pressed?(); effect(i)
+            count += 1
+            let h = Hold(i, p, count); h.touch = t; h.from = t.location(in: nil); holds[t] = h; pressed?(); effect(i)
             switch keys[i].act {
-            case .del, .cursor:
-                if keys[i].act == .del { fire?(.del, "", 0) }
+            case .del: later(h, pair ? 0.25 : 0.06)
+            case .cursor:
                 h.timer = Timer.scheduledTimer(withTimeInterval: 0.42, repeats: false) { [weak self, weak h] _ in self?.again(h) }
             case .char(let a):
                 show(h)
@@ -246,12 +258,40 @@ final class KeyPad: UIView {
         }
         paint()
     }
+    private static let together = 0.12
+    /// 消すキーは、ほんの少しだけ待ってから効く（つまもうとして触れただけのとき、字を消さない）
+    private func later(_ h: Hold, _ s: Double) {
+        h.timer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { [weak self, weak h] _ in
+            guard let self, let h, self.holds.values.contains(where: { $0 === h }) else { return }
+            self.erase(h); h.timer = Timer.scheduledTimer(withTimeInterval: 0.36, repeats: false) { [weak self, weak h] _ in self?.again(h) }
+        }
+    }
+    private func erase(_ h: Hold) { if !h.fired { h.fired = true; fire?(.del, "", 0) } }
+    /// 2本の指が、たがいに近づく（離れる）向きに、はっきり動いたら、つまむ動き。両手のフリックは、もっと短い時間で終わる
+    private func startPinch() -> Bool {
+        guard pinch != nil, holds.count == 2 else { return false }
+        let h = holds.values.sorted { $0.seq < $1.seq }
+        guard let s = h[0].touch, let t = h[1].touch, h[1].began.timeIntervalSince(h[0].began) < Self.together, Date().timeIntervalSince(h[1].began) > 0.15,
+              !h[0].sliding, !h[1].sliding, !h[0].fired, !h[1].fired else { return false }
+        let a = s.location(in: nil), b = t.location(in: nil), x = h[1].from.x - h[0].from.x, y = h[1].from.y - h[0].from.y, base = hypot(x, y)
+        guard base > 40 else { return false }
+        let u = ((a.x - h[0].from.x) * x + (a.y - h[0].from.y) * y) / base, v = -((b.x - h[1].from.x) * x + (b.y - h[1].from.y) * y) / base
+        guard u * v > 0, min(abs(u), abs(v)) > 6, abs(u + v) > 36 else { return false }
+        for o in h { o.timer?.invalidate() }; holds = [:]; hideBubbles(); paint()
+        pinching = (s, t, max(hypot(b.x - a.x, b.y - a.y), 1)); return true
+    }
+    private func pinched(_ end: Bool) {
+        guard let p = pinching else { return }
+        let a = p.a.location(in: nil), b = p.b.location(in: nil); if end { pinching = nil }
+        pinch?(hypot(b.x - a.x, b.y - a.y) / p.base, end)
+    }
     private func again(_ h: Hold?) {
         guard let h, holds.values.contains(where: { $0 === h }) else { return }
         h.count += 1; fire?(keys[h.i].act, h.dir == 3 ? "r" : "", h.count)
         h.timer = Timer.scheduledTimer(withTimeInterval: h.count > 16 ? 0.045 : 0.085, repeats: false) { [weak self, weak h] _ in self?.again(h) }
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if pinching != nil || startPinch() { pinched(false); return }
         for t in touches {
             guard let h = holds[t] else { continue }
             let p = t.location(in: self), dx = p.x - h.at.x, dy = p.y - h.at.y
@@ -269,14 +309,19 @@ final class KeyPad: UIView {
             }
         }
     }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { if let h = holds[t] { finish(t, h) } }; paint() }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let p = pinching { if touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; return }
+        for t in touches.sorted(by: { holds[$0]?.seq ?? 0 < holds[$1]?.seq ?? 0 }) { if let h = holds[t] { finish(t, h) } }; paint()
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
     private func finish(_ t: UITouch, _ h: Hold) {
+        // 先に押した字がまだ決まっていなければ、そちらから
+        for (u, o) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where o.seq < h.seq { if case .char = keys[o.i].act { finish(u, o) } else if keys[o.i].act == .del { erase(o) } }
         h.timer?.invalidate(); holds[t] = nil; hideBubbles()
         let k = keys[h.i]
         switch k.act {
         case .char: if let s = value(h) { fire?(k.act, s, 0) }
-        case .del: break
+        case .del: erase(h)
         case .cursor: if h.count == 0 { fire?(.cursor, h.dir == 3 ? "r" : "", 0) }
         case .space: if !h.sliding { fire?(.space, "", 0) }
         default: fire?(k.act, "", 0)
@@ -324,5 +369,5 @@ final class KeyPad: UIView {
         }
     }
     private func hideBubbles() { bubble.isHidden = true; cross.forEach { $0.isHidden = true } }
-    func release() { for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+    func release() { pinched(true); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
 }

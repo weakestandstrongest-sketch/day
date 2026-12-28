@@ -49,6 +49,7 @@ final class Main: UIViewController {
             let ok = (try? JSONSerialization.data(withJSONObject: o)).map { HibiGroup.write($0, HibiGroup.keysName) } ?? false
             UserDefaults.standard.set("groups=\(HibiGroup.folders.count) wrote=\(ok)", forKey: "shared")
         }
+        if !g.contains("-qwerty") { UserDefaults.standard.removeObject(forKey: "scale"); UserDefaults.standard.removeObject(forKey: "alone") }
         UserDefaults.standard.set(try? JSONEncoder().encode(c), forKey: "config")
         let w = UIWindow(frame: UIScreen.main.bounds); w.rootViewController = Main(); if c.look == "dark" { w.overrideUserInterfaceStyle = .dark } else { w.overrideUserInterfaceStyle = .light }; w.makeKeyAndVisible(); window = w
         return true

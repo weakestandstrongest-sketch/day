@@ -74,5 +74,24 @@ final class KeyUITests: XCTestCase {
             open(a); sleep(3); kana("わたしはあめかすき"); sleep(4); say("\(n) text=\(text) \(app.staticTexts["state"].label)"); shot(n)
         }
     }
+    /// 2本指でつまんで小さく・反対側へ・もとの大きさへ
+    func testPinch() {
+        for (n, a) in [("81", ["-fresh"]), ("85", ["-real", "-skin1", "-share", "pinch"])] {
+            open(a); kana("わたしは"); sleep(1); let was = text; let pad = app.descendants(matching: .any)["pad"].firstMatch; say("\(n) pad \(pad.exists ? "\(pad.frame)" : "none")"); guard pad.exists else { continue }
+            func after(_ t: String) { sleep(2); cache = [:]; say("\(n) \(t) pad=\(pad.frame) same=\(text == was) text=\(text)"); shot("\(n)-\(t)") }
+            pad.pinch(withScale: 0.5, velocity: -1); after("small")
+            kana("あめかすき"); tap("消す"); sleep(1); say("\(n) small text=\(text)"); tap("反対側に寄せる"); sleep(1); say("\(n) left pad=\(pad.frame)"); shot("\(n)-left")
+            tap("もとの大きさにもどす"); sleep(1); say("\(n) full pad=\(pad.frame)"); shot("\(n)-full")
+        }
+        // 横に数字：広げるとフリックだけ、ボタンで数字、つまむとまず数字、もう一度つまむと小さく
+        do {
+            open(["-side", "num", "-left"]); let pad = app.descendants(matching: .any)["pad"].firstMatch
+            func num() -> Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "7")).firstMatch.exists }
+            func look(_ t: String) { sleep(1); cache = [:]; say("86 \(t) num=\(num()) pad=\(pad.frame)"); shot("86-\(t)") }
+            look("start"); pad.pinch(withScale: 2, velocity: 1); look("wide"); kana("わたしはあめ"); sleep(1); say("86 wide text=\(text)")
+            tap("横の欄を出す"); look("tapped"); tap("7"); sleep(1); say("86 seven text=\(text)"); tap("横の欄をしまう"); look("hidden"); pad.pinch(withScale: 0.5, velocity: -1); look("back"); pad.pinch(withScale: 0.5, velocity: -1); look("small"); tap("もとの大きさにもどす"); look("end")
+        }
+        open(["-qwerty"]); let pad = app.descendants(matching: .any)["pad"].firstMatch; if pad.exists { pad.pinch(withScale: 0.5, velocity: -1); sleep(2); cache = [:]; for c in "yoru" { tap(String(c)) }; shot("89-qwerty"); say("89 pad=\(pad.frame) text=\(text)"); pad.pinch(withScale: 2.2, velocity: 1); sleep(2); say("89 wide pad=\(pad.frame)") }
+    }
     func testHeights() { for i in 0..<5 { open(["-real"]); sleep(2); tap("あ"); sleep(2); shot("6\(i)-height") } }
 }
