@@ -183,6 +183,8 @@ enum BingHome {
         }
         function lay() {
           var W = wrap.clientWidth, H = wrap.clientHeight, q = Math.min(2, devicePixelRatio || 1); if (!W || !H) return;
+          // 画面の高さ（innerHeight）は、yoi の下のバーの上まで。絵はバーの下まで描いて、検索らんはバーの上に置く
+          var under = H - innerHeight; wrap.style.setProperty('--bb', (under > 40 ? under + 12 : 104) + 'px');
           var top = me.offsetTop + 44; L = places(W, top, lo.offsetTop - 30);
           if (cv.width !== Math.round(W * q) || cv.height !== Math.round(H * q)) { cv.width = Math.round(W * q); cv.height = Math.round(H * q); }
           dial.style.cssText = 'top:' + (L.cy[2] - L.R) + 'px;width:' + L.R * 2 + 'px;height:' + L.R * 2 + 'px';
@@ -209,7 +211,7 @@ enum BingHome {
         }
         cv.addEventListener('click', function (e) { if (wrap.classList.contains('pk')) return wrap.classList.remove('pk'); if (k === 1 && !calm.matches) hit = { x: e.clientX, y: e.clientY, at: performance.now() }; });
         got({ look: now.look, favs: now.favs || [] }); sync();
-        new ResizeObserver(lay).observe(wrap); dark.addEventListener('change', function () { last = -99; pick.textContent = ''; if (wrap.classList.contains('pk')) chooser(); });
+        new ResizeObserver(lay).observe(wrap); addEventListener('resize', lay); dark.addEventListener('change', function () { last = -99; pick.textContent = ''; if (wrap.classList.contains('pk')) chooser(); });
         document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
         (function go(t) {
           if (given || !wrap.isConnected) return; light = requestAnimationFrame(go);
