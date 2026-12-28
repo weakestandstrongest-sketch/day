@@ -42,6 +42,7 @@ final class Main: UIViewController {
             if let d = im.jpegData(compressionQuality: 0.8) { HibiGroup.write(d, HibiGroup.keysPhoto) }
             KeyboardController.testPhoto = im
         }
+        if !g.contains("-share") { HibiGroup.remove(HibiGroup.keysName) } // 前の試験の設定を残さない
         // ひび手帳と同じ道すじ：App Group に置いたものを、本物のキーボードが読むか
         if let i = g.firstIndex(of: "-share") {
             c.stamp = g[i + 1]; var o = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(c))) as? [String: Any] ?? [:]; o["at"] = Date().timeIntervalSince1970
