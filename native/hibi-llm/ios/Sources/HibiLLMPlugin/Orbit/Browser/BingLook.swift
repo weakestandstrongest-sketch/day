@@ -147,7 +147,7 @@ enum BingLook {
         '.w a{display:flex;align-items:center;gap:14px;padding:0 20px;min-height:54px}.w svg{width:18px;height:18px;opacity:.45}.nx{display:flex;align-items:center;justify-content:center;gap:8px;height:54px;margin:26px 20px 0;border-radius:27px;box-shadow:inset 0 0 0 1px var(--line);font-weight:600}.nx svg{width:17px;height:17px}',
         '.g{columns:2;column-gap:4px;padding:16px 12px 0}.g button{display:block;width:100%;margin-bottom:4px;border-radius:10px;overflow:hidden;background:var(--ph);min-height:90px;break-inside:avoid}.g img{height:auto}',
         '.v{display:block;margin:18px 20px 26px}.v i{display:block;position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--ph)}.v em{position:absolute;right:12px;bottom:12px;font-style:normal;font-size:13px;line-height:26px;padding:0 10px;border-radius:13px;background:rgba(0,0,0,.6);color:#fff;font-variant-numeric:tabular-nums}.v b{display:block;margin:11px 0 4px;font-size:18px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}.v small{font-size:14px;color:var(--dim)}',
-        '#im{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,0);color:#fff;visibility:hidden;transition:background .35s,visibility 0s .4s}#im.o{background:#000;visibility:visible;transition:background .35s}#im img{position:absolute;object-fit:contain;transition:.42s var(--sp)}#im div{position:absolute;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 96px);display:flex;gap:12px;align-items:center;opacity:0;transition:opacity .25s}#im.o div{opacity:1;transition-delay:.2s}#im span{flex:1;font-size:15px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#im a{flex:none;line-height:44px;padding:0 20px;border-radius:22px;background:#fff;color:#000;font-weight:600;font-size:15px}',
+        '#im{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;overflow:hidden;touch-action:pinch-zoom;z-index:9;background:rgba(0,0,0,0);color:#fff;visibility:hidden;transition:background .35s,visibility 0s .4s}#im.o{background:#000;visibility:visible;transition:background .35s}#im img{position:absolute;object-fit:contain;transition:.42s var(--sp)}#im div{position:absolute;left:20px;right:20px;bottom:104px;display:flex;gap:12px;align-items:center;opacity:0;transition:opacity .25s}#im.o div{opacity:1;transition-delay:.2s}#im span{flex:1;font-size:15px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#im a{flex:none;line-height:44px;padding:0 20px;border-radius:22px;background:#fff;color:#000;font-weight:600;font-size:15px}',
         '#home{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;min-height:480px;padding:0;overflow:hidden;background:var(--bg)}#home>canvas{position:absolute;inset:0;width:100%;height:100%}#home #me{position:absolute;right:14px;top:max(58px,calc(env(safe-area-inset-top) + 8px));color:var(--ink);opacity:.8}',
         '#cap{position:absolute;left:28px;right:28px;pointer-events:none}#cap b{display:block;font-weight:500;font-size:50px;line-height:1.1;letter-spacing:-.04em}#cap span{display:block;margin-top:8px;font-size:17px;line-height:1.4;color:light-dark(#6f6a61,#a19a8e)}#home>svg{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;visibility:hidden}',
         '[data-look=water] #cap,[data-look=dial] #cap,[data-look=line] #cap{text-align:center}[data-look=water] #cap b{font-size:40px;font-weight:400;letter-spacing:-.02em}[data-look=water] #cap span{margin-top:4px}[data-look=dial] #cap b{font-size:26px;letter-spacing:-.01em}[data-look=dial] #cap span{font-size:15px;margin-top:2px}[data-look=line] #cap b{font-size:min(108px,27vw);font-weight:200;letter-spacing:-.04em;line-height:120px}[data-look=line] #cap span{margin-top:48px;font-size:16px}#home[data-look=dial]>svg{visibility:visible}',
@@ -212,12 +212,14 @@ enum BingLook {
         i.addEventListener('error', function () { b.remove(); }); return b;
       }
       function zoom(x, from) {
-        var o = root.getElementById('im'), a = from.getBoundingClientRect(), W = innerWidth, H = innerHeight - 170, r = (from.naturalWidth || 4) / (from.naturalHeight || 3);
-        var w = Math.min(W, H * r), t = w / r, big = h('img', { src: x.t, alt: x.n || '' });
+        var o = root.getElementById('im'), a = from.getBoundingClientRect(), big = h('img', { src: x.t, alt: x.n || '' });
         function at(l, y, w, h2, c) { big.style.cssText = 'left:' + l + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h2 + 'px;border-radius:' + c + 'px;object-fit:' + (c ? 'cover' : 'contain'); }
         at(a.left, a.top, a.width, a.height, 12); o.textContent = '';
         o.appendChild(big); o.appendChild(h('div', null, h('span', { text: x.n || host(x.p) }), x.p ? h('a', { href: x.p, text: 'ページをひらく' }) : null));
-        big.getBoundingClientRect(); o.classList.add('o'); at((W - w) / 2, Math.max(40, (H - t) / 2 + 30), w, t, 0);
+        // 題名とボタンは yoi の下のバーの上。画像は、その題名の上までに収める
+        var cap = o.lastChild, full = o.clientHeight, under = full - innerHeight; cap.style.bottom = (under > 40 ? under + 16 : 104) + 'px';
+        var W = o.clientWidth, H = cap.offsetTop - 28, r = (from.naturalWidth || 4) / (from.naturalHeight || 3), w = Math.min(W, H * r), t = w / r;
+        big.getBoundingClientRect(); o.classList.add('o'); at((W - w) / 2, 12 + (H - t) / 2, w, t, 0);
         if (x.f) { var f = new Image(); f.onload = function () { big.src = x.f; }; f.src = x.f; }
         o.onclick = function (e) { if (e.target.closest('a')) return; var b = from.getBoundingClientRect(); o.classList.remove('o'); at(b.left, b.top, b.width, b.height, 12); setTimeout(function () { if (!o.classList.contains('o')) o.textContent = ''; }, 420); };
       }
@@ -338,6 +340,13 @@ enum BingLook {
       // ---- 進めかた ----
       if (plain) { addEventListener('DOMContentLoaded', pill); return; }
       cover(true);
+      // Bing は、自分の検索らんを隠すために、開いた直後のページを少し下へ送る。人が触るまでは、いちばん上に置いておく
+      (function () {
+        var nav = performance.getEntriesByType('navigation')[0], back = nav && nav.type === 'back_forward', touched = false;
+        function top() { if (!touched && !given && scrollY > 0 && (!back || scrollY < 200)) scrollTo(0, 0); }
+        ['touchstart', 'wheel', 'keydown'].forEach(function (n) { addEventListener(n, function () { touched = true; }, { capture: true, passive: true, once: true }); });
+        addEventListener('scroll', top, { passive: true }); addEventListener('load', top);
+      })();
       function attempt(last) {
         if (given || !document.body) return false;
         document.body.inert = true;
