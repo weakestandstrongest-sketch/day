@@ -426,14 +426,16 @@ struct FloatingBar: View {
                 HStack { Spacer(); addBookmark(tab) }
                     .padding(.horizontal, 24)
             } else if !app.showDeck, tab?.isBlank ?? true, app.settings.tabGestures {
-                HStack {
+                // 点のホームのほかは、検索欄を横に長く
+                let wide = app.settings.homeLook != .dots
+                HStack(spacing: 10) {
                     round("archivebox", "アーカイブ") { app.showArchive = true }
-                    Spacer()
-                    pill(nil)
-                    Spacer()
+                    if !wide { Spacer() }
+                    pill(nil, wide: wide)
+                    if !wide { Spacer() }
                     round("gearshape", "設定") { app.showSettings = true }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, wide ? 18 : 24)
             } else if app.showDeck {
                 HStack(spacing: 10) {
                     round("archivebox", "アーカイブ") { app.showArchive = true }
@@ -498,7 +500,7 @@ struct FloatingBar: View {
     }
 
     /// 真ん中の長いボタン。小さくなったときはサイトの名前を出す
-    private func pill(_ tab: BrowserTab?, small: Bool = false) -> some View {
+    private func pill(_ tab: BrowserTab?, small: Bool = false, wide: Bool = false) -> some View {
         Button {
             guard !slid.recent else { return }
             if small { app.tabs.chromeCollapsed = false } else { Haptic.tap(); app.showCommandBar = true }
@@ -507,16 +509,21 @@ struct FloatingBar: View {
                 if small {
                     HStack(spacing: 5) {
                         if tab?.url?.scheme == "http" { Image(systemName: "lock.open.fill").foregroundStyle(.orange) }
-                        Text(URLParser.displayHost(tab?.url)).lineLimit(1)
+                        Text(URLParser.searchWords(tab?.url) ?? URLParser.displayHost(tab?.url)).lineLimit(1)
                     }
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 14)
                 } else {
-                    Image(systemName: app.tabs.isPrivate ? "eyeglasses" : "magnifyingglass").font(.system(size: 19, weight: .medium))
+                    HStack(spacing: 11) {
+                        Image(systemName: app.tabs.isPrivate ? "eyeglasses" : "magnifyingglass").font(.system(size: wide ? 17 : 19, weight: .medium))
+                        if wide { Text("検索").font(.system(size: 17)); Spacer(minLength: 0) }
+                    }
+                    .padding(.horizontal, wide ? 18 : 0)
+                    .opacity(wide ? 0.7 : 1)
                 }
             }
             .foregroundStyle(.primary)
-            .frame(minWidth: small ? 90 : 128, maxWidth: small ? 210 : 128)
+            .frame(minWidth: small ? 90 : 128, maxWidth: small ? 210 : wide ? .infinity : 128)
             .fixedSize(horizontal: small, vertical: false)
             .frame(height: small ? 30 : 50)
             .contentShape(Capsule())

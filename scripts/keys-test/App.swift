@@ -20,6 +20,15 @@ final class Main: UIViewController {
         let g = ProcessInfo.processInfo.arguments; var c = KeysConfig()
         c.layout = g.contains("-qwerty") ? "qwerty" : "flick"; c.look = g.contains("-light") ? "light" : "dark"; c.phrases = ["いまから帰る", "ありがとうございます！", "少し遅れます"]; c.words = [UserWord(w: "応用数理ゼミ", r: "おうようすうりぜみ")]; c.learn = false
         c.plans = [.init(d: "2099-01-05", t: "14:00", n: "ゼミ")]
+        if let i = g.firstIndex(of: "-side") { c.side = g[i + 1]; c.left = g.contains("-left"); c.keyW = 0.74; c.favs = ["😂", "👍", "😊", "🙏", "❤️", "✨", "😭", "🎉"]
+            var s = KeysSkin(); s.bg = ["24221FFF"]; s.key = "EFEAE0FF"; s.side = "FFFFFF26"; s.sideInk = "FFFFFFFF"; s.ink = "000000FF"; s.bar = "FFFFFFFF"; s.down = "E3B7BA6B"; s.edge = "FFFFFF00"; s.pop = "FFFFFFFF"; s.popInk = "000000FF"; s.acc = "E3B7BAFF"; s.accInk = "000000FF"; s.fn = "E3B7BAFF"; s.fnInk = "000000FF"; s.dark = true; s.r = 0.14; c.skin = s }
+        if g.contains("-big") { c.keyH = 1.2; c.text = 1.2 }
+        if g.contains("-skin1") { // グラデーション・明朝・輪
+            var s = KeysSkin(); s.bg = ["F3ECDDFF", "E6DAC3FF"]; s.ang = 0; s.key = "FFFAF0CC"; s.side = "FFFAF066"; s.ink = "000000FF"; s.bar = "000000FF"; s.down = "8C3B2A6B"; s.edge = "A09A8C4D"; s.pop = "EAE4D8FF"; s.popInk = "000000FF"; s.acc = "8C3B2AFF"; s.accInk = "FFFFFFFF"; s.dark = false; s.r = 0.08; s.font = "min"; s.fx = "ring"; c.skin = s
+        }
+        if g.contains("-skin2") { // 写真・丸ゴシック・粒
+            var s = KeysSkin(); s.bg = ["40304AFF"]; s.key = "FFFFFF2E"; s.side = "FFFFFF17"; s.ink = "FFFFFFFF"; s.bar = "FFFFFFFF"; s.down = "FFF1D86B"; s.edge = "FFFFFF42"; s.pop = "606777FF"; s.popInk = "FFFFFFFF"; s.acc = "FFF1D8FF"; s.accInk = "000000FF"; s.dark = true; s.r = 0.5; s.font = "maru"; s.fx = "spark"; c.skin = s
+        }
         if g.contains("-photo") {
             c.photo = true; c.dim = 0.3
             let im = UIGraphicsImageRenderer(size: CGSize(width: 1260, height: 1000)).image { x in

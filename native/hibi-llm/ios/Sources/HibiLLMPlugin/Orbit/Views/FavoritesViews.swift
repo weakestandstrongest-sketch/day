@@ -168,7 +168,7 @@ struct FavoritesListView: View {
                     }
                     .onMove { app.history.moveFavorites(from: $0, to: $1) }
                 } footer: {
-                    Text("上から順に、新しいタブに並びます。")
+                    Text("上の4つが、ホーム画面の下に並びます。")
                 }
                 Section {
                     Button { adding = true } label: { Label("URLを入力して追加", systemImage: "plus") }

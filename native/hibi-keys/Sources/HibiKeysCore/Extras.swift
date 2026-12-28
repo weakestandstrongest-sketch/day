@@ -1,6 +1,23 @@
 import Foundation
 
 /// アプリから受け取る設定（App Group の hibi-keys.json）
+/// きせかえ。色は "RRGGBBAA"。字の色を読みやすく決めるところまで、ひび手帳の側で済ませてある
+public struct KeysSkin: Codable, Equatable {
+    /// 地の色（2つ以上なら、ang の向きのグラデーション）。写真のときは、その下の色
+    public var bg: [String]?, ang: Double?
+    public var key: String?, side: String?, sideInk: String?, ink: String?, bar: String?, down: String?, edge: String?, pop: String?, popInk: String?, acc: String?, accInk: String?
+    /// 空白と改行の色（決めたときだけ）
+    public var fn: String?, fnInk: String?
+    /// 写真の上にかける色が黒か
+    public var dark: Bool?
+    /// 角のまるみ 0〜0.5（短い辺に対して）
+    public var r: Double?
+    /// "std" "maru" "min" "bold"
+    public var font: String?
+    /// 押したとき "none" "ring" "spark"
+    public var fx: String?
+    public init() {}
+}
 public struct KeysConfig: Codable, Equatable {
     public struct Plan: Codable, Equatable { public var d: String; public var t: String?; public var n: String; public init(d: String, t: String?, n: String) { self.d = d; self.t = t; self.n = n } }
     /// "flick" か "qwerty"
@@ -8,6 +25,15 @@ public struct KeysConfig: Codable, Equatable {
     /// "dark" "light" "auto"
     public var look: String?
     public var photo: Bool?
+    public var skin: KeysSkin?
+    /// フリックの横の欄 "none" "emoji" "num" "edit" "phrase" "pick"
+    public var side: String?
+    /// 横の欄を左に置く
+    public var left: Bool?
+    /// キーの幅・高さ・文字の大きさ（1 がふつう）
+    public var keyW: Double?, keyH: Double?, text: Double?
+    /// 横に出す絵文字
+    public var favs: [String]?
     /// 写真の上の暗さ 0〜1
     public var dim: Double?
     public var buzz: Bool?

@@ -24,6 +24,16 @@ enum URLParser {
         return components?.url
     }
 
+    /// Bing の結果を見ているときの、検索した言葉
+    static func searchWords(_ url: URL?) -> String? {
+        guard let url, let host = url.host?.lowercased(), host == "www.bing.com" || host == "bing.com",
+              ["/search", "/images/search", "/videos/search"].contains(url.path),
+              let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value else { return nil }
+        // 「+」は空白のこと
+        let words = q.replacingOccurrences(of: "+", with: url.query?.contains("%2B") == true ? "+" : " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty ? nil : words
+    }
+
     static func displayHost(_ url: URL?) -> String {
         guard let url else { return "" }
         var host = url.host ?? url.absoluteString

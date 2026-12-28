@@ -93,7 +93,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
-        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare(); HomePaint.prepare() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }

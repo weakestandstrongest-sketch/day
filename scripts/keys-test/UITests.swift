@@ -4,7 +4,7 @@ final class KeyUITests: XCTestCase {
     var app: XCUIApplication!
     func say(_ s: String) { let u = URL(fileURLWithPath: "/tmp/key/log.txt"); let d = (s + "\n").data(using: .utf8)!; if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(d); try? h.close() } else { try? d.write(to: u) } }
     func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/key/\(n).png")) }
-    func open(_ a: [String]) { continueAfterFailure = true; app = XCUIApplication(); app.launchArguments = a; app.launch(); sleep(4) }
+    func open(_ a: [String]) { continueAfterFailure = true; cache = [:]; app = XCUIApplication(); app.launchArguments = a; app.launch(); sleep(4) }
     var text: String { (app.textViews["field"].value as? String) ?? "?" }
     lazy var cache: [String: CGPoint] = [:]
     func at(_ l: String) -> CGPoint? {
@@ -45,6 +45,20 @@ final class KeyUITests: XCTestCase {
         open(["-photo", "-qwerty"]); for c in "kinoumitaeiga" { tap(String(c)) }; sleep(1); shot("23-photo")
         open(["-photo"]); tap("あ"); sleep(1); if let p = at("か") { co(p).press(forDuration: 0.6) }; shot("24-photo")
     }
+    func testSkin() {
+        for (n, g) in [("41-skin1", ["-skin1"]), ("43-skin2", ["-skin2", "-photo"])] {
+            open(g); kana("わたしはあめかすき"); sleep(1); shot(n); say("\(n) text=\(text) chips=\(chips())")
+            if let p = at("な") { co(p).press(forDuration: 0.7); shot(n + "-after") }
+        }
+        open(["-skin2", "-photo", "-qwerty"]); for c in "yoruniaruku" { tap(String(c)) }; sleep(1); shot("45-skin-qw"); tap("絵文字"); sleep(1); tap("定型文"); sleep(1); shot("46-skin-panel")
+    }
+    func testSide() {
+        open(["-side", "emoji"]); kana("わたしは"); tap("🎉"); tap("👍"); sleep(1); say("side emoji text=\(text)"); shot("51-emoji")
+        open(["-side", "num", "-left"]); kana("あと"); for c in "120" { tap(String(c)) }; kana("えん"); sleep(1); say("side num text=\(text) chips=\(chips())"); shot("52-num")
+        open(["-side", "edit"]); kana("あさ"); tap("決める"); tap("←"); kana("か"); tap("決める"); tap("末尾"); kana("た"); tap("決める"); say("side edit text=\(text)"); tap("1語⌫"); sleep(1); say("side word del text=\(text)"); shot("53-edit")
+        open(["-side", "phrase"]); tap("少し遅れます"); sleep(1); say("side phrase text=\(text)"); shot("54-phrase")
+        open(["-side", "pick", "-big"]); kana("あめ"); sleep(1); shot("55-pick"); co(CGPoint(x: app.frame.width * 0.87, y: app.frame.height * 0.8)).tap(); sleep(1); say("side pick text=\(text)"); shot("56-pick")
+    }
     func testReal() {
         open(["-real"]); sleep(3); shot("31-real"); let up = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "゛゜")).firstMatch.waitForExistence(timeout: 5); say("real keyboard shown=\(up)")
         shot("32-real"); if up { kana("わたしはあめかすき"); sleep(1); say("real text=\(text) chips=\(chips())") }
@@ -52,6 +66,7 @@ final class KeyUITests: XCTestCase {
             say("tree " + app.debugDescription.split(separator: "\n").filter { $0.contains("Keyboard") || $0.contains("Key") || $0.contains("Window") }.prefix(12).joined(separator: " / "))
             let w = app.frame.width, h = app.frame.height; for y in [0.72, 0.78, 0.84] { co(CGPoint(x: w * 0.5, y: h * y)).tap() }; sleep(1); say("real blind text=\(text)")
         }
-        shot("33-real"); sleep(10)
+        shot("33-real"); sleep(3)
     }
+    func testHeights() { for i in 0..<5 { open(["-real"]); sleep(2); tap("あ"); sleep(2); shot("6\(i)-height") } }
 }

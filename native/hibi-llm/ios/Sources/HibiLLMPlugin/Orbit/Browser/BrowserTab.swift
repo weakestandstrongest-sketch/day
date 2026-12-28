@@ -398,6 +398,7 @@ final class TabCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         if navigationAction.shouldPerformDownload { return .download }
         // リンクを、入っているアプリで開く（同じサイトの中の移動はそのまま。YouTube はいつも Orbit の中で開く）
         if SecurityPrefs.openInApps, mainFrame, navigationAction.navigationType == .linkActivated, !Self.sameSite(host, webView.url?.host),
+           !SignInPages.contains(host), !SignInPages.contains(webView.url?.host), !(host == "www.bing.com" && url.path.hasPrefix("/fd/auth")),
            !host.hasSuffix("youtube.com"), !host.hasSuffix("youtu.be"),
            await UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { return .cancel }
         return .allow

@@ -2,13 +2,15 @@ import UIKit
 import HibiKeysCore
 
 final class ClickView: UIInputView, UIInputViewAudioFeedback { var enableInputClicksWhenVisible: Bool { true } }
+/// 中身をのせる面。高さは、これの制約で決める
+final class Box: UIView { var laid: (() -> Void)?; override func layoutSubviews() { super.layoutSubviews(); laid?() } }
 
 @objc(KeyboardController)
 final class KeyboardController: UIInputViewController {
     private var config = KeysConfig()
     private var maker: Composer?
     private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); maker = c; return c }
-    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ok = UIButton(type: .system)
+    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
     private var tall: NSLayoutConstraint!
     /// いま本文に入っている（とこちらが思っている）字
     private var shown = ""
@@ -18,12 +20,17 @@ final class KeyboardController: UIInputViewController {
     private let barH: CGFloat = 46, pickH: CGFloat = 38
     private var hap: UIImpactFeedbackGenerator?
 
-    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = true; view = v; inputView = v }
+    private let box = Box()
+    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = false; view = v }
     override func viewDidLoad() {
         super.viewDidLoad()
-        photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous; photo.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { view.addSubview(v) }
-        shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; shade.layer.maskedCorners = photo.layer.maskedCorners; panel.isHidden = true
+        photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; box.layer.addSublayer(ground)
+        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { box.addSubview(v) }
+        box.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(box)
+        NSLayoutConstraint.activate([box.topAnchor.constraint(equalTo: view.topAnchor), box.leadingAnchor.constraint(equalTo: view.leadingAnchor), box.trailingAnchor.constraint(equalTo: view.trailingAnchor), box.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        box.laid = { [weak self] in self?.arrange() }
+        shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; panel.isHidden = true
         ok.setImage(UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal); ok.layer.cornerCurve = .continuous; ok.accessibilityLabel = "決める"
         ok.addAction(UIAction { [weak self] _ in self?.settle(); self?.redraw() }, for: .touchUpInside)
         tall = view.heightAnchor.constraint(equalToConstant: 310); tall.priority = .init(999); tall.isActive = true
@@ -55,24 +62,28 @@ final class KeyboardController: UIInputViewController {
         if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); if config.forget != nil { composer.kanji.forget(); composer.mixer.taught = [] } }
         if let c = maker, was != config { if was.learn != config.learn { settle(); maker = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
         photo.image = config.photo == true ? HibiGroup.folder.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent("hibi-keys.jpg").path) } : nil
-        pad.home = config.layout == "qwerty" ? .roman : .kana
+        pad.home = config.layout == "qwerty" ? .roman : .kana; pad.shape = Shape(config)
         panel.phrases = config.phrases ?? []
         hap = config.buzz != false && hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
         paint()
     }
     private func paint() {
         let dark: Bool = config.look == "dark" ? true : config.look == "light" ? false : textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let l = Look(dark: dark, photo: photo.image != nil)
-        view.overrideUserInterfaceStyle = config.look == "dark" ? .dark : config.look == "light" ? .light : .unspecified
+        let l = Look(dark: dark, photo: photo.image != nil, skin: config.skin)
+        view.overrideUserInterfaceStyle = config.skin != nil ? .unspecified : config.look == "dark" ? .dark : config.look == "light" ? .light : .unspecified
+        // きせかえの地：1色か、ang の向き（0 が上から下、時計まわり）のグラデーション
+        let g = l.ground; CATransaction.begin(); CATransaction.setDisableActions(true); ground.isHidden = g.isEmpty
+        if let a = g.first { ground.colors = (g.count > 1 ? g : [a, a]).map(\.cgColor); let t = (config.skin?.ang ?? 0) * .pi / 180, x = -sin(t) / 2, y = cos(t) / 2; ground.startPoint = CGPoint(x: 0.5 - x, y: 0.5 - y); ground.endPoint = CGPoint(x: 0.5 + x, y: 0.5 + y) }
+        CATransaction.commit()
         pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
-        photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = (dark ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
-        ok.tintColor = l.ink; ok.backgroundColor = l.key
-        view.backgroundColor = config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
+        photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
+        ok.tintColor = l.cap; ok.backgroundColor = l.key
+        view.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
     }
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
     override func viewWillAppear(_ a: Bool) {
-        super.viewWillAppear(a); load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
+        super.viewWillAppear(a); tall.isActive = true; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
     override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
@@ -84,11 +95,10 @@ final class KeyboardController: UIInputViewController {
         default: pad.page = pad.home
         }
     }
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-        let b = view.bounds, top: CGFloat = 4, wide = b.width > 560
-        tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) + 4
-        photo.frame = b; shade.frame = b
+    private func arrange() {
+        let b = box.bounds, top: CGFloat = 4, wide = b.width > 560
+        tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) + 4
+        photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
         pickBar.frame = CGRect(x: 0, y: top + barH, width: b.width, height: pickH)
         let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r
@@ -122,9 +132,9 @@ final class KeyboardController: UIInputViewController {
         let c = maker, s = c?.segs ?? []
         if let i = sel, i >= s.count { sel = nil }
         segBar.set(s, sel: sel); ok.isHidden = s.isEmpty
-        if s.isEmpty { offered = []; guessCount = 0; pickBar.set(Array((config.phrases ?? []).prefix(8))); return }
+        if s.isEmpty { offered = []; guessCount = 0; let p = Array((config.phrases ?? []).prefix(8)); pickBar.set(p); pad.picks = p; return }
         let i = sel ?? s.count - 1, g = sel == nil ? Array((c?.guesses ?? []).prefix(6)) : [], o = c?.options(i) ?? []
-        guessCount = g.count; offered = g + o
+        guessCount = g.count; offered = g + o; pad.picks = Array(offered.prefix(4).map(\.text))
         pickBar.set(offered.map(\.text), on: g.count + (o.firstIndex { $0.text == s[i].text } ?? -99))
     }
     private func choose(_ n: Int) {
@@ -162,12 +172,35 @@ final class KeyboardController: UIInputViewController {
         case .shift: pad.shift = pad.shift == 0 ? 1 : pad.shift == 1 && Date().timeIntervalSince(shiftAt) < 0.35 ? 2 : 0; shiftAt = Date()
         case .cursor: settle(); textDocumentProxy.adjustTextPosition(byCharacterOffset: s == "r" ? 1 : -1); redraw()
         case .globe: advanceToNextInputMode()
+        case .put(let t): sel = nil; c.typePlain(t); apply()
+        case .pick(let i): choose(i)
+        case .edit(let i): edit(i)
         case .page(let p): pad.shift = 0; pad.page = p
         case .panel:
             let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; panel.isHidden = false; pad.isHidden = true; panel.draw()
         }
     }
     private var shiftAt = Date.distantPast
+    /// 横の欄の「編集」。並びは Shape.edits。コピーと貼り付けには、フルアクセスがいる
+    private func edit(_ i: Int) {
+        settle(); let t = textDocumentProxy, a = t.documentContextBeforeInput ?? "", b = t.documentContextAfterInput ?? ""
+        switch i {
+        case 0: t.adjustTextPosition(byCharacterOffset: -1)
+        case 1: t.adjustTextPosition(byCharacterOffset: 1)
+        case 2: t.adjustTextPosition(byCharacterOffset: -a.count)
+        case 3: t.adjustTextPosition(byCharacterOffset: b.count)
+        case 4: if hasFullAccess, let s = t.selectedText { UIPasteboard.general.string = s }
+        case 5: if hasFullAccess, let s = t.selectedText { UIPasteboard.general.string = s; t.deleteBackward() }
+        case 6: if hasFullAccess, let s = UIPasteboard.general.string { t.insertText(s) }
+        default: // 1語：うしろの空白と、同じ種類の字の続きまで
+            func kind(_ c: Character) -> Int { let u = c.unicodeScalars.first!.value; return c.isWhitespace ? 0 : (0x3041...0x309F).contains(u) ? 1 : (0x30A0...0x30FF).contains(u) ? 2 : u < 0x250 && (c.isLetter || c.isNumber) ? 3 : c.isLetter ? 4 : 5 }
+            if t.selectedText?.isEmpty == false { t.deleteBackward(); break }
+            let r = Array(a.reversed()); var n = 0; while n < r.count, kind(r[n]) == 0 { n += 1 }
+            if n < r.count { let k = kind(r[n]); while n < r.count, kind(r[n]) == k { n += 1 } }
+            for _ in 0..<max(n, 1) { t.deleteBackward() }
+        }
+        redraw()
+    }
     private static let enters: [UIReturnKeyType: String] = [.go: "開く", .search: "検索", .google: "検索", .yahoo: "検索", .send: "送信", .done: "完了", .next: "次へ", .join: "参加", .continue: "続ける", .route: "経路"]
     /// ゛゜小：押すたびに変わる
     private static let turn: [Character: Character] = {
