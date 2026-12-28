@@ -7303,7 +7303,7 @@ function nbState0() {
   if (a && stack.length) {
     nbMode = 'app';
     const lt = top._light; // 相手の画面の明るさに合わせる（ダークのひび手帳の中の、白い Asterism など）
-    return { ...base, ...(lt === undefined ? {} : { scheme: lt ? 'light' : 'dark' }), tint: a.tint || (lt === undefined ? cssHex(r.getPropertyValue('--ink')) : lt ? '#111111' : '#ffffff'), tabs: a.tabs, selected: a.selected || '', fab: a.fab || 'plus', fabLabel: a.fabLabel || '', fabShown: !!a.fab, hidden: !!a.hidden };
+    return { ...base, ...(lt === undefined ? {} : { scheme: lt ? 'light' : 'dark', fabInk: lt ? '#ffffff' : '#111111' }), tint: a.tint || (lt === undefined ? cssHex(r.getPropertyValue('--ink')) : lt ? '#111111' : '#ffffff'), tabs: a.tabs, selected: a.selected || '', fab: a.fab || 'plus', fabLabel: a.fabLabel || '', fabShown: !!a.fab, hidden: !!a.hidden };
   }
   nbMode = 'main';
   return { ...base, tabs: TABDEF.map(([k, l]) => ({ key: k, title: l, symbol: NB_SYM[k] || 'circle' })), selected: st.tab, fab: jr ? 'pencil' : 'plus', fabLabel: jr ? '日記を書く' : '追加', fabShown: true, hidden: stack.length > 0 || other };
@@ -14283,6 +14283,7 @@ const APP_VER = 'hibi-v326';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.17.0';
 const HIBI_CHANGES = [
+  'Asterism：右下の「＋」が黒くつぶれて見えないのを直しました。黒いメモの一覧では、下のバーも黒に合う色になります',
   '「お財布」の名前を「Wallet」に変えました',
   'Wallet：「Walletの中身」で、払うアプリを指でつかんで上下に自由に動かせるようにしました（右の三本線か、名前の長押し）',
   'カメラを作り直しました。右下のカメラの絵を押すと、12台から選べます。色・光のにじみ・粒子まで、機種ごとに写りが違います',
