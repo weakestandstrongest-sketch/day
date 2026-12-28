@@ -94,6 +94,7 @@ struct CommandBarView: View {
                 .defaultScrollAnchor(.bottom)
                 .scrollIndicators(.hidden)
 
+                engines
                 HStack(spacing: 10) {
                     YoiMark(size: 22)
                     TextField("検索、URL、AIへの質問、/スキル", text: $text)
@@ -200,6 +201,34 @@ struct CommandBarView: View {
     }
 
     // MARK: Pieces
+
+    /// 検索エンジンの切り替え。検索の結果を見ているときは、同じ言葉でそのまま検索し直す
+    private var engines: some View {
+        let now = app.settings.searchEngine
+        return HStack(spacing: 4) {
+            ForEach(now == .duckDuckGo ? [.google, .bing, .duckDuckGo] : [SearchEngine.google, .bing]) { engine in
+                Button {
+                    guard engine != now else { return }
+                    app.settings.searchEngine = engine
+                    if isCurrentURL, let words = URLParser.searchWords(app.tabs.current?.url) { app.search(words); close() }
+                } label: {
+                    Text(engine.name)
+                        .font(.subheadline.weight(engine == now ? .semibold : .regular))
+                        .foregroundStyle(engine == now ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background { if engine == now { Capsule().fill(Color.primary.opacity(0.14)).padding(.vertical, 4) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(engine.name)で検索する")
+                .accessibilityAddTraits(engine == now ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .animation(.snappy(duration: 0.25), value: now)
+    }
 
     private func section<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
