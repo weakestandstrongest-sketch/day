@@ -22,7 +22,7 @@ final class KeyboardController: UIInputViewController {
     /// そのうち、カーソルより後ろにあるもの（途中の語を選んだとき）
     private var rest = ""
     /// 続けて押したときに変える字
-    private var cyc: (keys: [String], list: [String], n: Int, at: Date)?
+    private var cyc: (keys: [String], list: [String], n: Int, at: TimeInterval)?
     private var edited = Date.distantPast
     private var sel: Int?
     private var offered: [Pick] = [], guessCount = 0
@@ -145,7 +145,9 @@ final class KeyboardController: UIInputViewController {
         pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
         photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
         move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
-        view.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
+        // 小さくしたときの余白は、うしろが透けるように、色はキーのある面だけに塗る
+        view.backgroundColor = .clear; card.layer.cornerCurve = .continuous
+        card.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
     }
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
@@ -190,7 +192,7 @@ final class KeyboardController: UIInputViewController {
     private func arrange() {
         let all = box.bounds, top: CGFloat = 4, wide = all.width > 560, w = (all.width * scale).rounded()
         card.frame = CGRect(x: right ? all.width - w : 0, y: 0, width: w, height: all.height)
-        let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
+        card.layer.cornerRadius = scale < 1 ? 24 : 0; let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
         for (v, y) in [(grow, all.height / 2 - 30), (move, all.height / 2 + 30)] { v.isHidden = gap < 44 || live; v.bounds.size = CGSize(width: 44, height: 44); v.center = CGPoint(x: mid, y: y) }
         move.setImage(Self.sign(right ? "chevron.left" : "chevron.right"), for: .normal)
         if !live { let small = 1 - (1 - scale) * 0.5; tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) * small + 4 }
@@ -267,12 +269,12 @@ final class KeyboardController: UIInputViewController {
             sel = nil
             // 同じキーを続けて押したら、次の字に変える（か→き→く）。フリックや、間をあけたときは変えない
             if config.multi != false, ks.count > 1, s == ks[0] {
-                if let w = was, w.keys == ks, Date().timeIntervalSince(w.at) < 0.8 {
+                if let w = was, w.keys == ks, pad.beat.down - w.at < 0.6 {
                     let n = (w.n + 1) % w.list.count, x = w.list[n]
                     if !c.turnLast(w.list[w.n], x) { c.backspace(); if pad.page == .kana || x.first?.isNumber == true { c.typeKana(x) } else { c.typePlain(x) } }
-                    cyc = (ks, w.list, n, Date()); apply(); return
+                    cyc = (ks, w.list, n, pad.beat.up); apply(); return
                 }
-                cyc = (ks, Self.rounds[s] ?? ks.filter { !$0.isEmpty }, 0, Date())
+                cyc = (ks, Self.rounds[s] ?? ks.filter { !$0.isEmpty }, 0, pad.beat.up)
             }
             switch pad.page {
             case .roman: c.typeRoman(s == "ー" ? "-" : s)
