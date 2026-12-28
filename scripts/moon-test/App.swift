@@ -36,13 +36,13 @@ final class Base: UIViewController {
             for (t, u) in [("GitHub", "https://github.com/"), ("Python", "https://www.python.org/"), ("Node.js", "https://nodejs.org/"), ("とても長い名前のページです", "https://pypi.org/")] { m.history.addToSpeedDial(title: t, url: URL(string: u)!) }
             await wait(2)
             // Bing には行かず、同じ組み方の小さなページを、Bing の住所のページとして出す
-            func page(_ path: String, _ html: String) async {
+            @MainActor func page(_ path: String, _ html: String) async {
                 guard let w = m.tabs.current?.webView else { say("no tab"); return }
                 w.loadHTMLString("<html><head><title>t</title></head><body>\(html)</body></html>", baseURL: URL(string: "https://www.bing.com" + path)!); await wait(3.5)
             }
-            func js(_ s: String) async -> String {
+            @MainActor func js(_ s: String) async -> String {
                 guard let w = m.tabs.current?.webView else { return "-" }
-                do { return String(describing: try await w.callAsyncJavaScript(s, contentWorld: .defaultClient) ?? "nil") } catch { return "\(error)" }
+                do { return String(describing: try await w.callAsyncJavaScript(s, arguments: [:], in: nil, contentWorld: .defaultClient) ?? "nil") } catch { return "\(error)" }
             }
             m.openFromShelf(URL(string: "about:blank")!); await wait(2)
             for l in BingPicture.allCases { m.settings.bingPicture = l; await page("/", ""); await shot("bing-\(l.rawValue)")
