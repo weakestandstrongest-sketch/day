@@ -27,6 +27,8 @@ struct Shape: Equatable {
     var side = "none", left = false, w: CGFloat = 1, text: CGFloat = 1, favs: [String] = [], phrases: [String] = []
     static let edits = ["←", "→", "先頭", "末尾", "コピー", "切る", "貼る", "1語⌫"]
     init() {}
+    /// 横の欄をしまって、フリックだけを幅いっぱいにした形
+    var alone: Shape { var s = self; s.side = "none"; s.left = false; s.w = 1; s.favs = []; s.phrases = []; return s }
     init(_ c: KeysConfig) {
         side = c.side ?? "none"; left = c.left ?? false; text = CGFloat(min(max(c.text ?? 1, 0.7), 1.4)); favs = Array((c.favs ?? []).prefix(8)); phrases = side == "phrase" ? Array((c.phrases ?? []).prefix(4)) : []
         w = CGFloat(min(max(c.keyW ?? 1, 0.6), 1)); if side != "none" { w = min(w, 0.82) }

@@ -29,6 +29,10 @@ final class KeyboardController: UIInputViewController {
     /// キーボードの中身。つまむと、この面だけが小さくなって、右か左に寄る
     private let card = UIView(), move = UIButton(type: .system), grow = UIButton(type: .system)
     private var scale = CGFloat(1), right = true, pinchFrom: CGFloat?
+    /// 横の欄（数字など）をしまって、フリックだけを大きく出しているか。候補の段の端のボタンか、2本指で広げて切り替える
+    private var alone = UserDefaults.standard.bool(forKey: "alone"), used = false
+    private let swap = UIButton(type: .system)
+    private var canSwap: Bool { pad.home == .kana && (pad.page == .kana || pad.page == .digits) && Shape(config).w < 0.99 }
     private static let least: CGFloat = 0.62, most: CGFloat = 0.88
     override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = false; view = v }
     override func viewDidLoad() {
@@ -40,10 +44,14 @@ final class KeyboardController: UIInputViewController {
         for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
         move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
         grow.addAction(UIAction { [weak self] _ in self?.resize(1) }, for: .touchUpInside)
-        pad.accessibilityIdentifier = "pad"
+        pad.accessibilityIdentifier = "pad"; swap.isHidden = true; card.addSubview(swap)
+        swap.addAction(UIAction { [weak self] _ in guard let self else { return }; self.show(alone: !self.alone) }, for: .touchUpInside)
         pad.pinch = { [weak self] r, end in
             guard let self else { return }
             let from = self.pinchFrom ?? self.scale; self.pinchFrom = end ? nil : from
+            // ふつうの大きさから：広げると横の欄をしまい、しまっているときにつまむと、まず欄を出す（そこから先は、次につまんだとき小さく）
+            if from == 1, self.canSwap, !self.used, self.alone ? r < 0.85 : r > 1.15 { self.used = true; self.show(alone: !self.alone) }
+            if self.used || (from == 1 && self.canSwap && self.alone) { if end { self.used = false; self.arrange() }; return }
             let s = min(max(from * r, Self.least), 1)
             // 指の動きのあいだは幅だけ。高さは、離してから1回で変える（下のアプリが何度も並べ直さないように）
             if end { self.resize(s > (Self.most + 1) / 2 ? 1 : min(s, Self.most)) } else { self.scale = s; self.arrange() }
@@ -83,7 +91,7 @@ final class KeyboardController: UIInputViewController {
         if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); if config.forget != nil { composer.kanji.forget(); composer.mixer.taught = [] } }
         if let m = Self.made, was != config { let c = m.c; if m.learn != (config.learn != false) { settle(); Self.made = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
         photo.image = config.photo == true ? picture() : nil
-        pad.home = config.layout == "qwerty" ? .roman : .kana; pad.shape = Shape(config)
+        pad.home = config.layout == "qwerty" ? .roman : .kana; fit()
         panel.phrases = config.phrases ?? []
         hap = config.buzz != false && hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
         paint()
@@ -126,7 +134,7 @@ final class KeyboardController: UIInputViewController {
         CATransaction.commit()
         pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
         photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
-        move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; ok.tintColor = l.cap; ok.backgroundColor = l.key
+        move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
         view.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
     }
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
@@ -144,8 +152,15 @@ final class KeyboardController: UIInputViewController {
         case .numberPad, .decimalPad, .phonePad, .numbersAndPunctuation, .asciiCapableNumberPad: pad.page = pad.home == .kana ? .digits : .sym
         default: pad.page = pad.home
         }
+        box.setNeedsLayout()
     }
     private static func sign(_ n: String) -> UIImage? { UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)) }
+    private func fit() { let s = Shape(config); pad.shape = alone ? s.alone : s; box.setNeedsLayout() }
+    private func show(alone on: Bool) {
+        alone = on; UserDefaults.standard.set(on, forKey: "alone")
+        UIView.transition(with: pad, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.fit(); self.pad.layoutIfNeeded() }
+        arrange()
+    }
     /// 大きさと寄せる側を決めて、覚えておく
     private func resize(_ s: CGFloat) {
         scale = s; UserDefaults.standard.set(Double(s), forKey: "scale"); UserDefaults.standard.set(right, forKey: "right")
@@ -161,7 +176,10 @@ final class KeyboardController: UIInputViewController {
         if !live { let small = 1 - (1 - scale) * 0.5; tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) * small + 4 }
         photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
-        pickBar.frame = CGRect(x: 0, y: top + barH, width: b.width, height: pickH)
+        let on = canSwap, left = config.left == true, e: CGFloat = on ? 44 : 0
+        pickBar.frame = CGRect(x: left ? e : 0, y: top + barH, width: b.width - e, height: pickH)
+        swap.isHidden = !on; swap.frame = CGRect(x: left ? 0 : b.width - 44, y: top + barH - 3, width: 44, height: 44)
+        if on { swap.setImage(Self.sign(left ? "sidebar.left" : "sidebar.right"), for: .normal); swap.accessibilityLabel = alone ? "横の欄を出す" : "横の欄をしまう" }
         let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r
     }
 
@@ -236,7 +254,7 @@ final class KeyboardController: UIInputViewController {
         case .put(let t): sel = nil; c.typePlain(t); apply()
         case .pick(let i): choose(i)
         case .edit(let i): edit(i)
-        case .page(let p): pad.shift = 0; pad.page = p
+        case .page(let p): pad.shift = 0; pad.page = p; box.setNeedsLayout()
         case .panel:
             let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; panel.isHidden = false; pad.isHidden = true; panel.draw()
         }
