@@ -8,7 +8,7 @@ final class KeyboardController: UIInputViewController {
     private var config = KeysConfig()
     private var maker: Composer?
     private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); maker = c; return c }
-    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ok = UIButton(type: .system)
+    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
     private var tall: NSLayoutConstraint!
     /// いま本文に入っている（とこちらが思っている）字
     private var shown = ""
@@ -22,6 +22,7 @@ final class KeyboardController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous; photo.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.maskedCorners = photo.layer.maskedCorners; ground.isHidden = true; view.layer.addSublayer(ground)
         for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { view.addSubview(v) }
         shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; shade.layer.maskedCorners = photo.layer.maskedCorners; panel.isHidden = true
         ok.setImage(UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal); ok.layer.cornerCurve = .continuous; ok.accessibilityLabel = "決める"
@@ -62,12 +63,16 @@ final class KeyboardController: UIInputViewController {
     }
     private func paint() {
         let dark: Bool = config.look == "dark" ? true : config.look == "light" ? false : textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let l = Look(dark: dark, photo: photo.image != nil)
-        view.overrideUserInterfaceStyle = config.look == "dark" ? .dark : config.look == "light" ? .light : .unspecified
+        let l = Look(dark: dark, photo: photo.image != nil, skin: config.skin)
+        view.overrideUserInterfaceStyle = config.skin != nil ? .unspecified : config.look == "dark" ? .dark : config.look == "light" ? .light : .unspecified
+        // きせかえの地：1色か、ang の向き（0 が上から下、時計まわり）のグラデーション
+        let g = l.ground; CATransaction.begin(); CATransaction.setDisableActions(true); ground.isHidden = g.isEmpty
+        if let a = g.first { ground.colors = (g.count > 1 ? g : [a, a]).map(\.cgColor); let t = (config.skin?.ang ?? 0) * .pi / 180, x = -sin(t) / 2, y = cos(t) / 2; ground.startPoint = CGPoint(x: 0.5 - x, y: 0.5 - y); ground.endPoint = CGPoint(x: 0.5 + x, y: 0.5 + y) }
+        CATransaction.commit()
         pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
-        photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = (dark ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
-        ok.tintColor = l.ink; ok.backgroundColor = l.key
-        view.backgroundColor = config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
+        photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
+        ok.tintColor = l.cap; ok.backgroundColor = l.key
+        view.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
     }
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
@@ -88,7 +93,7 @@ final class KeyboardController: UIInputViewController {
         super.viewWillLayoutSubviews()
         let b = view.bounds, top: CGFloat = 4, wide = b.width > 560
         tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) + 4
-        photo.frame = b; shade.frame = b
+        photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
         pickBar.frame = CGRect(x: 0, y: top + barH, width: b.width, height: pickH)
         let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r

@@ -1,4 +1,5 @@
 import UIKit
+import HibiKeysCore
 
 enum KeyAct: Equatable {
     case char([String])            // 中・左・上・右・下
@@ -16,14 +17,38 @@ struct Key {
     var frame: CGRect = .zero      // 0〜1 の割合
 }
 
+/// 色と形。きせかえ（KeysSkin）があればそれ、なければ標準の白か黒
 struct Look {
-    var dark: Bool, photo: Bool
-    var ink: UIColor { dark ? .white : .black }
-    var dim: UIColor { ink.withAlphaComponent(0.56) }
-    var key: UIColor { photo ? UIColor(white: dark ? 1 : 1, alpha: dark ? 0.17 : 0.55) : dark ? UIColor(white: 1, alpha: 0.15) : .white }
-    var side: UIColor { photo ? UIColor(white: dark ? 0 : 1, alpha: 0.28) : dark ? UIColor(white: 1, alpha: 0.07) : UIColor(white: 0, alpha: 0.07) }
-    var down: UIColor { dark ? UIColor(white: 1, alpha: 0.38) : UIColor(white: 0, alpha: 0.2) }
-    var edge: UIColor { UIColor(white: 1, alpha: photo ? 0.26 : dark ? 0.1 : 0) }
+    var dark: Bool, photo: Bool, skin: KeysSkin? = nil
+    private func own(_ h: String?) -> UIColor? {
+        guard let h, h.count == 8, let v = UInt32(h, radix: 16) else { return nil }
+        return UIColor(red: CGFloat(v >> 24) / 255, green: CGFloat(v >> 16 & 255) / 255, blue: CGFloat(v >> 8 & 255) / 255, alpha: CGFloat(v & 255) / 255)
+    }
+    /// 地の上の字（上の2段）
+    var ink: UIColor { own(skin?.bar) ?? (dark ? .white : .black) }
+    /// キーの上の字
+    var cap: UIColor { own(skin?.ink) ?? (dark ? .white : .black) }
+    var dim: UIColor { ink.withAlphaComponent(skin == nil ? 0.56 : 0.72) }
+    var capDim: UIColor { cap.withAlphaComponent(skin == nil ? 0.56 : 0.72) }
+    var key: UIColor { own(skin?.key) ?? (photo ? UIColor(white: 1, alpha: dark ? 0.17 : 0.55) : dark ? UIColor(white: 1, alpha: 0.15) : .white) }
+    var side: UIColor { own(skin?.side) ?? (photo ? UIColor(white: dark ? 0 : 1, alpha: 0.28) : dark ? UIColor(white: 1, alpha: 0.07) : UIColor(white: 0, alpha: 0.07)) }
+    var down: UIColor { own(skin?.down) ?? (dark ? UIColor(white: 1, alpha: 0.38) : UIColor(white: 0, alpha: 0.2)) }
+    var edge: UIColor { own(skin?.edge) ?? UIColor(white: 1, alpha: photo ? 0.26 : dark ? 0.1 : 0) }
+    var pop: UIColor { own(skin?.pop) ?? (dark ? UIColor(white: 0.26, alpha: 1) : .white) }
+    var popInk: UIColor { own(skin?.popInk) ?? (dark ? .white : .black) }
+    var accent: UIColor { own(skin?.acc) ?? .systemBlue }
+    var accentInk: UIColor { own(skin?.accInk) ?? .white }
+    var ground: [UIColor] { (skin?.bg ?? []).compactMap(own) }
+    /// 角のまるみ
+    func round(_ s: CGSize) -> CGFloat { skin?.r.map { CGFloat($0) * min(s.width, s.height) } ?? 9 }
+    func font(_ size: CGFloat, _ w: UIFont.Weight = .regular) -> UIFont {
+        switch skin?.font {
+        case "maru": return UIFont(name: "HiraMaruProN-W4", size: size * 0.96) ?? .systemFont(ofSize: size, weight: w)
+        case "min": return UIFont(name: w == .regular ? "HiraMinProN-W3" : "HiraMinProN-W6", size: size * 0.98) ?? .systemFont(ofSize: size, weight: w)
+        case "bold": return .systemFont(ofSize: size, weight: .bold)
+        default: return .systemFont(ofSize: size, weight: w)
+        }
+    }
 }
 
 final class Cap: UIView {
@@ -44,7 +69,7 @@ final class Cap: UIView {
 
 /// キーの面。指を何本でも同時に受け取る
 final class KeyPad: UIView {
-    var look = Look(dark: true, photo: false) { didSet { paint() } }
+    var look = Look(dark: true, photo: false) { didSet { if look.skin?.font != oldValue.skin?.font { relabel() } else { paint() }; setNeedsLayout() } }
     var page: Page = .kana { didSet { if page != oldValue { build() } } }
     var shift = 0 { didSet { if shift != oldValue { relabel() } } } // 0 なし・1 次の1字・2 ずっと
     var showGlobe = false { didSet { if showGlobe != oldValue { build() } } }
@@ -136,8 +161,8 @@ final class KeyPad: UIView {
             if case .char(let a) = k.act, shift > 0, a[0].count == 1, a[0].first!.isASCII { t = a[0].uppercased() }
             if k.act == .enter { t = enterName }
             c.label.text = k.symbol == nil ? t : ""; c.sub.text = k.sub
-            c.label.font = k.side && !(k.label.count == 1) ? .systemFont(ofSize: 15, weight: .medium) : .systemFont(ofSize: wide ? 24 : 22)
-            c.sub.font = .systemFont(ofSize: 10, weight: .medium)
+            c.label.font = k.side && !(k.label.count == 1) ? look.font(15, .medium) : look.font(wide ? 24 : 22)
+            c.sub.font = look.font(10, .medium)
             c.isAccessibilityElement = true; c.accessibilityTraits = .keyboardKey; c.accessibilityLabel = k.symbol == nil ? t : ["delete.left": "消す", "face.smiling": "絵文字", "globe": "次のキーボード", "shift": "シフト"][k.symbol!] ?? "カーソル"
             let name = k.act == .shift ? (shift == 2 ? "capslock.fill" : shift == 1 ? "shift.fill" : "shift") : k.symbol
             c.icon.image = name.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)) }
@@ -147,15 +172,14 @@ final class KeyPad: UIView {
     private func paint() {
         for (i, c) in caps.enumerated() {
             let k = keys[i], on = holds.values.contains { $0.i == i }, blue = k.act == .enter && enterBlue
-            c.backgroundColor = on ? look.down : blue ? .systemBlue : k.side ? look.side : look.key
-            c.label.textColor = blue ? .white : look.ink; c.sub.textColor = look.dim; c.icon.tintColor = look.ink; c.layer.borderColor = look.edge.cgColor
+            c.backgroundColor = on ? look.down : blue ? look.accent : k.side ? look.side : look.key
+            c.label.textColor = blue ? look.accentInk : look.cap; c.sub.textColor = look.capDim; c.icon.tintColor = look.cap; c.layer.borderColor = look.edge.cgColor
         }
-        let b = look.dark ? UIColor(white: 0.26, alpha: 1) : .white
-        bubble.backgroundColor = b; bubble.textColor = look.ink
-        for l in cross { l.backgroundColor = b; l.textColor = look.ink }
+        bubble.backgroundColor = look.pop; bubble.textColor = look.popInk; bubble.font = look.font(28)
+        for l in cross { l.backgroundColor = look.pop; l.textColor = look.popInk; l.font = look.font(21, .medium) }
     }
     private func rect(_ i: Int) -> CGRect { let f = keys[i].frame, b = bounds; return CGRect(x: f.minX * b.width, y: f.minY * b.height, width: f.width * b.width, height: f.height * b.height) }
-    override func layoutSubviews() { super.layoutSubviews(); for (i, c) in caps.enumerated() { c.frame = rect(i).insetBy(dx: wide ? 3 : 2.5, dy: wide ? 3 : 3.5) } }
+    override func layoutSubviews() { super.layoutSubviews(); for (i, c) in caps.enumerated() { c.frame = rect(i).insetBy(dx: wide ? 3 : 2.5, dy: wide ? 3 : 3.5); c.layer.cornerRadius = look.round(c.frame.size) } }
 
     // ---- 指
     private func find(_ p: CGPoint) -> Int? {
@@ -170,7 +194,7 @@ final class KeyPad: UIView {
         for (t, h) in holds where !touches.contains(t) { if case .char = keys[h.i].act { finish(t, h) } }
         for t in touches {
             let p = t.location(in: self); guard let i = find(p) else { continue }
-            let h = Hold(i, p); holds[t] = h; pressed?()
+            let h = Hold(i, p); holds[t] = h; pressed?(); effect(i)
             switch keys[i].act {
             case .del, .cursor:
                 if keys[i].act == .del { fire?(.del, "", 0) }
@@ -238,7 +262,28 @@ final class KeyPad: UIView {
         for i in 0..<5 { let l = cross[i]; l.isHidden = i >= a.count || a[i].isEmpty; if l.isHidden { continue }; l.text = a[i]; l.frame = r.offsetBy(dx: off[i].x * (r.width + 2), dy: off[i].y * (r.height + 2)); bringSubviewToFront(l) }
         mark(h)
     }
-    private func mark(_ h: Hold) { let b = look.dark ? UIColor(white: 0.26, alpha: 1) : UIColor.white; for (i, l) in cross.enumerated() { l.backgroundColor = i == h.dir ? .systemBlue : b; l.textColor = i == h.dir ? .white : look.ink } }
+    private func mark(_ h: Hold) { for (i, l) in cross.enumerated() { l.backgroundColor = i == h.dir ? look.accent : look.pop; l.textColor = i == h.dir ? look.accentInk : look.popInk } }
+    /// きせかえの「押したとき」：キーから輪がひろがる／粒がはじける。描くのは押したときだけで、終わったら消す
+    private func effect(_ i: Int) {
+        guard let fx = look.skin?.fx, fx != "none", !UIAccessibility.isReduceMotionEnabled, (layer.sublayers?.filter { $0.name == "fx" }.count ?? 0) < 60 else { return }
+        let r = rect(i), c = CGPoint(x: r.midX, y: r.midY), color = look.accent.cgColor
+        func run(_ l: CALayer, _ a: [CABasicAnimation], _ t: Double) {
+            l.name = "fx"; l.position = c; l.opacity = 0; layer.addSublayer(l)
+            let g = CAAnimationGroup(); g.animations = a; g.duration = t; g.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            CATransaction.begin(); CATransaction.setCompletionBlock { l.removeFromSuperlayer() }; l.add(g, forKey: "fx"); CATransaction.commit()
+        }
+        func anim(_ k: String, _ a: Any, _ b: Any) -> CABasicAnimation { let x = CABasicAnimation(keyPath: k); x.fromValue = a; x.toValue = b; return x }
+        if fx == "ring" {
+            let l = CAShapeLayer(), d = min(r.width, r.height); l.bounds = CGRect(x: 0, y: 0, width: d, height: d); l.path = CGPath(ellipseIn: l.bounds, transform: nil); l.fillColor = nil; l.strokeColor = color; l.lineWidth = 2
+            run(l, [anim("transform.scale", 0.5, 2.1), anim("opacity", 0.9, 0), anim("lineWidth", 3, 0.4)], 0.5)
+        } else {
+            for n in 0..<7 {
+                let l = CALayer(), a = Double(n) / 7 * 2 * .pi + .random(in: -0.35...0.35), d = Double.random(in: 26...52), s = CGFloat.random(in: 3...6)
+                l.bounds = CGRect(x: 0, y: 0, width: s, height: s); l.cornerRadius = s / 2; l.backgroundColor = color
+                run(l, [anim("position", NSValue(cgPoint: c), NSValue(cgPoint: CGPoint(x: c.x + cos(a) * d, y: c.y + sin(a) * d))), anim("opacity", 1, 0), anim("transform.scale", 1, 0.3)], 0.48)
+            }
+        }
+    }
     private func hideBubbles() { bubble.isHidden = true; cross.forEach { $0.isHidden = true } }
     func release() { for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
 }

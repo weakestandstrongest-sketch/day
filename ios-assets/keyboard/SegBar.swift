@@ -25,7 +25,7 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
         var x: CGFloat = 8; let h = bounds.height
         for (i, s) in segs.enumerated() {
             let v = UIView(), t = UILabel(), r = UILabel()
-            t.text = s.text.replacingOccurrences(of: "\n", with: "⏎"); t.font = .systemFont(ofSize: 18); t.textColor = look.ink; r.text = s.ruby ?? ""; r.font = .systemFont(ofSize: 9.5); r.textColor = look.dim; r.textAlignment = .center; t.textAlignment = .center
+            t.text = s.text.replacingOccurrences(of: "\n", with: "⏎"); t.font = look.font(18); t.textColor = i == sel ? look.cap : look.ink; r.text = s.ruby ?? ""; r.font = look.font(9.5); r.textColor = i == sel ? look.capDim : look.dim; r.textAlignment = .center; t.textAlignment = .center
             let w = max(t.intrinsicContentSize.width, r.intrinsicContentSize.width, 12) + 14
             v.frame = CGRect(x: x, y: 2, width: w, height: h - 4); r.frame = CGRect(x: 0, y: 3, width: w, height: 12); t.frame = CGRect(x: 0, y: 14, width: w, height: h - 20)
             v.layer.cornerRadius = 9; v.layer.cornerCurve = .continuous
@@ -91,8 +91,8 @@ final class PickBar: UIView {
         scroll.subviews.forEach { $0.removeFromSuperview() }
         var x: CGFloat = 8; let h = bounds.height
         for (i, s) in items.enumerated() {
-            let b = UIButton(type: .custom); b.setTitle(s.replacingOccurrences(of: "\n", with: " "), for: .normal); b.titleLabel?.font = .systemFont(ofSize: 17); b.titleLabel?.lineBreakMode = .byTruncatingTail
-            b.setTitleColor(look.ink, for: .normal); b.setTitleColor(look.dim, for: .highlighted); b.tag = i; b.addTarget(self, action: #selector(hit), for: .touchUpInside); b.accessibilityLabel = "候補 " + s
+            let b = UIButton(type: .custom); b.setTitle(s.replacingOccurrences(of: "\n", with: " "), for: .normal); b.titleLabel?.font = look.font(17); b.titleLabel?.lineBreakMode = .byTruncatingTail
+            b.setTitleColor(i == on ? look.cap : look.ink, for: .normal); b.setTitleColor(look.dim, for: .highlighted); b.tag = i; b.addTarget(self, action: #selector(hit), for: .touchUpInside); b.accessibilityLabel = "候補 " + s
             let w = min(max(b.intrinsicContentSize.width + 22, 44), 300); b.frame = CGRect(x: x, y: 2, width: w, height: h - 4); b.layer.cornerRadius = (h - 4) / 2; b.layer.cornerCurve = .continuous
             if i == on { b.backgroundColor = look.key }
             scroll.addSubview(b); x += w + 2
@@ -119,11 +119,11 @@ final class PanelView: UIView {
     override func layoutSubviews() { bar.frame = CGRect(x: 6, y: bounds.height - 42, width: bounds.width - 12, height: 38); scroll.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 46); draw() }
     func draw() {
         guard bounds.width > 0, !isHidden else { return }
-        for case let b as UIButton in bar.arrangedSubviews { b.setTitleColor(look.ink, for: .normal); b.backgroundColor = b.tag == tab + 1 ? look.down : look.side }
+        for case let b as UIButton in bar.arrangedSubviews { b.setTitleColor(look.cap, for: .normal); b.titleLabel?.font = look.font(15, .medium); b.backgroundColor = b.tag == tab + 1 ? look.down : look.side }
         scroll.subviews.forEach { $0.removeFromSuperview() }; scroll.contentOffset = .zero
         func add(_ s: String, _ f: CGRect, _ size: CGFloat, _ left: Bool) {
             let b = UIButton(type: .custom); b.setTitle(s, for: .normal); b.setTitleColor(look.ink, for: .normal); b.titleLabel?.font = .systemFont(ofSize: size); b.frame = f
-            if left { b.contentHorizontalAlignment = .leading; b.configuration = nil; b.titleLabel?.lineBreakMode = .byTruncatingTail; b.backgroundColor = look.key; b.layer.cornerRadius = 10; b.layer.cornerCurve = .continuous; var c = UIButton.Configuration.plain(); c.title = s; c.baseForegroundColor = look.ink; c.contentInsets = .init(top: 0, leading: 14, bottom: 0, trailing: 14); c.titleLineBreakMode = .byTruncatingTail; b.configuration = c }
+            if left { b.contentHorizontalAlignment = .leading; b.configuration = nil; b.titleLabel?.lineBreakMode = .byTruncatingTail; b.backgroundColor = look.key; b.layer.cornerRadius = 10; b.layer.cornerCurve = .continuous; var c = UIButton.Configuration.plain(); c.title = s; c.baseForegroundColor = look.cap; c.contentInsets = .init(top: 0, leading: 14, bottom: 0, trailing: 14); c.titleLineBreakMode = .byTruncatingTail; b.configuration = c }
             b.addAction(UIAction { [weak self] _ in self?.put?(s) }, for: .touchUpInside); scroll.addSubview(b)
         }
         if tab == 0 {

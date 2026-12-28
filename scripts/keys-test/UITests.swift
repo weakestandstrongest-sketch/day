@@ -45,6 +45,13 @@ final class KeyUITests: XCTestCase {
         open(["-photo", "-qwerty"]); for c in "kinoumitaeiga" { tap(String(c)) }; sleep(1); shot("23-photo")
         open(["-photo"]); tap("あ"); sleep(1); if let p = at("か") { co(p).press(forDuration: 0.6) }; shot("24-photo")
     }
+    func testSkin() {
+        for (n, g) in [("41-skin1", ["-skin1"]), ("43-skin2", ["-skin2", "-photo"])] {
+            open(g); kana("わたしはあめかすき"); sleep(1); shot(n); say("\(n) text=\(text) chips=\(chips())")
+            if let p = at("な") { co(p).press(forDuration: 0.7); shot(n + "-after") }
+        }
+        open(["-skin2", "-photo", "-qwerty"]); for c in "yoruniaruku" { tap(String(c)) }; sleep(1); shot("45-skin-qw"); tap("絵文字"); sleep(1); tap("定型文"); sleep(1); shot("46-skin-panel")
+    }
     func testReal() {
         open(["-real"]); sleep(3); shot("31-real"); let up = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "゛゜")).firstMatch.waitForExistence(timeout: 5); say("real keyboard shown=\(up)")
         shot("32-real"); if up { kana("わたしはあめかすき"); sleep(1); say("real text=\(text) chips=\(chips())") }

@@ -1475,9 +1475,25 @@ img[src^="idb:"]{visibility:hidden}
 .ky-art{position:relative;overflow:hidden;border-radius:24px;padding:10px 6px 8px;margin:6px 0 16px;font-size:14px;user-select:none;-webkit-user-select:none;isolation:isolate}
 .ky-art.dk{background:#0c0c0e;color:#fff;--k:rgba(255,255,255,.15);--s:rgba(255,255,255,.07);--d:rgba(255,255,255,.56);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16)}
 .ky-art.lt{background:#e9eaee;color:#000;--k:#fff;--s:rgba(0,0,0,.07);--d:rgba(0,0,0,.56)}
-.ky-art.ph{background:var(--ph) 50%/cover;--k:rgba(255,255,255,.17);--s:rgba(0,0,0,.28)}.ky-art.ph.lt{--k:rgba(255,255,255,.55);--s:rgba(255,255,255,.28)}
-.ky-art.ph::before{content:'';position:absolute;inset:0;background:#000;opacity:var(--dim);z-index:-1}.ky-art.ph.lt::before{background:#fff}
-.ky-art i{font-style:normal;display:grid;place-items:center;background:var(--k);border-radius:8px;height:40px;font-size:19px;min-width:0}.ky-art i.sd{background:var(--s);font-size:13px}
+.ky-art.ky-sk{background:var(--g);color:var(--bi)}.ky-art canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.ky-art.ky-sk::before{content:'';position:absolute;inset:0;background:var(--sh);opacity:var(--dim);z-index:-1}
+.ky-sk i,.ky-sk em,.ky-sk .on{color:var(--ci)}.ky-art.ky-sk i{border-radius:calc(var(--r)*43px);box-shadow:inset 0 0 0 .5px var(--e)}.ky-art.ky-sk.qw i{border-radius:calc(var(--r)*33px)}.ky-art i.dn{background:var(--dn)}
+.kk-fx{position:absolute;border-radius:50%;pointer-events:none;z-index:2}.kk-fx.rg{border:2px solid var(--ac)}.kk-fx.sp{background:var(--ac)}
+.kk-row{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:4px 16px 6px}.kk-row::-webkit-scrollbar{display:none}
+.kk-mn{flex:none;width:104px;text-align:center}.kk-mn small{display:block;margin-top:7px;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kk-mp{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:22px 6px 7px;height:78px;border-radius:16px;background:var(--g);box-shadow:inset 0 0 0 .5px var(--line)}.kk-mp.dk{background:#0c0c0e;color:#fff;--k:rgba(255,255,255,.17)}.kk-mp.lt{background:#e9eaee;color:#000;--k:#fff}
+.kk-mp::before{content:'';position:absolute;inset:0;background:var(--sh,none);opacity:var(--dim,0);z-index:-1}.kk-mp i{background:var(--k);border-radius:calc(var(--r,.2)*14px);box-shadow:inset 0 0 0 .5px var(--e,transparent)}.kk-mp em{position:absolute;left:9px;top:2px;font-style:normal;font-size:13px;line-height:20px;color:var(--bi)}
+.kk-mn.on .kk-mp{outline:2px solid var(--ink);outline-offset:2px}.kk-mn.on small{color:var(--ink);font-weight:600}
+.kk-top{position:sticky;top:58px;z-index:1;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none;}.kk-top .ky-art{margin:0 0 8px}.kk-low{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);margin:0;padding:7px 14px;border-radius:16px;background:rgba(0,0,0,.78);color:#fff;font-size:12.5px;white-space:nowrap}.kk-low[hidden]{display:none}
+.kk-tabs{display:flex;border-bottom:.5px solid var(--line)}.kk-tabs button{flex:1;height:46px;font-size:15px;color:var(--ink-3);position:relative}.kk-tabs [aria-selected=true]{color:var(--ink);font-weight:600}.kk-tabs [aria-selected=true]::after{content:'';position:absolute;left:50%;bottom:-.5px;width:26px;height:2px;margin-left:-13px;border-radius:1px;background:var(--ink)}
+.kk-body{padding:16px 0 6px;min-height:250px}.kk-body h5{margin:18px 0 9px;font-size:13px;font-weight:500;color:var(--ink-2)}.kk-body h5:first-child{margin-top:0}.kk-h{margin:10px 0 6px;font-size:12.5px;line-height:1.5;color:var(--ink-3)}
+.kk-sw{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 16px}.kk-sw::-webkit-scrollbar{display:none}.kk-sw>*{flex:none;width:44px;height:44px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 .5px rgba(127,127,127,.6);position:relative;display:grid;place-items:center}
+.kk-sw .au{width:62px;border-radius:22px;background:var(--surface-2,rgba(127,127,127,.14));font-size:14px}.kk-sw [aria-pressed=true],.kk-sw label.on{outline:2px solid var(--ink);outline-offset:2px}.kk-sw label{background:conic-gradient(#d66,#dc6,#6c8,#6bd,#88d,#d6a,#d66)}.kk-sw label.on{background:var(--c)}.kk-sw label svg{width:18px;height:18px;color:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}.kk-sw input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.kk-rg{display:flex;align-items:center;gap:14px;min-height:48px;font-size:15px}.kk-rg span{flex:none;width:6em}.kk-rg input{flex:1;min-width:0;height:44px;accent-color:var(--ink)}
+.kk-sg{display:flex;gap:6px;padding:3px;border-radius:15px;background:var(--surface-2,rgba(127,127,127,.12));margin-bottom:6px}.kk-sg>*{flex:1;min-height:42px;border-radius:12px;font-size:14px;display:grid;place-items:center;position:relative;overflow:hidden;color:var(--ink-2)}.kk-sg [aria-pressed=true]{background:var(--segon,var(--surface));color:var(--ink);font-weight:600}.kk-sg input{position:absolute;inset:0;opacity:0;font-size:0}
+.kk-ac{display:flex;gap:10px;margin-top:12px}.kk-ac button{min-height:44px;padding:0 16px;border-radius:22px;font-size:14px;background:var(--surface-2,rgba(127,127,127,.14))}
+.kk-foot{display:flex;gap:8px;padding:10px 0 28px}.kk-foot .inp{flex:1;min-width:0}.kk-foot .btn{flex:none;padding:0 14px;font-size:14px}
+.ky-art i{font-style:normal;display:grid;place-items:center;background:var(--k);border-radius:8px;height:43px;font-size:19px;min-width:0}.ky-art i.sd{background:var(--s);font-size:13px}
 .ky-seg{display:flex;align-items:center;height:42px;padding:0 4px}.ky-seg b{font-weight:400;font-size:17px;padding:2px 8px 3px;border-radius:9px;text-align:center;line-height:1.25}.ky-seg small{display:block;font-size:9px;color:var(--d)}.ky-seg .on{background:var(--k);box-shadow:inset 0 0 0 1px currentColor}
 .ky-seg u{width:2px;height:20px;margin:0 3px;border-radius:1px;background:currentColor;opacity:.4}.ky-seg em{margin-left:auto;width:40px;height:32px;border-radius:16px;display:grid;place-items:center;background:var(--k);font-style:normal}
 .ky-pk{display:flex;height:34px;align-items:center;font-size:16px}.ky-pk span{padding:4px 13px;border-radius:15px}.ky-pk .on{background:var(--k)}
@@ -5758,33 +5774,44 @@ function codesHTML() {
 }
 // ---- キーボード（iPhone 全体で使える。打つところは ios-assets/keyboard と native/hibi-keys）
 // ここは設定だけ。App Group に書いておくと、キーボードが次に出たときに読む。背景の写真は、キーボードの大きさに合わせて切ってから渡す
-const ksvDef = { layout: 'flick', look: 'auto', dim: .35, buzz: true, learn: true, plans: true, words: [], phrases: ['いま向かっています', '少し遅れます', 'ありがとうございます！'] };
-const KEYS = () => Object.assign({}, ksvDef, S.settings.keys && typeof S.settings.keys === 'object' ? S.settings.keys : {});
+const ksvDef = { layout: 'flick', look: 'auto', dim: .35, buzz: true, learn: true, plans: true, skins: [], skin: '', words: [], phrases: ['いま向かっています', '少し遅れます', 'ありがとうございます！'] };
+const KEYS = () => {
+  const k = Object.assign({}, ksvDef, S.settings.keys && typeof S.settings.keys === 'object' ? S.settings.keys : {}); if (!Array.isArray(k.skins)) k.skins = [];
+  // 前の版で背景にした写真は、きせかえの1つめにする
+  if (k.thumb) { const dark = k.look !== 'light', id = 'k0'; if (!k.skins.some(s => s.id === id)) k.skins = [...k.skins, Object.assign(JSON.parse(JSON.stringify(KSK)), { id, name: 'きせかえ 1', bg: 'photo', thumb: k.thumb, dim: k.dim, dark, ka: dark ? .17 : .55, edge: .26, avg: dark ? '#606060' : '#b0b0b0' })]; k.skin = id; delete k.thumb; S.settings.keys = k; }
+  return k;
+};
 const keysPut = o => { S.settings.keys = Object.assign(KEYS(), o); save(); keysPush().catch(() => {}); };
 let keysHash = '', keysOn = null;
-async function keysPush(extra) {
+let keysChain = Promise.resolve(); const keysPush = () => (keysChain = keysChain.then(keysSend, keysSend)); // 続けて変えたとき、古いほうが後に届かないように、順番に渡す
+async function keysSend() {
   const D = NATIVE && DEVP(); if (!D || !D.keysSet) return;
   const k = KEYS(), T = todayISO(), plans = [], titles = new Set();
   if (k.plans) for (let i = 0; i < 45; i++) { const d = addDays(T, i); for (const o of tlDay(d)) { const e = o.ev; if (e.noWidget || !e.title) continue; if (e.title.length > 1 && e.title.length < 21) titles.add(e.title); if (i < 14 && !e.routine && plans.length < 40) plans.push(Object.assign({ d, n: e.title }, e.allDay ? {} : { t: e.start })); } }
-  const c = { layout: k.layout, look: k.look, dim: k.dim, buzz: !!k.buzz, learn: !!k.learn, photo: !!k.thumb, words: k.words, phrases: k.phrases, plans, forget: k.forget || undefined }, json = JSON.stringify(c), t = [...titles].slice(0, 200), h = json + t.join();
-  if (h === keysHash && !extra) return;
-  const r = await D.keysSet(Object.assign({ json, titles: t }, extra)); if (r && r.ok) keysHash = h; return r;
+  const sk = kskNow(), ph = !!sk && sk.bg === 'photo', mark = ph ? sk.id + '.' + (sk.v || 0) : '';
+  const c = { layout: k.layout, look: k.look, dim: ph ? sk.dim : k.dim, buzz: !!k.buzz, learn: !!k.learn, photo: ph, skin: sk ? kskRes(sk) : undefined, words: k.words, phrases: k.phrases, plans, forget: k.forget || undefined }, json = JSON.stringify(c), t = [...titles].slice(0, 200), h = json + t.join();
+  let had = ''; try { had = localStorage.getItem('hibi.keysPhoto') || ''; } catch (e) {}
+  const extra = {}; if (ph && had !== mark) { const p = await kskBake(sk).catch(() => null); if (p) extra.photo = p; } // 写真は、変わったときだけ渡す
+  if (h === keysHash && !extra.photo) return;
+  const r = await D.keysSet(Object.assign({ json, titles: t }, extra)); if (r && r.ok) { keysHash = h; try { if (!ph) localStorage.removeItem('hibi.keysPhoto'); else if (extra.photo) localStorage.setItem('hibi.keysPhoto', mark); } catch (e) {} }
+  if (r && !r.ok && extra.photo) toast('写真をキーボードに渡せませんでした'); return r;
 }
 async function keysCheck() { const D = NATIVE && DEVP(); if (!D || !D.keysInfo) return; const r = await D.keysInfo().catch(() => null); if (r && r.on !== keysOn) { keysOn = r.on; keysRe(); } }
 const keysRe = () => { for (const ov of stack) { const sh = ov.firstElementChild; if (sh.dataset.kind === 'keys' && !(document.activeElement && sh.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { const y = sh.scrollTop; sh.innerHTML = keysHTML(); sh.scrollTop = y; } } };
 // 見本：いまの設定で、キーボードがどう見えるか
-function keysArt(k) {
+function keysArt(k, sk = kskNow(), live = false) {
   const dark = k.look === 'dark' || (k.look !== 'light' && !hmLight()), q = k.layout === 'qwerty', cap = (t, c = '') => `<i class="${c}">${t}</i>`;
   const seg = [['わたし', '私は'], ['あめ', '雨が'], ['す', '好き']].map(([r, t], i) => `<b class="${i === 1 ? 'on' : ''}"><small>${r}</small>${t}</b>`).join('<u></u>');
   const body = q ? ['1234567890', 'qwertyuiop', 'asdfghjklー', '⇧zxcvbnm⌫'].map((r, i) => `<div class="r${i ? '' : ' n'}">${[...r].map(x => cap(x, '⇧⌫'.includes(x) ? 'sd w' : i ? '' : 'sd')).join('')}</div>`).join('') + `<div class="r">${cap('123', 'sd')}${cap('ABC', 'sd')}${cap('空白', 'sp')}${cap('、')}${cap('。')}${cap('改行', 'sd')}</div>`
     : `<div class="f">${['☆123', 'あ', 'か', 'さ', '⌫', 'ABC', 'た', 'な', 'は', '空白', '☺︎', 'ま', 'や', 'ら', '改行', '⇆', '゛゜', 'わ', '、。'].map((x, i) => cap(x, i === 14 ? 'sd e' : i % 5 === 0 || i === 4 || i === 9 ? 'sd' : '')).join('')}</div>`;
-  return `<div class="ky-art ${dark ? 'dk' : 'lt'}${k.thumb ? ' ph' : ''}" style="${k.thumb ? `--ph:url(${k.thumb});--dim:${k.dim}` : ''}" aria-hidden="true"><div class="ky-seg">${seg}<em>✓</em></div><div class="ky-pk"><span class="on">雨が</span><span>飴が</span><span>アメが</span><span>編めが</span></div>${body}</div>`;
+  return `<div class="ky-art ${sk ? 'ky-sk' : dark ? 'dk' : 'lt'}${q ? ' qw' : ''}" style="${sk ? esc(kskCss(sk)) : ''}" aria-hidden="true">${live ? '<canvas width="840" height="616"></canvas>' : ''}<div class="ky-seg">${seg}<em>✓</em></div><div class="ky-pk"><span class="on">雨が</span><span>飴が</span><span>アメが</span><span>編めが</span></div>${body}</div>`;
 }
 function keysHTML() {
   const k = KEYS(), seg = (n, a) => `<span class="seg">${a.map(([v, l]) => `<button data-act="kySet" data-n="${n}" data-v="${v}" aria-pressed="${String(k[n]) === v}">${l}</button>`).join('')}</span>`;
   return `<div class="sh-bar"><span></span><b>キーボード</b><button class="r" data-act="close">閉じる</button></div>
   ${keysArt(k)}
-  ${!NATIVE ? '<p class="note">キーボードは、iPhoneのアプリ版で使えます。設定は、ここで先に決めておけます。</p>' : keysOn ? '<div class="ky-ok">' + ico('check') + '<span>使えるようになっています<small>ほかのアプリでは、地球のマークを長押しして「ひび」を選びます</small></span></div>' : `<div class="set-sec"><h4>はじめに1回だけ</h4><div class="set-list"><ol class="ky-ol"><li>下のボタンで、iPhoneの設定を開く</li><li>「キーボード」を押して「ひび」をオンにする</li><li>「フルアクセスを許可」もオンにする（背景の写真・振動・登録した言葉のため）</li><li>文字を打つところで、地球のマークを長押しして「ひび」を選ぶ</li></ol>
+  ${kskRow(k)}
+  ${!NATIVE ? '<p class="note">キーボードは、iPhoneのアプリ版で使えます。設定は、ここで先に決めておけます。</p>' : keysOn ? '<div class="ky-ok">' + ico('check') + '<span>使えるようになっています<small>ほかのアプリでは、地球のマークを長押しして「ひび」を選びます</small></span></div>' : `<div class="set-sec"><h4>はじめに1回だけ</h4><div class="set-list"><ol class="ky-ol"><li>下のボタンで、iPhoneの設定を開く</li><li>「キーボード」を押して「ひび」をオンにする</li><li>「フルアクセスを許可」もオンにする（きせかえ・振動・登録した言葉のため）</li><li>文字を打つところで、地球のマークを長押しして「ひび」を選ぶ</li></ol>
     <button class="btn primary" data-act="kyOpen">iPhoneの設定を開く</button>
     <p class="note" style="margin:0">「フルアクセス」をオンにすると、打った内容を送れてしまうという注意がiPhoneから出ます。このキーボードは、打った内容をどこにも送りません。オフのままでも文字は打てます。</p></div></div>`}
   <div class="set-sec"><h4>試し打ち</h4><textarea class="inp" id="ky-try" rows="3" placeholder="ここで打ってみてください"></textarea></div>
@@ -5793,10 +5820,6 @@ function keysHTML() {
     <label class="toggle"><span>押したときの振動と音</span><input type="checkbox" data-ky="buzz" ${k.buzz ? 'checked' : ''}></label>
     <label class="toggle"><span>選んだ言葉を覚える<small>よく選ぶ漢字が先に出ます。iPhoneの中だけに残ります</small></span><input type="checkbox" data-ky="learn" ${k.learn ? 'checked' : ''}></label>
     <label class="toggle"><span>予定の名前を変換に使う<small>予定や授業の名前が候補に出ます。「よてい」と打つと、これからの予定が並びます</small></span><input type="checkbox" data-ky="plans" ${k.plans ? 'checked' : ''}></label></div></div>
-  <div class="set-sec"><h4>見た目</h4><div class="set-list">
-    <div class="toggle"><span>色</span>${seg('look', [['auto', '自動'], ['light', '白'], ['dark', '黒']])}</div>
-    <label class="btn file-btn">${ico('image')}${k.thumb ? '背景の写真を変える' : '背景に写真を使う'}<input type="file" accept="image/*" id="ky-img"></label>
-    ${k.thumb ? `<label class="toggle"><span>写真のうすさ</span><input type="range" id="ky-dim" min="0" max="0.8" step="0.05" value="${k.dim}"></label><button class="btn ghost" data-act="kyNoPhoto">写真をやめる</button>` : ''}</div></div>
   <div class="set-sec"><h4>言葉の登録</h4><div class="set-list">
     ${k.words.map((w, i) => `<div class="set-row"><span>${esc(w.w)} <small>${esc(w.r)}</small></span><button data-act="kyWordDel" data-i="${i}">削除</button></div>`).join('')}
     <div class="row2"><div class="fld" style="margin:0"><input class="inp" id="ky-r" placeholder="よみ（ひらがな）" maxlength="30" autocapitalize="off"></div><div class="fld" style="margin:0"><input class="inp" id="ky-w" placeholder="言葉" maxlength="60"></div></div>
@@ -5811,22 +5834,187 @@ function keysHTML() {
 }
 function openKeys() { const sh = openSheet(keysHTML(), 'full'); sh.dataset.kind = 'keys'; keysCheck(); keysPush().catch(() => {}); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stack.some(o => o.firstElementChild.dataset.kind === 'keys')) setTimeout(keysCheck, 300); });
-async function keysPhoto(file) {
-  const im = await createImageBitmap(file, { imageOrientation: 'from-image' }), cut = (w, h, q) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const s = Math.max(w / im.width, h / im.height); c.getContext('2d').drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s); return c.toDataURL('image/jpeg', q); };
-  S.settings.keys = Object.assign(KEYS(), { thumb: cut(420, 320, .72) }); save();
-  const r = await keysPush({ photo: cut(1260, 960, .82).split(',')[1] }); if (r && !r.ok) toast('写真を保存できませんでした'); keysRe();
-}
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset && t.dataset.ky) keysPut({ [t.dataset.ky]: t.checked });
-  else if (t.id === 'ky-dim') { keysPut({ dim: +t.value }); t.blur(); keysRe(); }
-  else if (t.id === 'ky-img' && t.files[0]) keysPhoto(t.files[0]).catch(() => toast('この写真は読みこめませんでした'));
 });
-document.addEventListener('input', e => { if (e.target.id === 'ky-dim') { const a = document.querySelector('.ky-art'); if (a) a.style.setProperty('--dim', e.target.value); } });
+// ---- きせかえ：背景（写真・グラデーション・1色）と、キーの色・形・字・押したときの動きを自分で決める
+// 色は全部ここで決めて（読みやすい字の色もここで選ぶ）、キーボードには塗るだけのかたちで渡す。元の写真は端末の中の hibi-keys だけに置く
+const KSK = { bg: 'grad', c: ['#1b1d22', '#050506'], ang: 0, dark: true, dim: .2, blur: 0, crop: { x: .5, y: .5, z: 1 }, key: '#ffffff', ka: .16, ink: 'auto', r: .2, edge: .14, font: 'std', acc: '#ffffff', fx: 'none' };
+const KSK_MAX = 12, KSK_W = 1260, KSK_H = 924;
+const KSK_PRE = [
+  ['すみ', { c: ['#1b1d22', '#050506'], key: '#ffffff', ka: .14, edge: .14, acc: '#ffffff' }],
+  ['ましろ', { c: ['#ffffff', '#eceef2'], key: '#ffffff', ka: 1, edge: .5, acc: '#111111', dark: false }],
+  ['夜明け', { c: ['#0b1026', '#6b4a6e', '#f0a27a'], key: '#ffffff', ka: .16, edge: .22, acc: '#ffd9b0', r: .3 }],
+  ['きり', { c: ['#c9d2d9', '#8d9aa5'], key: '#ffffff', ka: .46, edge: .5, acc: '#2f3a44', dark: false, r: .3 }],
+  ['みなも', { c: ['#0d2b36', '#2f7f8c'], key: '#d8fbff', ka: .16, edge: .24, acc: '#a9f0f2', fx: 'ring', r: .5 }],
+  ['わし', { c: ['#f3ecdd', '#e6dac3'], key: '#fffaf0', ka: .8, edge: .3, acc: '#8c3b2a', font: 'min', dark: false, r: .08 }],
+  ['まっちゃ', { c: ['#2f3d2a', '#141c12'], key: '#dfeac9', ka: .16, edge: .16, acc: '#cfe3a4', font: 'maru', r: .34 }],
+  ['ほしぞら', { c: ['#05070f', '#141b34'], key: '#ffffff', ka: 0, edge: 0, acc: '#fff3c4', fx: 'spark' }],
+];
+const kHex = h => { const m = /^#?([0-9a-f]{6})/i.exec(h || ''); const v = m ? parseInt(m[1], 16) : 0; return [v >> 16, v >> 8 & 255, v & 255]; };
+const kStr = c => '#' + c.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
+const kMix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const kLum = c => { const f = c.map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+const kCon = (a, b) => { const x = kLum(a), y = kLum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const kRead = b => (kCon([255, 255, 255], b) >= kCon([0, 0, 0], b) * .62 ? [255, 255, 255] : [0, 0, 0]); // 同じくらいなら白
+const k8 = (c, a = 1) => (kStr(c) + Math.round(a * 255).toString(16).padStart(2, '0')).slice(1).toUpperCase();
+/// 決めた色から、実際に塗る色を出す
+function kskRes(s) {
+  const sh = s.dark ? [0, 0, 0] : [255, 255, 255], photo = s.bg === 'photo', key = kHex(s.key), acc = kHex(s.acc);
+  const cs = s.bg === 'plain' ? [s.c[0]] : s.c;
+  const top = photo ? kMix(kHex(s.avgT || s.avg || '#808080'), sh, s.dim) : kHex(cs[0]), mid = photo ? kMix(kHex(s.avg || '#808080'), sh, s.dim) : cs.map(kHex).reduce((a, c) => a.map((x, i) => x + c[i] / cs.length), [0, 0, 0]);
+  const face = kMix(mid, key, s.ka), pop = kMix(face, kRead(face), .12);
+  const ink = s.ink === 'auto' ? kRead(face) : kHex(s.ink), bar = s.ink !== 'auto' && kCon(ink, top) >= 2.6 ? ink : kRead(top);
+  return { bg: photo ? [k8(mid)] : cs.map(c => k8(kHex(c))), ang: s.ang, key: k8(key, s.ka), side: k8(key, s.ka * .5), ink: k8(ink), bar: k8(bar), down: k8(kCon(acc, face) > 1.35 ? acc : kRead(face), .42), edge: k8(kMix(key, kRead(mid), .35), s.edge), pop: k8(pop), popInk: k8(s.ink !== 'auto' && kCon(ink, pop) >= 3 ? ink : kRead(pop)), acc: k8(acc), accInk: k8(kRead(acc)), dark: !!s.dark, r: s.r, font: s.font, fx: s.fx, low: kCon(ink, face) < 2.2 };
+}
+const kskList = () => KEYS().skins, kskNow = () => { const k = KEYS(); return k.skins.find(s => s.id === k.skin) || null; };
+const KSK_F = { std: '', maru: '"Hiragino Maru Gothic ProN","Zen Maru Gothic",sans-serif', min: '"Hiragino Mincho ProN","Noto Serif JP",serif', bold: '' };
+const kskCss = s => { const r = kskRes(s), h = x => '#' + x; return `--k:${h(r.key)};--s:${h(r.side)};--ci:${h(r.ink)};--bi:${h(r.bar)};--d:${h(r.bar)}b8;--e:${h(r.edge)};--r:${s.r};--ac:${h(r.acc)};--dn:${h(r.down)};--sh:${s.dark ? '#000' : '#fff'};--dim:${s.bg === 'photo' ? s.dim : 0};--g:${s.bg === 'photo' ? (s.thumb ? `url(${s.thumb}) 50%/cover` : h(r.bg[0])) : s.bg === 'plain' ? h(r.bg[0]) : `linear-gradient(${180 + s.ang}deg,${r.bg.map(h).join(',')})`};${KSK_F[s.font] ? `font-family:${KSK_F[s.font].replace(/"/g, "'")};` : ''}${s.font === 'bold' ? 'font-weight:700;' : ''}`; };
+
+// 元の写真の置き場（端末の中だけ。バックアップには、小さい見本だけが入る）
+const kskDB = (mode, f) => new Promise((ok, ng) => { if (!window.indexedDB) return ng(new Error('no idb')); const r = indexedDB.open('hibi-keys', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onerror = () => ng(r.error); r.onsuccess = () => { const db = r.result, tx = db.transaction('p', mode), q = f(tx.objectStore('p')); tx.oncomplete = () => { db.close(); ok(q && q.result); }; tx.onerror = tx.onabort = () => { db.close(); ng(tx.error); }; }; });
+const kskImg = u => new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error('image')); i.src = u; });
+const kskSrc = async s => { const d = await kskDB('readonly', o => o.get(s.id)).catch(() => null); return d ? { im: await kskImg(d), full: true } : s.thumb ? { im: await kskImg(s.thumb), full: false } : null; };
+/// 写真を、位置・大きさ・ぼかしを入れて描く。ぼかしは小さくしてから戻す（Safari の canvas には filter がない）
+function kskPaint(cv, im, s, full = true) {
+  const w = cv.width, h = cv.height, c = full ? s.crop : { x: .5, y: .5, z: 1 }, bl = full ? s.blur : 0, k = Math.max(w / im.width, h / im.height) * c.z, iw = im.width * k, ih = im.height * k, g = cv.getContext('2d');
+  const put = (x, W, H) => { const q = W / w; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(im, -(iw - w) * c.x * q, -(ih - h) * c.y * q, iw * q, ih * q); };
+  if (!(bl > 0)) return put(g, w, h);
+  let W = Math.max(6, Math.round(w / Math.pow(2, 1 + bl * 5.2 + Math.log2(w / 420)))), a = document.createElement('canvas'); a.width = W; a.height = Math.max(4, Math.round(W * h / w)); put(a.getContext('2d'), a.width, a.height);
+  while (a.width * 2 < w) { const b = document.createElement('canvas'); b.width = a.width * 2; b.height = a.height * 2; const x = b.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, 0, 0, b.width, b.height); x.globalAlpha = .5; x.drawImage(a, -1, -1, b.width + 2, b.height + 2); a = b; }
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, w, h);
+}
+/// 描いた写真から、平均の色（全体・上の段）と、よく出てくる色
+function kskLook(cv) {
+  const c = document.createElement('canvas'); c.width = 28; c.height = 20; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, 28, 20); const d = g.getImageData(0, 0, 28, 20).data, all = [0, 0, 0], tp = [0, 0, 0], bin = new Map(); let n = 0, m = 0;
+  for (let i = 0; i < d.length; i += 4) { const p = [d[i], d[i + 1], d[i + 2]], y = i / 4 / 28 | 0; p.forEach((v, j) => { all[j] += v; if (y < 6) tp[j] += v; }); n++; if (y < 6) m++; const key = p.map(v => v >> 5).join(), b = bin.get(key) || [0, 0, 0, 0]; p.forEach((v, j) => { b[j] += v; }); b[3]++; bin.set(key, b); }
+  const cand = [...bin.values()].map(b => { const c = [b[0] / b[3], b[1] / b[3], b[2] / b[3]]; return { c, w: Math.sqrt(b[3]) * (1 + (Math.max(...c) - Math.min(...c)) / 60) }; }).sort((a, b) => b.w - a.w), cols = [];
+  for (const { c } of cand) { if (cols.length > 5) break; if (cols.every(o => Math.hypot(...o.map((v, i) => v - c[i])) > 46)) cols.push(c); }
+  return { avg: kStr(all.map(v => v / n)), avgT: kStr(tp.map(v => v / m)), cols: cols.map(kStr) };
+}
+const kskCv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+/// キーボードに渡す大きさの写真
+async function kskBake(s) { const r = await kskSrc(s); if (!r) return null; const c = kskCv(KSK_W, KSK_H); kskPaint(c, r.im, s, r.full); return c.toDataURL('image/jpeg', .86).split(',')[1]; }
+
+const kskMini = (s, on, act, id, name) => `<button class="kk-mn${on ? ' on' : ''}" data-act="${act}" data-id="${id}" aria-pressed="${on}" aria-label="${esc(name)}"><span class="kk-mp${s ? ' ky-sk' : hmLight() ? ' lt' : ' dk'}" ${s ? `style="${esc(kskCss(s))}"` : ''} aria-hidden="true"><em>あ</em>${'<i></i>'.repeat(12)}</span><small>${esc(name)}</small></button>`;
+function kskRow(k) {
+  const now = kskNow();
+  return `<div class="set-sec"><h4>きせかえ</h4><div class="kk-row">${kskMini(null, !now, 'kkUse', '', '標準')}${k.skins.map(s => kskMini(s, now === s, 'kkUse', s.id, s.name)).join('')}</div>
+  <div class="set-list">${now ? `<button class="btn" data-act="kkEdit">${ico('pen')}「${esc(now.name)}」をなおす</button>` : `<div class="toggle"><span>標準の色</span><span class="seg">${[['auto', '自動'], ['light', '白'], ['dark', '黒']].map(([v, l]) => `<button data-act="kySet" data-n="look" data-v="${v}" aria-pressed="${k.look === v}">${l}</button>`).join('')}</span></div>`}
+  <label class="btn file-btn">${ico('image')}写真から作る<input type="file" accept="image/*" id="kk-new"></label><button class="btn" data-act="kkNew">${ico('plus')}色から作る</button></div></div>`;
+}
+
+// ---- 作る画面
+let KK = null; // { s: 作っている途中, im, tab, cols, isNew }
+const kkSw = (n, v, list, auto) => `<div class="kk-sw">${auto ? `<button class="au" data-act="kkCol" data-n="${n}" data-v="auto" aria-pressed="${v === 'auto'}">自動</button>` : ''}${[...new Set(list.map(x => x.toLowerCase()))].map(c => `<button style="--c:${c}" data-act="kkCol" data-n="${n}" data-v="${c}" aria-pressed="${String(v).toLowerCase() === c}" aria-label="色 ${c}"></button>`).join('')}<label class="${v !== 'auto' && !list.some(x => x.toLowerCase() === String(v).toLowerCase()) ? 'on' : ''}" style="--c:${v === 'auto' ? '#888888' : v}"><input type="color" data-kkc="${n}" value="${v === 'auto' ? '#888888' : v}" aria-label="ほかの色">${ico('plus')}</label></div>`;
+const kkRg = (n, l, v, a, b, st) => `<label class="kk-rg"><span>${l}</span><input type="range" data-kkr="${n}" min="${a}" max="${b}" step="${st}" value="${v}"></label>`;
+const kkSeg = (n, v, a) => `<div class="kk-sg">${a.map(([x, l, css]) => `<button data-act="kkPick" data-n="${n}" data-v="${x}" aria-pressed="${v === x}" ${css ? `style="${css}"` : ''}>${l}</button>`).join('')}</div>`;
+function kkBody() {
+  const s = KK.s, base = ['#ffffff', '#000000', '#8e939c', '#f3ecdd', '#d9b38c', '#c0573f', '#6f8f5f', '#3f7f8c', '#34507a'], from = KK.cols || [];
+  if (KK.tab === 'bg') return `<div class="kk-sg">${[['photo', '写真'], ['grad', 'グラデーション'], ['plain', '1色']].map(([x, l]) => (x === 'photo' ? `<label aria-pressed="${s.bg === x}" class="${s.bg === x ? 'on' : ''}">${s.bg === x ? '写真を変える' : l}<input type="file" accept="image/*" id="kk-img"></label>` : `<button data-act="kkPick" data-n="bg" data-v="${x}" aria-pressed="${s.bg === x}">${l}</button>`)).join('')}</div>`
+    + (s.bg === 'photo' ? `<p class="kk-h">見本の写真を指で動かすと位置、2本の指で大きさが変わります</p>${kkRg('z', '大きさ', s.crop.z, 1, 4, .01)}${kkRg('blur', 'ぼかし', s.blur, 0, 1, .02)}${kkRg('dim', s.dark ? '暗くする' : '白くする', s.dim, 0, .85, .01)}${kkSeg('dark', String(s.dark), [['true', '黒をかける'], ['false', '白をかける']])}`
+      : `<h5>見本から</h5><div class="kk-row">${KSK_PRE.map(([n, o], i) => kskMini(Object.assign({}, KSK, { bg: 'grad' }, o), false, 'kkPre', i, n)).join('')}</div>${s.bg === 'plain' ? `<h5>色</h5>${kkSw('c0', s.c[0], base)}` : `${s.c.map((c, i) => `<h5>${i + 1}つめの色</h5>${kkSw('c' + i, c, base)}`).join('')}<div class="kk-ac">${s.c.length < 4 ? '<button data-act="kkAdd">色を足す</button>' : ''}${s.c.length > 2 ? '<button data-act="kkLess">色を減らす</button>' : ''}</div>${kkRg('ang', '向き', s.ang, 0, 360, 5)}`}`);
+  if (KK.tab === 'key') return `<h5>キーの色</h5>${kkSw('key', s.key, [...from, ...base])}${kkRg('ka', 'こさ', s.ka, 0, 1, .01)}${kkRg('r', 'まるみ', s.r, 0, .5, .01)}${kkRg('edge', 'ふち', s.edge, 0, 1, .01)}`;
+  if (KK.tab === 'ink') return `<h5>文字の色</h5>${kkSw('ink', s.ink, [...from, ...base], true)}<p class="kk-h">「自動」は、背景に合わせて白か黒の読みやすいほうにします</p><h5>書体</h5>${kkSeg('font', s.font, [['std', '標準'], ['maru', '丸ゴシック', 'font-family:' + KSK_F.maru.replace(/"/g, "'")], ['min', '明朝', 'font-family:' + KSK_F.min.replace(/"/g, "'")], ['bold', '太字', 'font-weight:800']])}`;
+  return `<h5>押したとき</h5>${kkSeg('fx', s.fx, [['none', 'なし'], ['ring', '輪がひろがる'], ['spark', '粒がはじける']])}<p class="kk-h">見本のキーを押すと、ためせます</p><h5>アクセントの色</h5>${kkSw('acc', s.acc, [...from, ...base])}<p class="kk-h">押したキー、フリックの向き、「検索」「送信」などに使います</p>`;
+}
+const kkHTML = () => `<div class="sh-bar"><button class="l" data-act="close">やめる</button><b>きせかえを作る</b><button class="r" data-act="kkSave">保存</button></div>
+  <div class="kk-top">${keysArt(KEYS(), KK.s, true)}<p class="kk-low" hidden>文字が見えにくいかもしれません</p></div>
+  <div class="kk-tabs" role="tablist">${[['bg', '背景'], ['key', 'キー'], ['ink', '文字'], ['fx', '動き']].map(([v, l]) => `<button role="tab" data-act="kkTab" data-v="${v}" aria-selected="${KK.tab === v}">${l}</button>`).join('')}</div>
+  <div class="kk-body">${kkBody()}</div>
+  <div class="kk-foot"><input class="inp" id="kk-name" maxlength="16" value="${esc(KK.s.name)}" aria-label="名前" placeholder="名前">${KK.isNew ? '' : `<button class="btn ghost" data-act="kkCopy">複製</button><button class="btn ghost" data-act="kkDel">削除</button>`}</div>`;
+const kkSh = () => { const o = stack.find(o => o.firstElementChild.dataset.kind === 'kisekae'); return o && o.firstElementChild; };
+let kkRaf = 0, kkOld = '';
+/// 見本だけを塗り直す（つまみを動かしているあいだは、つまみを作り直さない）
+function kkDraw(photo) {
+  if (photo) KK.dirty = true; if (kkRaf) return;
+  kkRaf = requestAnimationFrame(() => { kkRaf = 0; const sh = KK && kkSh(); if (!sh) return; const a = sh.querySelector('.ky-art'), cv = a.querySelector('canvas'), ph = KK.s.bg === 'photo' && KK.im;
+    if (ph && KK.dirty) { kskPaint(cv, KK.im, KK.s, KK.full); const l = kskLook(cv); KK.s.avg = l.avg; KK.s.avgT = l.avgT; KK.dirty = false; }
+    cv.hidden = !ph; a.style.cssText = kskCss(Object.assign({}, KK.s, { thumb: '' })); sh.querySelector('.kk-low').hidden = !kskRes(KK.s).low; });
+}
+function kkRe(body = true) { const sh = kkSh(); if (!sh) return; if (body) { sh.querySelector('.kk-body').innerHTML = kkBody(); sh.querySelectorAll('.kk-tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === KK.tab)); } kkDraw(); }
+function kkOpen(s, isNew, o = {}) {
+  KK = Object.assign({ s: JSON.parse(JSON.stringify(s)), isNew, tab: 'bg', dirty: true, full: true }, o);
+  const sh = openSheet(kkHTML(), 'full'); sh.dataset.kind = 'kisekae'; kkHand(sh); kkDraw(true);
+  if (KK.s.bg === 'photo' && !KK.im) kskSrc(s).then(r => { if (!r || !KK || KK.s.id !== s.id) return; KK.im = r.im; KK.full = r.full; KK.cols = kkCols(); kkRe(); kkDraw(true); }).catch(() => {});
+}
+const kkCols = () => { const c = kskCv(140, 103); kskPaint(c, KK.im, Object.assign({}, KK.s, { blur: 0 }), true); return kskLook(c).cols; };
+/// 写真を読みこんで、合いそうな色を先に選んでおく
+async function kkPhoto(file) {
+  const im = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 2200 / Math.max(im.width, im.height)), c = kskCv(Math.round(im.width * k), Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close();
+  return { src: c.toDataURL('image/jpeg', .88), im: c };
+}
+function kkFit(s) { // 明るい写真なら白いキーと黒い字、暗い写真なら透けたキーと白い字
+  const c = kskCv(140, 103); kskPaint(c, KK.im, s, true); const l = kskLook(c), y = kLum(kHex(l.avg)), hue = l.cols.map(kHex).sort((a, b) => (Math.max(...b) - Math.min(...b)) - (Math.max(...a) - Math.min(...a)))[0] || [255, 255, 255], light = y > .42;
+  Object.assign(s, { dark: !light, dim: light ? .12 : .2, key: '#ffffff', ka: light ? .5 : .18, edge: light ? .5 : .26, ink: 'auto', acc: kStr(light ? kMix(hue, [0, 0, 0], .35) : kMix(hue, [255, 255, 255], .45)) }); KK.cols = l.cols;
+}
+async function kkSave() {
+  const s = KK.s, k = KEYS(); s.name = ($('#kk-name').value.trim() || 'きせかえ').slice(0, 16); s.v = (s.v || 0) + 1;
+  if (s.bg === 'photo') {
+    if (!KK.im) return toast('写真を選んでください');
+    const c = kskCv(360, 264); kskPaint(c, KK.im, s, KK.full); Object.assign(s, kskLook(c)); delete s.cols; s.thumb = c.toDataURL('image/jpeg', .74);
+    if (KK.src) { const ok = await kskDB('readwrite', o => o.put(KK.src, s.id)).then(() => true, () => false); if (!ok) toast('元の写真を残せませんでした。あとで位置を変えるときは、選び直してください'); }
+  } else { delete s.thumb; kskDB('readwrite', o => o.delete(s.id)).catch(() => {}); }
+  const i = k.skins.findIndex(x => x.id === s.id), l = k.skins.slice(); if (i < 0) l.push(s); else l[i] = s;
+  KK = null; keysPut({ skins: l, skin: s.id }); closeSheet(); keysRe(); toast('保存しました');
+}
+/// 見本の上の指：写真のときは動かす・ひろげる。ほかは、キーを押した見え方
+function kkHand(sh) {
+  const top = sh.querySelector('.kk-top'), pts = new Map(); let d0 = 0, z0 = 1, moved = 0;
+  for (const t of ['touchstart', 'touchmove', 'touchend']) top.addEventListener(t, e => { e.stopPropagation(); if (t === 'touchmove' && e.cancelable) e.preventDefault(); }, { passive: false }); // シートを下げる指と取り合わない
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  top.addEventListener('pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) moved = 0; if (pts.size === 2) { d0 = dist(); z0 = KK.s.crop.z; } const i = e.target.closest('.ky-art i'); if (i) { i.classList.add('dn'); kkFx(i); } try { top.setPointerCapture(e.pointerId); } catch (x) {} });
+  top.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p || !KK) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.hypot(dx, dy); if (moved > 6) sh.querySelectorAll('.dn').forEach(x => x.classList.remove('dn'));
+    const s = KK.s, im = KK.im; if (s.bg !== 'photo' || !im || !KK.full) return; const c = s.crop, b = top.querySelector('.ky-art').getBoundingClientRect(), k = Math.max(b.width / im.width, b.height / im.height);
+    if (pts.size === 2 && d0 > 0) { c.z = Math.max(1, Math.min(4, z0 * dist() / d0)); const r = sh.querySelector('[data-kkr=z]'); if (r) r.value = c.z; }
+    const ow = im.width * k * c.z - b.width, oh = im.height * k * c.z - b.height, n = pts.size;
+    if (ow > 1) c.x = Math.max(0, Math.min(1, c.x - dx / n / ow)); if (oh > 1) c.y = Math.max(0, Math.min(1, c.y - dy / n / oh)); kkDraw(true);
+  });
+  const end = e => { pts.delete(e.pointerId); sh.querySelectorAll('.dn').forEach(x => x.classList.remove('dn')); }; top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
+}
+function kkFx(i) {
+  const fx = KK.s.fx; if (fx === 'none' || matchMedia('(prefers-reduced-motion:reduce)').matches) return; const a = i.closest('.ky-art'), A = a.getBoundingClientRect(), r = i.getBoundingClientRect(), x = r.x - A.x + r.width / 2, y = r.y - A.y + r.height / 2, d = Math.min(r.width, r.height);
+  const add = (w, kf, t, c) => { const e = document.createElement('u'); e.className = 'kk-fx ' + c; e.style.cssText = `left:${x - w / 2}px;top:${y - w / 2}px;width:${w}px;height:${w}px`; a.append(e); e.animate(kf, { duration: t, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }).onfinish = () => e.remove(); };
+  if (fx === 'ring') return add(d, [{ transform: 'scale(.5)', opacity: .9 }, { transform: 'scale(2.1)', opacity: 0 }], 500, 'rg');
+  for (let n = 0; n < 7; n++) { const t = n / 7 * 6.283 + (Math.random() - .5) * .7, l = 26 + Math.random() * 26; add(3 + Math.random() * 3, [{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(t) * l}px,${Math.sin(t) * l}px) scale(.3)`, opacity: 0 }], 480, 'sp'); }
+}
+const kkBlank = () => Object.assign(JSON.parse(JSON.stringify(KSK)), { id: uid(), name: 'きせかえ ' + (kskList().length + 1) });
+const kkFull = () => kskList().length >= KSK_MAX && (toast(`きせかえは${KSK_MAX}個までです。使わないものを削除してください`), true);
+document.addEventListener('input', e => {
+  const t = e.target; if (!KK || !t.dataset) return; const s = KK.s;
+  if (t.dataset.kkr) { const n = t.dataset.kkr, v = +t.value; if (n === 'z') s.crop.z = v; else s[n] = v; kkDraw(n === 'z' || n === 'blur'); }
+  else if (t.dataset.kkc) { kkCol(t.dataset.kkc, t.value); t.parentNode.style.setProperty('--c', t.value); kkDraw(); }
+});
+const kkCol = (n, v) => { if (/^c\d$/.test(n)) KK.s.c[+n[1]] = v; else KK.s[n] = v; };
+document.addEventListener('change', e => {
+  const t = e.target, f = t.files && t.files[0];
+  if (KK && t.dataset && t.dataset.kkc) return kkRe();
+  if (!f || (t.id !== 'kk-new' && t.id !== 'kk-img')) return;
+  const isNew = t.id === 'kk-new'; if (isNew && kkFull()) return;
+  kkPhoto(f).then(({ src, im }) => {
+    if (isNew) { const s = Object.assign(kkBlank(), { bg: 'photo' }); KK = { im }; kkFit(s); kkOpen(s, true, { im, src, cols: KK.cols }); }
+    else if (KK) { const was = KK.s.bg; Object.assign(KK, { im, src, full: true, dirty: true }); KK.s.bg = 'photo'; KK.s.crop = { x: .5, y: .5, z: 1 }; if (was !== 'photo') kkFit(KK.s); else KK.cols = kkCols(); kkRe(); kkDraw(true); }
+  }).catch(() => toast('この写真は読みこめませんでした'));
+});
+queueMicrotask(() => Object.assign(ACT, {
+  kkUse: t => { keysPut({ skin: t.dataset.id }); keysRe(); },
+  kkNew: () => { if (!kkFull()) kkOpen(kkBlank(), true); },
+  kkEdit: () => { const s = kskNow(); if (s) kkOpen(s, false); },
+  kkTab: t => { KK.tab = t.dataset.v; kkRe(); },
+  kkCol: t => { kkCol(t.dataset.n, t.dataset.v); kkRe(); },
+  kkPick: t => { const n = t.dataset.n, v = t.dataset.v; KK.s[n] = n === 'dark' ? v === 'true' : v; kkRe(); },
+  kkPre: t => { Object.assign(KK.s, JSON.parse(JSON.stringify(Object.assign({}, KSK, KSK_PRE[+t.dataset.id][1])))); kkRe(); },
+  kkAdd: () => { KK.s.c.push(kStr(kMix(kHex(KK.s.c[KK.s.c.length - 1]), [255, 255, 255], .3))); kkRe(); },
+  kkLess: () => { KK.s.c.pop(); kkRe(); },
+  kkSave: () => kkSave(),
+  kkCopy: async () => { if (kkFull()) return; const s = Object.assign(KK.s, { id: uid(), name: (KK.s.name + ' 2').slice(0, 16) }); if (s.bg === 'photo' && KK.im && KK.full && !KK.src) { const c = kskCv(KK.im.width, KK.im.height); c.getContext('2d').drawImage(KK.im, 0, 0); KK.src = c.toDataURL('image/jpeg', .9); } $('#kk-name').value = s.name; await kkSave(); },
+  kkDel: t => { const s = KK.s; if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = 'もう一度押すと削除'; return; } KK = null; kskDB('readwrite', o => o.delete(s.id)).catch(() => {}); keysPut({ skins: kskList().filter(x => x.id !== s.id), skin: '' }); closeSheet(); keysRe(); },
+}));
 queueMicrotask(() => Object.assign(ACT, {
   kySet: t => { keysPut({ [t.dataset.n]: t.dataset.v }); keysRe(); },
   kyOpen: () => { const D = DEVP(); if (D) D.appSettings(); },
-  kyNoPhoto: () => { const k = KEYS(); delete k.thumb; S.settings.keys = k; save(); keysPush().catch(() => {}); keysRe(); },
   kyWordAdd: () => { const r = $('#ky-r').value.trim(), w = $('#ky-w').value.trim(); if (!/^[ぁ-ゖァ-ヶー]+$/.test(r)) return toast('よみは、ひらがなで入れてください'); if (!w) return toast('言葉を入れてください'); document.activeElement.blur(); keysPut({ words: [...KEYS().words.filter(x => x.w !== w || x.r !== r), { w, r }].slice(-400) }); keysRe(); },
   kyWordDel: t => { keysPut({ words: KEYS().words.filter((_, i) => i !== +t.dataset.i) }); keysRe(); },
   kyPhAdd: () => { const p = $('#ky-p').value.trim(); if (!p) return toast('文を入れてください'); document.activeElement.blur(); keysPut({ phrases: [...KEYS().phrases.filter(x => x !== p), p].slice(-60) }); keysRe(); },
@@ -9500,7 +9688,7 @@ function lockClick(ev) {
   if (k === 'cancel') { hideLock(); return; }
   if (k === 'forgot') { LKS.view = 'forgot'; lockRender(); return; }
   if (k === 'back') { LKS.view = 'pad'; lockRender(); return; }
-  if (k === 'erase') { try { for (const x of [KEY, KEY + '.rev', WX_KEY, UIKEY, LV_KEY, 'hibi.accentColor', KEY + '.broken']) localStorage.removeItem(x); if (window.indexedDB) { indexedDB.deleteDatabase('hibi-snaps'); indexedDB.deleteDatabase('hibi-media'); indexedDB.deleteDatabase('hibi-data'); } } catch (e) {} location.reload(); }
+  if (k === 'erase') { try { for (const x of [KEY, KEY + '.rev', WX_KEY, UIKEY, LV_KEY, 'hibi.accentColor', KEY + '.broken']) localStorage.removeItem(x); if (window.indexedDB) { indexedDB.deleteDatabase('hibi-snaps'); indexedDB.deleteDatabase('hibi-media'); indexedDB.deleteDatabase('hibi-keys'); indexedDB.deleteDatabase('hibi-data'); } } catch (e) {} location.reload(); }
 }
 const lockOn = () => LK().on && LK().hash;
 // a lock of its own for 日記・場所の記録・家計簿: asked each time, until the app is left
@@ -12865,7 +13053,7 @@ const ACT = {
   importText: () => { const v = ($('#imp-text') || {}).value || ''; if (!v.trim()) { toast('バックアップを貼り付けてください'); return; } importData(v); },
   exportBroken: () => { let raw = ''; try { raw = localStorage.getItem(KEY + '.broken') || ''; } catch (e) {} if (!raw) return; if (NATIVE && DEVP()) { nativeShare([new File([raw], `hibi-unreadable-${todayISO()}.json`, { type: 'application/json' })]); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = `hibi-unreadable-${todayISO()}.json`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); },
   resetAll: () => confirmIn('予定・日記・設定をすべて削除します。元に戻せません。', 'すべて削除', () => {
-    try { for (const k of [WX_KEY, LV_KEY, 'hibi.accentColor', KEY + '.broken']) localStorage.removeItem(k); if (window.indexedDB) { indexedDB.deleteDatabase('hibi-snaps'); indexedDB.deleteDatabase('hibi-media'); indexedDB.deleteDatabase('hibi-data'); } } catch (e) {}
+    try { for (const k of [WX_KEY, LV_KEY, 'hibi.accentColor', KEY + '.broken']) localStorage.removeItem(k); if (window.indexedDB) { indexedDB.deleteDatabase('hibi-snaps'); indexedDB.deleteDatabase('hibi-media'); indexedDB.deleteDatabase('hibi-keys'); indexedDB.deleteDatabase('hibi-data'); } } catch (e) {}
     snapCache = []; S = defaults(); migrateSchool(); loadFailed = false; save(); applyTheme(); while (stack.length) closeSheet(); render(); toast('すべてのデータを削除しました');
   }),
 };

@@ -1,6 +1,21 @@
 import Foundation
 
 /// アプリから受け取る設定（App Group の hibi-keys.json）
+/// きせかえ。色は "RRGGBBAA"。字の色を読みやすく決めるところまで、ひび手帳の側で済ませてある
+public struct KeysSkin: Codable, Equatable {
+    /// 地の色（2つ以上なら、ang の向きのグラデーション）。写真のときは、その下の色
+    public var bg: [String]?, ang: Double?
+    public var key: String?, side: String?, ink: String?, bar: String?, down: String?, edge: String?, pop: String?, popInk: String?, acc: String?, accInk: String?
+    /// 写真の上にかける色が黒か
+    public var dark: Bool?
+    /// 角のまるみ 0〜0.5（短い辺に対して）
+    public var r: Double?
+    /// "std" "maru" "min" "bold"
+    public var font: String?
+    /// 押したとき "none" "ring" "spark"
+    public var fx: String?
+    public init() {}
+}
 public struct KeysConfig: Codable, Equatable {
     public struct Plan: Codable, Equatable { public var d: String; public var t: String?; public var n: String; public init(d: String, t: String?, n: String) { self.d = d; self.t = t; self.n = n } }
     /// "flick" か "qwerty"
@@ -8,6 +23,7 @@ public struct KeysConfig: Codable, Equatable {
     /// "dark" "light" "auto"
     public var look: String?
     public var photo: Bool?
+    public var skin: KeysSkin?
     /// 写真の上の暗さ 0〜1
     public var dim: Double?
     public var buzz: Bool?
