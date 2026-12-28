@@ -202,9 +202,16 @@ enum BingHome {
         function edit() { yoi({ edit: 1 }).catch(function () {}); var n = 0, id = setInterval(function () { sync(); if (++n > 180) clearInterval(id); }, 1000); }
         function chooser() {
           if (pick.children.length) return;
-          var c = document.createElement('canvas'), W = 393, H = 852; c.width = 236; c.height = 512; var p = painter(c), P = places(W, 100, 560), row = h('div');
+          var W = 393, P = places(W, 100, 560), row = h('div'), c, p;
+          // 先に出してから、見本を1枚ずつ描く（まとめて描くと、出る動きがつっかえる）
+          function draw(o, i) {
+            if (!o.isConnected) return; if (!c) { c = h('canvas', { width: 236, height: 512 }); p = painter(c); } if (!p) return;
+            p(i, P, 1.3); var g = o.getContext('2d'); g.drawImage(c, 0, 0); if (i !== 2) return;
+            g.translate(118, P.cy[2] * 236 / W); g.strokeStyle = dark.matches ? '#f6f2ea' : '#1b1a18'; g.lineCap = 'round';
+            [[305, 40, 5], [54, 62, 3.5]].forEach(function (a) { g.save(); g.rotate(a[0] * Math.PI / 180); g.lineWidth = a[2]; g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -a[1]); g.stroke(); g.restore(); });
+          }
           LOOKS.forEach(function (x, i) {
-            var o = h('canvas', { width: 236, height: 512 }); if (p) { p(i, P, 1.3); var g = o.getContext('2d'); g.drawImage(c, 0, 0); if (i === 2) { g.translate(118, P.cy[2] * 236 / W); g.strokeStyle = dark.matches ? '#f6f2ea' : '#1b1a18'; g.lineCap = 'round'; [[305, 40, 5], [54, 62, 3.5]].forEach(function (a) { g.save(); g.rotate(a[0] * Math.PI / 180); g.lineWidth = a[2]; g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -a[1]); g.stroke(); g.restore(); }); } }
+            var o = h('canvas', { width: 236, height: 512 }); setTimeout(draw, 480 + i * 60, o, i);
             row.appendChild(h('button', { 'data-v': x[0], 'aria-pressed': i === k, on: { click: function () { now.look = x[0]; got(now); yoi({ look: x[0] }).catch(function () {}); } } }, o, h('span', { text: x[1] })));
           });
           pick.appendChild(row); pick.appendChild(h('button', { 'class': 'ok', text: '完了', on: { click: function () { wrap.classList.remove('pk'); } } }));
