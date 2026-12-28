@@ -5,13 +5,13 @@
 //   探す場所：環境変数 HIBI2_DIR → このフォルダの隣の ../hibi2
 //   見つからないときは入れずに続ける（まいにちの画面だけ開けなくなる）。HIBI2_REQUIRED=1 のときは止める。
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
 const files = ['index.html', 'manifest.webmanifest', 'sw.js', 'privacy.html'];
-const dirs = ['icons', 'startup', 'sounds', 'one', 'camera', 'tuner', 'keisanki', 'beauty', 'heya', 'record', 'pdf', 'vendor']; // one/ = iti（カレンダーの左端から開く）
+const dirs = ['icons', 'sounds', 'one', 'camera', 'tuner', 'keisanki', 'beauty', 'heya', 'record', 'pdf', 'vendor']; // one/ = iti。startup/（起動の絵）は、Safari からホーム画面に足したときだけ使うので入れない
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
@@ -34,8 +34,10 @@ if (!hibi2) {
   console.warn(msg + '。まいにちを入れずに続けます');
 } else {
   const to = join(out, 'hibi2');
+  // ブラウザの中で AI を動かす部品（約41MB）は、アプリでは使わない（iPhone の中で動かす：ai-src/app/native.ts）ので入れない
+  const WEB_ONLY = new Set([join('ai', 'assets'), join('ai', 'chunks')]);
   await mkdir(to, { recursive: true });
   for (const f of ['index.html', 'manifest.webmanifest', 'sw.js']) if (await exists(join(hibi2, f))) await cp(join(hibi2, f), join(to, f));
-  for (const d of ['icons', 'ai']) if (await exists(join(hibi2, d))) await cp(join(hibi2, d), join(to, d), { recursive: true });
+  for (const d of ['icons', 'ai']) if (await exists(join(hibi2, d))) await cp(join(hibi2, d), join(to, d), { recursive: true, filter: f => !WEB_ONLY.has(relative(hibi2, f)) });
   console.log(`まいにち（${hibi2}）を www/hibi2/ に入れました`);
 }

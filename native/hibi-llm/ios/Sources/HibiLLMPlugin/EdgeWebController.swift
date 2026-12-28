@@ -20,15 +20,6 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         bar: TabSpec(bar: "nav.tabbar", items: "nav.tabbar .tab[data-tab]", key: "data-tab",
                      symbols: ["home": "house", "news": "newspaper", "industry": "building.2", "region": "map"]))
 
-    /// Dine（ごはん探し：リポジトリ eat）：日記のフォークとナイフのボタンから。URL は 設定 → ごはん（Dine）
-    static let dine = EdgeWebController(
-        name: "Dine", url: nil,
-        hint: "Dine の URL がまだ入っていません。\n\nひび手帳に戻って（下の ○ のボタン）、\n設定 →「ごはん（Dine）」に入れてください。",
-        glass: [GlassSpec(sel: "#search-form button[type=submit]", title: "検索", tinted: true),
-                GlassSpec(sel: "#here", symbol: "location.fill", title: "現在地"),
-                GlassSpec(sel: "#detail-close", symbol: "xmark"),
-                GlassSpec(sel: ".login button[type=submit]", title: "ログイン", tinted: true)])
-
     /// ページの下のタブバーを、iPhone 本物の Liquid Glass のバー（ひび手帳と同じ部品）に置きかえる設定。
     /// ページのバーは見えなくするだけで場所はそのまま。押されたら、ページのそのタブを押したことにする
     struct TabSpec {
@@ -39,31 +30,19 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         var hideWhen: String? = nil   // これが見えているあいだはバーを隠す（起動のアニメーションなど）
     }
 
-    /// ページのボタンの上に、iPhone 本物の Liquid Glass のボタンを重ねる設定（ひび手帳の丸いボタンと同じ部品）。
-    /// ページのボタンは見えなくするだけ。押されたら、ページのそのボタンを押したことにする
-    struct GlassSpec {
-        let sel: String
-        var symbol: String = ""
-        var title: String = ""
-        var tinted: Bool = false  // ページのボタンの色（Dine はコーラルピンク）を、ガラスの色にする
-    }
-
     private let name: String
     private let hint: String
     private let barSpec: TabSpec?
-    private let glassSpec: [GlassSpec]
-    private var glass: HibiGlass?
     private(set) var url: URL?
     private var tabBar: HibiTabBar?
     /// 下のバー（出入りのときに下へしまう：EdgeAppHost）
     var bar: HibiTabBar? { tabBar }
 
-    init(name: String, url: URL?, hint: String, bar: TabSpec? = nil, glass: [GlassSpec] = []) {
+    init(name: String, url: URL?, hint: String, bar: TabSpec? = nil) {
         self.name = name
         self.url = url
         self.hint = hint
         self.barSpec = bar
-        self.glassSpec = glass
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -75,8 +54,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         config.preferences.isFraudulentWebsiteWarningEnabled = true
         if barSpec != nil { config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeBar") }
-        if !glassSpec.isEmpty { config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeGlass") }
-        addScripts(config.userContentController)
+        if let spec = barSpec { config.userContentController.addUserScript(WKUserScript(source: Self.barScript(spec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
         let w = WKWebView(frame: .zero, configuration: config)
         w.navigationDelegate = self
         w.uiDelegate = self
@@ -123,79 +101,12 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
             tb.setHidden(true)
             tabBar = tb
         }
-        if !glassSpec.isEmpty {
-            let g = HibiGlass()
-            g.onTap = { [weak self] id in self?.tapGlass(id) }
-            g.install(on: self)
-            glass = g
-        }
-        dress()
         if let url {
             web.load(URLRequest(url: url)) // 初めて開くときに読み込む
             showMessage(nil)
         } else {
             showMessage(hint)
         }
-    }
-
-    // MARK: ひび手帳の「光」の見た目
-
-    /// ページに入れる見た目（ひび手帳の index.html から送られてくる）。css が空なら、ページの元の見た目のまま
-    struct Look: Equatable {
-        var css = ""
-        var dark = true
-        var vars: [String: String] = [:] // 空の色（--hs1 など）
-    }
-    private var look = Look()
-
-    func setLook(_ new: Look) {
-        guard new != look else { return }
-        look = new
-        guard isViewLoaded else { return } // まだ開いていなければ、開くときに入る
-        let uc = web.configuration.userContentController
-        uc.removeAllUserScripts()
-        addScripts(uc)
-        dress()
-        web.evaluateJavaScript(Self.lookScript(new), in: nil, in: .defaultClient) { _ in }
-    }
-
-    /// 画面の明るさをひび手帳にそろえ、読み込み中・引っぱったときに見える地も空の色にする
-    private func dress() {
-        let on = !look.css.isEmpty
-        overrideUserInterfaceStyle = on ? (look.dark ? .dark : .light) : .unspecified
-        let ground = on ? Color.hibi(look.vars["--hs1"]).map { UIColor($0) } ?? .systemBackground : .systemBackground
-        view.backgroundColor = ground
-        web.backgroundColor = ground
-        web.scrollView.backgroundColor = ground
-    }
-
-    private func addScripts(_ uc: WKUserContentController) {
-        if !look.css.isEmpty { uc.addUserScript(WKUserScript(source: Self.lookScript(look), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)) }
-        if let spec = barSpec { uc.addUserScript(WKUserScript(source: Self.barScript(spec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
-        if !glassSpec.isEmpty { uc.addUserScript(WKUserScript(source: Self.glassScript(glassSpec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
-    }
-
-    private static func lookScript(_ look: Look) -> String {
-        let cfg: [String: Any] = ["css": look.css, "mode": look.dark ? "d" : "l", "vars": look.vars]
-        let json = (try? JSONSerialization.data(withJSONObject: cfg)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        return """
-        (function (C) {
-          window.__hibiLook = C;
-          function put() {
-            var C = window.__hibiLook, h = document.documentElement; if (!h) return;
-            var st = document.getElementById('hibiLook');
-            if (!C.css) { if (st) st.remove(); h.removeAttribute('data-hk'); return; }
-            if (!st) { st = document.createElement('style'); st.id = 'hibiLook'; }
-            var text = 'html[data-hk]{' + Object.keys(C.vars).map(function (k) { return k + ':' + C.vars[k]; }).join(';') + '}' + C.css;
-            if (st.textContent !== text) st.textContent = text;
-            var to = document.head || h; if (st.parentNode !== to) to.appendChild(st);
-            if (h.getAttribute('data-hk') !== C.mode) h.setAttribute('data-hk', C.mode);
-          }
-          put();
-          if (window.__hibiLookOn) return; window.__hibiLookOn = 1;
-          document.addEventListener('DOMContentLoaded', put); addEventListener('load', put); setInterval(put, 1500);
-        })(\(json));
-        """
     }
 
     // MARK: Liquid Glass のバー
@@ -236,82 +147,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         """
     }
 
-    // MARK: Liquid Glass のボタン
-
-    /// ページに入れるスクリプト：ボタンの場所（画面の左上から）と色を知らせ、ページのボタンを見えなくする。
-    /// ほかのもの（お店の画面など）の下に隠れているボタン・画面の外のボタンは知らせない
-    private static func glassScript(_ list: [GlassSpec]) -> String {
-        let cfg = list.enumerated().map { i, g in ["id": "g\(i)", "sel": g.sel, "symbol": g.symbol, "title": g.title, "tinted": g.tinted] as [String: Any] }
-        let json = (try? JSONSerialization.data(withJSONObject: cfg)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
-        return """
-        (function (L) {
-          var last = '', raf = 0;
-          var st = document.createElement('style');
-          st.textContent = L.map(function (g) { return g.sel; }).join(',') + '{opacity:0!important}';
-          (document.head || document.documentElement).appendChild(st);
-          // キーボードが出ているあいだは、画面が上下にずれてガラスの位置が合わなくなるので、ページのボタンをそのまま見せる
-          function typing() {
-            var a = document.activeElement; if (!a) return false;
-            if (a.isContentEditable) return true;
-            if (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
-            return a.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(a.type || '');
-          }
-          function find(g) { var a = document.querySelectorAll(g.sel); for (var i = 0; i < a.length; i++) if (a[i].getClientRects().length) return a[i]; return null; }
-          function send() {
-            raf = 0;
-            var vv = window.visualViewport, ox = vv ? vv.offsetLeft : 0, oy = vv ? vv.offsetTop : 0, zoom = vv && Math.abs(vv.scale - 1) > 0.01;
-            var items = [], kb = typing();
-            st.disabled = kb;
-            if (!kb && !zoom && document.visibilityState !== 'hidden') L.forEach(function (g) {
-              var el = find(g); if (!el || el.disabled) return;
-              var r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return;
-              var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-              if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) return;
-              var hit = document.elementFromPoint(cx, cy); if (!hit || !(hit === el || el.contains(hit))) return; // 上に何かかぶさっている
-              var cs = getComputedStyle(el);
-              items.push({ id: g.id, x: Math.round(r.left - ox), y: Math.round(r.top - oy), w: Math.round(r.width), h: Math.round(r.height),
-                symbol: g.symbol, title: g.title, tint: g.tinted ? cs.backgroundColor : '', ink: g.tinted ? cs.color : '' });
-            });
-            var s = JSON.stringify(items);
-            if (s !== last) { last = s; try { window.webkit.messageHandlers.edgeGlass.postMessage(s); } catch (e) {} }
-          }
-          function soon() { if (!raf) raf = requestAnimationFrame(send); }
-          window.__edgeGlassTap = function (id) { var g = L.filter(function (x) { return x.id === id; })[0], el = g && find(g); if (el) el.click(); };
-          new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'style', 'disabled'] });
-          addEventListener('scroll', soon, true); addEventListener('resize', soon);
-          if (window.visualViewport) { visualViewport.addEventListener('scroll', soon); visualViewport.addEventListener('resize', soon); }
-          addEventListener('transitionend', soon, true); addEventListener('animationend', soon, true);
-          addEventListener('focusin', soon, true); addEventListener('focusout', function () { setTimeout(soon, 60); }, true);
-          addEventListener('pageshow', soon); setInterval(soon, 400); soon();
-        })(\(json));
-        """
-    }
-
-    private func setGlass(_ text: String) {
-        guard let g = glass, let arr = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [[String: Any]] else { return }
-        let num: (Any?) -> CGFloat = { v in CGFloat((v as? NSNumber)?.doubleValue ?? 0) }
-        let list = arr.map { o in
-            HibiGlassItem(id: (o["id"] as? String) ?? "",
-                          frame: CGRect(x: num(o["x"]), y: num(o["y"]), width: num(o["w"]), height: num(o["h"])),
-                          symbol: (o["symbol"] as? String) ?? "",
-                          ink: Color.hibi(o["ink"] as? String) ?? .primary,
-                          tint: Color.hibi(o["tint"] as? String),
-                          title: (o["title"] as? String) ?? "")
-        }
-        if list != g.state.items {
-            var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { g.state.items = list }
-        }
-    }
-
-    private func tapGlass(_ id: String) {
-        let arg = (try? JSONSerialization.data(withJSONObject: [id])).map { String(decoding: $0, as: UTF8.self) } ?? "[\"\"]"
-        web.evaluateJavaScript("window.__edgeGlassTap && window.__edgeGlassTap(\(arg)[0])", in: nil, in: .defaultClient) { _ in }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    }
-
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.name == "edgeGlass", let text = message.body as? String { setGlass(text); return }
         guard message.name == "edgeBar", let tb = tabBar, let text = message.body as? String,
               let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return }
         let tabs = ((o["tabs"] as? [[String: Any]]) ?? []).map {
