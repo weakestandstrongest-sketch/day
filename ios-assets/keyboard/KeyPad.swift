@@ -5,6 +5,7 @@ enum KeyAct: Equatable {
     case char([String])            // 中・左・上・右・下
     case del, space, enter, daku, shift, cursor, globe, panel
     case page(Page)
+    case put(String), edit(Int), pick(Int)   // 横の欄：そのまま入れる・編集・候補
 }
 enum Page: Equatable { case kana, roman, abc, digits, sym, sym2 }
 
@@ -14,10 +15,23 @@ struct Key {
     var sub: String = ""
     var symbol: String? = nil      // SF Symbols
     var side = false
+    var fn = false                 // 空白・改行
+    var bare = false               // 地をつけない（絵文字）
+    var size: CGFloat? = nil       // 文字の大きさ
     var frame: CGRect = .zero      // 0〜1 の割合
 }
 
 /// 色と形。きせかえ（KeysSkin）があればそれ、なければ標準の白か黒
+/// フリックの形。横の欄と、キーの大きさ
+struct Shape: Equatable {
+    var side = "none", left = false, w: CGFloat = 1, text: CGFloat = 1, favs: [String] = [], phrases: [String] = []
+    static let edits = ["←", "→", "先頭", "末尾", "コピー", "切る", "貼る", "1語⌫"]
+    init() {}
+    init(_ c: KeysConfig) {
+        side = c.side ?? "none"; left = c.left ?? false; text = CGFloat(min(max(c.text ?? 1, 0.7), 1.4)); favs = Array((c.favs ?? []).prefix(8)); phrases = side == "phrase" ? Array((c.phrases ?? []).prefix(4)) : []
+        w = CGFloat(min(max(c.keyW ?? 1, 0.6), 1)); if side != "none" { w = min(w, 0.82) }
+    }
+}
 struct Look {
     var dark: Bool, photo: Bool, skin: KeysSkin? = nil
     private func own(_ h: String?) -> UIColor? {
@@ -38,6 +52,9 @@ struct Look {
     var popInk: UIColor { own(skin?.popInk) ?? (dark ? .white : .black) }
     var accent: UIColor { own(skin?.acc) ?? .systemBlue }
     var accentInk: UIColor { own(skin?.accInk) ?? .white }
+    var fn: UIColor { own(skin?.fn) ?? side }
+    var fnInk: UIColor { own(skin?.fnInk) ?? cap }
+    var sideInk: UIColor { own(skin?.sideInk) ?? cap }
     var ground: [UIColor] { (skin?.bg ?? []).compactMap(own) }
     /// 角のまるみ
     func round(_ s: CGSize) -> CGFloat { skin?.r.map { CGFloat($0) * min(s.width, s.height) } ?? 9 }
@@ -76,6 +93,9 @@ final class KeyPad: UIView {
     var enterName = "改行" { didSet { if enterName != oldValue { relabel() } } }
     var enterBlue = false { didSet { if enterBlue != oldValue { paint() } } }
     var home: Page = .kana
+    var shape = Shape() { didSet { if shape != oldValue { build() } } }
+    /// 横の欄に出す候補
+    var picks: [String] = [] { didSet { if shape.side == "pick", picks != oldValue { relabel() } } }
     /// 押したとき（すぐ）
     var pressed: (() -> Void)?
     /// 決まったとき。2つ目は、くり返しの回数（0 が最初）
@@ -105,7 +125,7 @@ final class KeyPad: UIView {
         func flick(_ s: String) -> Key { let a = s.map { $0 == "＿" ? "" : String($0) }; return Key(act: .char(a), label: a[0]) }
         let cur = showGlobe ? Key(act: .globe, label: "", symbol: "globe", side: true) : Key(act: .cursor, label: "", symbol: "arrow.left.and.right", side: true)
         let panel = Key(act: .panel, label: "", symbol: "face.smiling", side: true)
-        let del = Key(act: .del, label: "", symbol: "delete.left", side: true), enter = Key(act: .enter, label: enterName, side: true)
+        let del = Key(act: .del, label: "", symbol: "delete.left", side: true), enter = Key(act: .enter, label: enterName, side: true, fn: true)
         switch page {
         case .kana, .digits:
             let w: CGFloat = 0.2, h: CGFloat = 0.25, kana = page == .kana
@@ -121,7 +141,7 @@ final class KeyPad: UIView {
                     put(k, w * CGFloat(1 + i % 3), h * CGFloat(i / 3), w, h)
                 }
             }
-            put(del, w * 4, 0, w, h); put(Key(act: .space, label: "空白", side: true), w * 4, h, w, h); put(enter, w * 4, h * 2, w, h * 2)
+            put(del, w * 4, 0, w, h); put(Key(act: .space, label: "空白", side: true, fn: true), w * 4, h, w, h); put(enter, w * 4, h * 2, w, h * 2); addSide(&o)
         case .roman, .abc, .sym, .sym2:
             let letters = page == .roman || page == .abc
             let lines: [String]
@@ -148,6 +168,22 @@ final class KeyPad: UIView {
         }
         return o
     }
+    /// キーを幅に合わせて寄せ、空いたところに横の欄を置く
+    private func addSide(_ o: inout [Key]) {
+        let W = shape.w, rest = 1 - W, x0 = shape.left ? 0 : W; guard rest > 0.01 else { return }
+        for i in o.indices { o[i].frame.origin.x = o[i].frame.minX * W + (shape.left ? rest : 0); o[i].frame.size.width *= W }
+        func put(_ k: Key, _ c: CGFloat, _ r: CGFloat, _ n: CGFloat, span: CGFloat = 1) { var k = k; k.frame = CGRect(x: x0 + rest * c / n, y: r / 4, width: rest * span / n, height: 0.25); o.append(k) }
+        switch shape.side {
+        case "emoji": for (i, e) in shape.favs.enumerated() { put(Key(act: .put(e), label: e, bare: true, size: 27), CGFloat(i % 2), CGFloat(i / 2), 2) }
+        case "num":
+            for (i, s) in ["7", "8", "9", "4", "5", "6", "1", "2", "3"].enumerated() { put(Key(act: .char([s]), label: s, size: 21), CGFloat(i % 3), CGFloat(i / 3), 3) }
+            put(Key(act: .char(["0"]), label: "0", size: 21), 0, 3, 3, span: 3)
+        case "edit": for (i, s) in Shape.edits.enumerated() { put(Key(act: .edit(i), label: s, side: true, size: i < 2 ? 19 : 12.5), CGFloat(i % 2), CGFloat(i / 2), 2) }
+        case "phrase": for (i, s) in shape.phrases.enumerated() { put(Key(act: .put(s), label: s, size: 12.5), 0, CGFloat(i), 1) }
+        case "pick": for i in 0..<4 { put(Key(act: .pick(i), label: "", size: 16), 0, CGFloat(i), 1) }
+        default: break
+        }
+    }
     private func build() {
         for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles()
         caps.forEach { $0.removeFromSuperview() }
@@ -160,9 +196,11 @@ final class KeyPad: UIView {
             var t = k.label
             if case .char(let a) = k.act, shift > 0, a[0].count == 1, a[0].first!.isASCII { t = a[0].uppercased() }
             if k.act == .enter { t = enterName }
+            if case .pick(let n) = k.act { t = n < picks.count ? picks[n] : ""; c.isHidden = t.isEmpty }
             c.label.text = k.symbol == nil ? t : ""; c.sub.text = k.sub
-            c.label.font = k.side && !(k.label.count == 1) ? look.font(15, .medium) : look.font(wide ? 24 : 22)
-            c.sub.font = look.font(10, .medium)
+            let z = shape.text; c.label.font = k.size.map { look.font($0 * z) } ?? (k.side && !(k.label.count == 1) ? look.font(15 * z, .medium) : look.font((wide ? 24 : 22) * z))
+            if case .put = k.act, !k.bare { c.label.numberOfLines = 2 }
+            c.sub.font = look.font(10 * z, .medium)
             c.isAccessibilityElement = true; c.accessibilityTraits = .keyboardKey; c.accessibilityLabel = k.symbol == nil ? t : ["delete.left": "消す", "face.smiling": "絵文字", "globe": "次のキーボード", "shift": "シフト"][k.symbol!] ?? "カーソル"
             let name = k.act == .shift ? (shift == 2 ? "capslock.fill" : shift == 1 ? "shift.fill" : "shift") : k.symbol
             c.icon.image = name.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)) }
@@ -172,8 +210,9 @@ final class KeyPad: UIView {
     private func paint() {
         for (i, c) in caps.enumerated() {
             let k = keys[i], on = holds.values.contains { $0.i == i }, blue = k.act == .enter && enterBlue
-            c.backgroundColor = on ? look.down : blue ? look.accent : k.side ? look.side : look.key
-            c.label.textColor = blue ? look.accentInk : look.cap; c.sub.textColor = look.capDim; c.icon.tintColor = look.cap; c.layer.borderColor = look.edge.cgColor
+            let own = k.fn && look.skin?.fn != nil
+            c.backgroundColor = on ? look.down : own ? look.fn : blue ? look.accent : k.bare ? .clear : k.side ? look.side : look.key
+            c.label.textColor = own ? look.fnInk : blue ? look.accentInk : k.side ? look.sideInk : look.cap; c.sub.textColor = look.capDim; c.icon.tintColor = k.side ? look.sideInk : look.cap; c.layer.borderColor = k.bare ? UIColor.clear.cgColor : look.edge.cgColor
         }
         bubble.backgroundColor = look.pop; bubble.textColor = look.popInk; bubble.font = look.font(28)
         for l in cross { l.backgroundColor = look.pop; l.textColor = look.popInk; l.font = look.font(21, .medium) }
@@ -218,7 +257,7 @@ final class KeyPad: UIView {
             let p = t.location(in: self), dx = p.x - h.at.x, dy = p.y - h.at.y
             switch keys[h.i].act {
             case .char(let a):
-                if a.count == 1 { if let n = find(p), n != h.i, case .char = keys[n].act { h.i = n; paint(); show(h) }; continue }
+                if a.count == 1 { if let n = find(p), n != h.i, case .char(let to) = keys[n].act, to.count == 1 { h.i = n; paint(); show(h) }; continue }
                 let r: CGFloat = 13
                 let dir = hypot(dx, dy) < r ? 0 : abs(dx) > abs(dy) ? (dx < 0 ? 1 : 3) : (dy < 0 ? 2 : 4)
                 if dir != h.dir { h.dir = dir; show(h) }

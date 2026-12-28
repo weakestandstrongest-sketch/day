@@ -119,7 +119,7 @@ final class PanelView: UIView {
     override func layoutSubviews() { bar.frame = CGRect(x: 6, y: bounds.height - 42, width: bounds.width - 12, height: 38); scroll.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 46); draw() }
     func draw() {
         guard bounds.width > 0, !isHidden else { return }
-        for case let b as UIButton in bar.arrangedSubviews { b.setTitleColor(look.cap, for: .normal); b.titleLabel?.font = look.font(15, .medium); b.backgroundColor = b.tag == tab + 1 ? look.down : look.side }
+        for case let b as UIButton in bar.arrangedSubviews { b.setTitleColor(look.sideInk, for: .normal); b.titleLabel?.font = look.font(15, .medium); b.backgroundColor = b.tag == tab + 1 ? look.down : look.side }
         scroll.subviews.forEach { $0.removeFromSuperview() }; scroll.contentOffset = .zero
         func add(_ s: String, _ f: CGRect, _ size: CGFloat, _ left: Bool) {
             let b = UIButton(type: .custom); b.setTitle(s, for: .normal); b.setTitleColor(look.ink, for: .normal); b.titleLabel?.font = .systemFont(ofSize: size); b.frame = f

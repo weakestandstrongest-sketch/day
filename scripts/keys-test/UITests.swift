@@ -52,6 +52,13 @@ final class KeyUITests: XCTestCase {
         }
         open(["-skin2", "-photo", "-qwerty"]); for c in "yoruniaruku" { tap(String(c)) }; sleep(1); shot("45-skin-qw"); tap("絵文字"); sleep(1); tap("定型文"); sleep(1); shot("46-skin-panel")
     }
+    func testSide() {
+        open(["-side", "emoji"]); kana("わたしは"); tap("🎉"); tap("👍"); sleep(1); say("side emoji text=\(text)"); shot("51-emoji")
+        open(["-side", "num", "-left"]); kana("あと"); for c in "120" { tap(String(c)) }; kana("えん"); sleep(1); say("side num text=\(text) chips=\(chips())"); shot("52-num")
+        open(["-side", "edit"]); kana("あさ"); tap("決める"); tap("←"); kana("か"); tap("決める"); tap("末尾"); kana("た"); tap("決める"); say("side edit text=\(text)"); tap("1語⌫"); sleep(1); say("side word del text=\(text)"); shot("53-edit")
+        open(["-side", "phrase"]); tap("少し遅れます"); sleep(1); say("side phrase text=\(text)"); shot("54-phrase")
+        open(["-side", "pick", "-big"]); kana("あめ"); sleep(1); shot("55-pick"); co(CGPoint(x: app.frame.width * 0.87, y: app.frame.height * 0.8)).tap(); sleep(1); say("side pick text=\(text)"); shot("56-pick")
+    }
     func testReal() {
         open(["-real"]); sleep(3); shot("31-real"); let up = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "゛゜")).firstMatch.waitForExistence(timeout: 5); say("real keyboard shown=\(up)")
         shot("32-real"); if up { kana("わたしはあめかすき"); sleep(1); say("real text=\(text) chips=\(chips())") }
