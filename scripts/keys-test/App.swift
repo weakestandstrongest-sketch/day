@@ -9,6 +9,7 @@ final class Main: UIViewController {
     let f = Field()
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemBackground
+        for i in 0..<24 { let s = UIView(frame: CGRect(x: 0, y: CGFloat(i) * 40, width: 500, height: 20)); s.backgroundColor = [.systemRed, .systemYellow, .systemGreen, .systemBlue][i % 4]; view.addSubview(s) }
         if ProcessInfo.processInfo.arguments.contains("-share") { // キーボードから返ってきた印も出す
             let t = UILabel(frame: CGRect(x: 16, y: 360, width: 380, height: 60)); t.numberOfLines = 0; t.font = .systemFont(ofSize: 12); t.accessibilityIdentifier = "state"; view.addSubview(t)
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in t.text = (UserDefaults.standard.string(forKey: "shared") ?? "") + " seen=" + (HibiGroup.newest(HibiGroup.keysSeen).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "-") }

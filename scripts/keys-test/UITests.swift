@@ -70,8 +70,8 @@ final class KeyUITests: XCTestCase {
     }
     /// ひび手帳が書いたきせかえが、本物のキーボードに出るか。2回目は、作り直したものに変わるか
     func testShared() {
-        for (n, a) in [("71-share-skin1", ["-real", "-skin1", "-share", "one"]), ("72-share-skin2", ["-real", "-skin2", "-photo", "-share", "two"]), ("73-share-back", ["-real", "-skin1", "-share", "three"])] {
-            open(a); sleep(3); kana("わたしはあめかすき"); sleep(4); say("\(n) text=\(text) \(app.staticTexts["state"].label)"); shot(n)
+        for (n, a) in [("91-plain", ["-real", "-share", "plain"]), ("92-clear", ["-real", "-share", "clear"])] {
+            open(a); sleep(3); let pad = app.descendants(matching: .any)["pad"].firstMatch; if pad.exists { if pad.frame.width > 300 { pad.pinch(withScale: 0.5, velocity: -1) } }; sleep(3); say("\(n) pad=\(pad.exists ? "\(pad.frame)" : "none")"); shot(n)
         }
     }
     /// 2本指でつまんで小さく・反対側へ・もとの大きさへ

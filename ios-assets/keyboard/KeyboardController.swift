@@ -34,7 +34,7 @@ final class KeyboardController: UIInputViewController {
     private let swap = UIButton(type: .system)
     private var canSwap: Bool { pad.home == .kana && (pad.page == .kana || pad.page == .digits) && Shape(config).w < 0.99 }
     private static let least: CGFloat = 0.62, most: CGFloat = 0.88
-    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = false; view = v }
+    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .default); v.allowsSelfSizing = false; view = v }
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
@@ -143,7 +143,17 @@ final class KeyboardController: UIInputViewController {
         super.viewWillAppear(a); tall.isActive = true; if let l = Self.last, l !== self { l.settle(); l.photo.image = nil }; Self.last = self; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
-    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
+    // 試験：後ろの板を消せるか
+    private func strip() {
+        guard config.stamp?.hasPrefix("clear") == true else { return }
+        view.backgroundColor = .clear; view.isOpaque = false
+        for v in view.subviews where v !== box { v.isHidden = true }
+        var n = 0, up: UIView? = view.superview
+        while let v = up { n += 1; v.backgroundColor = .clear; v.isOpaque = false; v.layer.backgroundColor = nil
+            for x in v.subviews where !view.isDescendant(of: x) { x.isHidden = true }; up = v.superview }
+        view.window?.backgroundColor = .clear; view.window?.isOpaque = false
+    }
+    override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); strip(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.strip() }; view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
     override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); if Self.last === self || Self.last == nil { settle() } }
     override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); photo.image = nil }
     private func start() {
