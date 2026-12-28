@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 import HibiKeysCore
 
@@ -8,8 +9,12 @@ final class Box: UIView { var laid: (() -> Void)?; override func layoutSubviews(
 @objc(KeyboardController)
 final class KeyboardController: UIInputViewController {
     private var config = KeysConfig()
-    private var maker: Composer?
-    private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); maker = c; return c }
+    /// 変換の部分（辞書が重い）は、アプリを移るたびに作り直さず、1つを使い回す。写真も、いま出ているキーボードだけが持つ。
+    /// メモリを使いすぎると、iPhone がこのキーボードを止めて、標準のキーボードに戻してしまうため
+    private static var made: (c: Composer, learn: Bool)?
+    private static weak var last: KeyboardController?
+    private var maker: Composer? { Self.made?.c }
+    private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); Self.made = (c, config.learn != false); return c }
     private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
     private var tall: NSLayoutConstraint!
     /// いま本文に入っている（とこちらが思っている）字
@@ -60,8 +65,8 @@ final class KeyboardController: UIInputViewController {
         let was = config
         if let d = own.data(forKey: "config"), let c = try? JSONDecoder().decode(KeysConfig.self, from: d) { config = c }
         if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); if config.forget != nil { composer.kanji.forget(); composer.mixer.taught = [] } }
-        if let c = maker, was != config { if was.learn != config.learn { settle(); maker = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
-        photo.image = config.photo == true ? UIImage(contentsOfFile: Self.kept.path) : nil
+        if let m = Self.made, was != config { let c = m.c; if m.learn != (config.learn != false) { settle(); Self.made = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
+        photo.image = config.photo == true ? picture() : nil
         pad.home = config.layout == "qwerty" ? .roman : .kana; pad.shape = Shape(config)
         panel.phrases = config.phrases ?? []
         hap = config.buzz != false && hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
@@ -89,6 +94,12 @@ final class KeyboardController: UIInputViewController {
         guard let note = try? JSONSerialization.data(withJSONObject: ["stamp": stamp, "photo": FileManager.default.fileExists(atPath: Self.kept.path), "at": Date().timeIntervalSince1970]) else { return }
         if !HibiGroup.write(note, HibiGroup.keysSeen) { UIPasteboard(name: .init(HibiGroup.keysBoard + ".seen"), create: true)?.items = [[HibiGroup.keysSeenType: note]] }
     }
+    /// 写真は、画面の幅に合わせた大きさで開く
+    private func picture() -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(Self.kept as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let c = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 1100] as CFDictionary) else { return nil }
+        return UIImage(cgImage: c)
+    }
     private func paint() {
         let dark: Bool = config.look == "dark" ? true : config.look == "light" ? false : textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
         let l = Look(dark: dark, photo: photo.image != nil, skin: config.skin)
@@ -105,11 +116,12 @@ final class KeyboardController: UIInputViewController {
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
     override func viewWillAppear(_ a: Bool) {
-        super.viewWillAppear(a); tall.isActive = true; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
+        super.viewWillAppear(a); tall.isActive = true; if let l = Self.last, l !== self { l.settle(); l.photo.image = nil }; Self.last = self; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
     override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
-    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); settle() }
+    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); if Self.last === self || Self.last == nil { settle() } }
+    override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); photo.image = nil }
     private func start() {
         switch textDocumentProxy.keyboardType ?? .default {
         case .URL, .emailAddress, .asciiCapable: pad.page = .abc
