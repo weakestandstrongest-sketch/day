@@ -19,6 +19,10 @@ final class KeyboardController: UIInputViewController {
     private var tall: NSLayoutConstraint!
     /// いま本文に入っている（とこちらが思っている）字
     private var shown = ""
+    /// そのうち、カーソルより後ろにあるもの（途中の語を選んだとき）
+    private var rest = ""
+    /// 続けて押したときに変える字
+    private var cyc: (keys: [String], list: [String], n: Int, at: Date)?
     private var edited = Date.distantPast
     private var sel: Int?
     private var offered: [Pick] = [], guessCount = 0
@@ -61,14 +65,20 @@ final class KeyboardController: UIInputViewController {
         box.laid = { [weak self] in self?.arrange() }
         shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; panel.isHidden = true
         ok.setImage(UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal); ok.layer.cornerCurve = .continuous; ok.accessibilityLabel = "決める"
-        ok.addAction(UIAction { [weak self] _ in self?.settle(); self?.redraw() }, for: .touchUpInside)
+        ok.addAction(UIAction { [weak self] _ in guard let self else { return }; self.guardText(); self.seek(self.composer.segs.count - 1); self.settle(); self.redraw() }, for: .touchUpInside)
         tall = view.heightAnchor.constraint(equalToConstant: 310); tall.priority = .init(999); tall.isActive = true
         pad.pressed = { [weak self] in guard let self else { return }; if self.config.buzz != false { UIDevice.current.playInputClick(); self.hap?.impactOccurred() } }
         pad.fire = { [weak self] in self?.key($0, $1, $2) }
         pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
-        segBar.tap = { [weak self] i in guard let self else { return }; self.sel = self.sel == i ? nil : i; self.redraw() }
-        segBar.move = { [weak self] i, n, _ in guard let self, self.intact() else { return }; self.composer.move(i, to: n); self.sel = nil; self.apply() }
-        segBar.cut = { [weak self] i, n in guard let self, self.intact() else { return }; self.composer.cut(i, at: n); self.sel = nil; self.apply() }
+        pad.climb = { [weak self] n in self?.climb(n) }
+        pad.track = { [weak self] on in guard let self else { return }; if on { self.settle(); self.redraw(); self.hap?.impactOccurred() }; UIView.animate(withDuration: 0.18) { self.segBar.alpha = on ? 0.25 : 1; self.pickBar.alpha = on ? 0.25 : 1 } }
+        segBar.tap = { [weak self] i in guard let self else { return }; self.guardText()
+            // 選んだ語の終わりにカーソルを移す。もう一度押すと、いちばん後ろに戻る
+            let n = self.composer.segs.count; guard i < n else { self.redraw(); return }
+            if self.sel == i { self.sel = nil; self.seek(n - 1) } else { self.sel = i; self.seek(i) }
+            self.redraw() }
+        segBar.move = { [weak self] i, n, _ in guard let self, self.intact() else { return }; if i + 1 > self.composer.at { self.seek(i + 1) }; self.composer.move(i, to: n); self.sel = nil; self.apply() }
+        segBar.cut = { [weak self] i, n in guard let self, self.intact() else { return }; if i > self.composer.at { self.seek(i) }; self.composer.cut(i, at: n); self.sel = nil; self.apply() }
         pickBar.tap = { [weak self] in self?.choose($0) }
         panel.close = { [weak self] in self?.panel.isHidden = true; self?.pad.isHidden = false }
         panel.del = { [weak self] in self?.key(.del, "", 0) }
@@ -186,33 +196,47 @@ final class KeyboardController: UIInputViewController {
     // ---- 本文とのやりとり
     /// 本文が、こちらの思っているとおりか（場所を動かした・送信した、を見つける）
     private func intact() -> Bool {
-        guard !shown.isEmpty else { return true }
-        let b = textDocumentProxy.documentContextBeforeInput ?? ""
-        return b.hasSuffix(shown) || (!b.isEmpty && shown.hasSuffix(b))
+        guard !shown.isEmpty || !rest.isEmpty else { return true }
+        let b = textDocumentProxy.documentContextBeforeInput ?? "", a = textDocumentProxy.documentContextAfterInput ?? ""
+        return (b.hasSuffix(shown) || (!b.isEmpty && shown.hasSuffix(b))) && (rest.isEmpty || (a.isEmpty ? !shown.isEmpty : a.hasPrefix(rest) || rest.hasPrefix(a)))
+    }
+    /// カーソルを i 番目の語の終わりへ
+    private func seek(_ i: Int) {
+        composer.go(i); let r = composer.rest, d = rest.utf16.count - r.utf16.count
+        if d != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: d); edited = Date() }
+        shown = composer.head; rest = r
+    }
+    /// 改行をまたいで、上か下の行の同じあたりへ（折り返しだけの行は、iPhone から場所がわからない）
+    private func climb(_ n: Int) {
+        let a = textDocumentProxy.documentContextBeforeInput ?? "", b = textDocumentProxy.documentContextAfterInput ?? ""
+        let up = a.split(separator: "\n", omittingEmptySubsequences: false), down = b.split(separator: "\n", omittingEmptySubsequences: false), col = up.last?.utf16.count ?? 0
+        if n < 0, up.count > 1 { let l = up[up.count - 2].utf16.count; textDocumentProxy.adjustTextPosition(byCharacterOffset: -(col + 1 + max(l - col, 0))) }
+        if n > 0, down.count > 1 { textDocumentProxy.adjustTextPosition(byCharacterOffset: down[0].utf16.count + 1 + min(col, down[1].utf16.count)) }
     }
     private func guardText() { if Date().timeIntervalSince(edited) > 0.4, !intact() { settle() } }
-    private func settle() { maker?.settle(); shown = ""; sel = nil }
+    private func settle() { maker?.settle(); shown = ""; rest = ""; sel = nil; cyc = nil }
     private func apply() {
-        let gone = composer.takeDropped(), text = composer.text, want = gone + text
+        let gone = composer.takeDropped(), text = composer.head, want = gone + text
         let a = Array(shown), b = Array(want); var i = 0
         while i < a.count, i < b.count, a[i] == b[i] { i += 1 }
         for _ in i..<max(a.count, i) { textDocumentProxy.deleteBackward() }
         if i < b.count { textDocumentProxy.insertText(String(b[i...])) }
-        shown = text; edited = Date(); redraw()
+        shown = text; rest = composer.rest; edited = Date(); redraw()
     }
     override func textDidChange(_ t: UITextInput?) {
         super.textDidChange(t)
         pad.enterName = Self.enters[textDocumentProxy.returnKeyType ?? .default] ?? "改行"
         pad.enterBlue = pad.enterName != "改行"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, !self.shown.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, !self.shown.isEmpty || !self.rest.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
     }
 
     private func redraw() {
         let c = maker, s = c?.segs ?? []
         if let i = sel, i >= s.count { sel = nil }
-        segBar.set(s, sel: sel); ok.isHidden = s.isEmpty
+        segBar.set(s, sel: sel, at: c?.at ?? -1); ok.isHidden = s.isEmpty
         if s.isEmpty { offered = []; guessCount = 0; let p = Array((config.phrases ?? []).prefix(8)); pickBar.set(p); pad.picks = p; return }
-        let i = sel ?? s.count - 1, g = sel == nil ? Array((c?.guesses ?? []).prefix(6)) : [], o = c?.options(i) ?? []
+        let i = sel ?? c?.at ?? -1; guard i >= 0 else { offered = []; guessCount = 0; pickBar.set([]); pad.picks = []; return }
+        let g = sel == nil ? Array((c?.guesses ?? []).prefix(6)) : [], o = c?.options(i) ?? []
         guessCount = g.count; offered = g + o; pad.picks = Array(offered.prefix(4).map(\.text))
         pickBar.set(offered.map(\.text), on: g.count + (o.firstIndex { $0.text == s[i].text } ?? -99))
     }
@@ -220,17 +244,26 @@ final class KeyboardController: UIInputViewController {
         guard intact() || Date().timeIntervalSince(edited) < 0.4 else { settle(); redraw(); return }
         if composer.isEmpty { if let p = config.phrases, n < p.count { composer.typePlain(p[n]); apply() }; return }
         guard n < offered.count else { return }
-        if n < guessCount { composer.guess(offered[n]) } else { composer.pick(sel ?? composer.segs.count - 1, offered[n]); UserDefaults.standard.set(Array(composer.mixer.taught), forKey: "taught") }
+        if n < guessCount { composer.guess(offered[n]) } else { composer.pick(sel ?? composer.at, offered[n]); UserDefaults.standard.set(Array(composer.mixer.taught), forKey: "taught") }
         sel = nil; apply()
     }
 
     // ---- キー
     private func key(_ a: KeyAct, _ s: String, _ n: Int) {
         guardText()
-        let c = composer
+        let c = composer, was = cyc; cyc = nil
         switch a {
-        case .char:
+        case .char(let ks):
             sel = nil
+            // 同じキーを続けて押したら、次の字に変える（か→き→く）。フリックや、間をあけたときは変えない
+            if config.multi != false, ks.count > 1, s == ks[0] {
+                if let w = was, w.keys == ks, Date().timeIntervalSince(w.at) < 0.8 {
+                    let n = (w.n + 1) % w.list.count, x = w.list[n]
+                    if !c.turnLast(w.list[w.n], x) { c.backspace(); if pad.page == .kana || x.first?.isNumber == true { c.typeKana(x) } else { c.typePlain(x) } }
+                    cyc = (ks, w.list, n, Date()); apply(); return
+                }
+                cyc = (ks, Self.rounds[s] ?? ks.filter { !$0.isEmpty }, 0, Date())
+            }
             switch pad.page {
             case .roman: c.typeRoman(s == "ー" ? "-" : s)
             case .kana: c.typeKana(s)
@@ -242,7 +275,7 @@ final class KeyboardController: UIInputViewController {
         case .daku: c.changeLast { Self.turn[$0] }; apply()
         case .del:
             sel = nil
-            if c.isEmpty { textDocumentProxy.deleteBackward() } else { c.backspace(); apply() }
+            if c.headEmpty { textDocumentProxy.deleteBackward(); edited = Date() } else { c.backspace(); apply() }
         case .space:
             sel = nil
             switch pad.page { case .roman: c.typeRoman(" "); case .kana: c.typePlain("　"); case .abc: c.typeAbc(" "); default: c.typePlain(pad.home == .kana ? "　" : " ") }
@@ -259,6 +292,7 @@ final class KeyboardController: UIInputViewController {
             let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; panel.isHidden = false; pad.isHidden = true; panel.draw()
         }
     }
+    private static let rounds: [String: [String]] = ["あ": "あいうえおぁぃぅぇぉ", "た": "たちつてとっ", "や": "やゆよゃゅょ", "わ": "わをんゎー〜"].mapValues { $0.map { String($0) } }
     private var shiftAt = Date.distantPast
     /// 横の欄の「編集」。並びは Shape.edits。コピーと貼り付けには、フルアクセスがいる
     private func edit(_ i: Int) {

@@ -9,6 +9,21 @@ final class KeysTests: XCTestCase {
     func flick(_ s: String) -> String { c.settle(); for x in s { c.typeKana(String(x)) }; return c.text }
     var bars: String { c.segs.map(\.text).joined(separator: "|") }
 
+    /// 途中の語へ移って、打つ・消す・選び直す・戻る
+    func testCaret() {
+        _ = flick("わたしはあめがすき"); let all = c.text, n = c.segs.count; XCTAssertGreaterThan(n, 1); XCTAssertEqual(c.at, n - 1)
+        c.go(0); XCTAssertEqual(c.at, 0); XCTAssertEqual(c.text, all); XCTAssertEqual(c.head + c.rest, all); XCTAssertEqual(c.head, c.segs[0].text)
+        let rest = c.rest; for x in "きょうは" { c.typeKana(String(x)) }
+        XCTAssertEqual(c.rest, rest); XCTAssertTrue(c.head.hasSuffix("今日は"), c.head); print("CARET \(c.text) [\(bars)]")
+        for _ in 0..<3 { c.backspace() }; XCTAssertEqual(c.text, all)
+        c.go(1); if let o = c.options(1).first(where: { $0.text != c.segs[1].text }) { let r = c.rest; c.pick(1, o); XCTAssertEqual(c.segs[1].text, o.text); XCTAssertEqual(c.rest, r) }
+        c.go(c.segs.count - 1); XCTAssertEqual(c.rest, ""); c.typeKana("ね"); XCTAssertTrue(c.text.hasSuffix("ね"))
+        c.go(0); while !c.headEmpty { c.backspace() }; XCTAssertFalse(c.isEmpty); XCTAssertEqual(c.at, -1); c.typeKana("あ"); XCTAssertEqual(c.at, 0); c.settle(); XCTAssertTrue(c.isEmpty)
+    }
+    func testTurn() {
+        c.settle(); c.typeKana("か"); XCTAssertTrue(c.turnLast("か", "き")); XCTAssertEqual(c.segs.map(\.kana).joined(), "き"); XCTAssertFalse(c.turnLast("か", "く")); c.typeKana("か"); XCTAssertEqual(c.segs.map(\.kana).joined(), "きか")
+        c.settle(); c.typeKana("、"); XCTAssertTrue(c.turnLast("、", "。")); c.typeKana("あ"); XCTAssertTrue(c.text.hasPrefix("。"))
+    }
     func testRoman() {
         for (a, b) in [("watashihaamegasuki", "私は雨が好き"), ("gyuunyuu", "牛乳"), ("konnnichiha", "こんにちは"), ("kitte", "切手"), ("kyouhaiitenkidesune", "今日はいい天気ですね"), ("kinouhamita", "昨日は見た"), ("asitanozyugyou", "明日の授業"), ("macchi", "マッチ"), ("mattya", "抹茶"), ("sinbunwoyomu", "新聞を読む")] {
             let r = roman(a); print("ROMAN \(a) → \(r) \(r == b ? "ok" : "≠ \(b)") [\(bars)]")
