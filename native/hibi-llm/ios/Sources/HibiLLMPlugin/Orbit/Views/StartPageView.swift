@@ -1,45 +1,7 @@
 import SwiftUI
 
-/// ホーム（新しいタブ）。絵は設定の「ホーム画面」で選ぶ
+/// ホーム（新しいタブ）：黒い地に点だけ。押したところから点の波紋が広がる。検索は、下の文字か真ん中のボタンから。
 struct StartPageView: View {
-    @Environment(AppModel.self) private var app
-    /// 水面では、押したところから波紋が広がる
-    @State private var tap: (at: CGPoint, time: Date)?
-
-    var body: some View {
-        let look = app.settings.homeLook
-        if look == .dots {
-            DotsPageView()
-        } else {
-            GeometryReader { geo in
-                let edge = geo.safeAreaInsets
-                let size = CGSize(width: geo.size.width + edge.leading + edge.trailing, height: geo.size.height + edge.top + edge.bottom)
-                let layout = HomeLayout(look: look, size: size, insets: edge, lift: app.playerAtBottom ? 70 : 0)
-                ZStack(alignment: .topLeading) {
-                    HomeFace(look: look, layout: layout, moving: !app.showDeck && !app.showShelf, hidden: app.introCover, isPrivate: app.tabs.isPrivate, tap: tap)
-                        .contentShape(Rectangle())
-                        .onTapGesture(coordinateSpace: .local) { at in
-                            guard look == .water else { return }
-                            Haptic.tap()
-                            tap = (at, Date())
-                        }
-                    if layout.roomy {
-                        HomeFavorites(circle: look == .water)
-                            .frame(width: size.width)
-                            .offset(y: layout.rowTop)
-                            .opacity(app.introCover ? 0 : 1)
-                            .animation(.easeOut(duration: 0.4), value: app.introCover)
-                    }
-                }
-                .animation(BrowserView.spring, value: layout.rowTop)
-                .offset(x: -edge.leading, y: -edge.top)
-            }
-        }
-    }
-}
-
-/// 点だけのホーム。押したところから点の波紋が広がる。検索は、下の文字か真ん中のボタンから。
-private struct DotsPageView: View {
     @Environment(AppModel.self) private var app
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,7 +14,7 @@ private struct DotsPageView: View {
 
     var body: some View {
         GeometryReader { geo in
-            DotsPicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.playerAtBottom, ripples: ripples, finger: finger)
+            HomePicture(space: app.tabs.currentSpace, active: app.assistant.isRunning, hint: !app.introCover && !app.playerAtBottom, ripples: ripples, finger: finger)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -87,24 +49,8 @@ private struct DotsPageView: View {
     }
 }
 
-/// ホームの見た目の写し（タブの一覧や、隣のタブへ送るとき）
+/// ホームの見た目（タブの一覧や、隣のタブへ送るときにも使う）
 struct HomePicture: View {
-    @Environment(AppModel.self) private var app
-    let space: BrowserSpace
-
-    var body: some View {
-        let look = app.settings.homeLook
-        if look == .dots {
-            DotsPicture(space: space)
-        } else {
-            GeometryReader { geo in
-                HomeFace(look: look, layout: HomeLayout(look: look, size: geo.size, insets: EdgeInsets(top: 59, leading: 0, bottom: 0, trailing: 0)), live: false, isPrivate: space.isPrivate)
-            }
-        }
-    }
-}
-
-private struct DotsPicture: View {
     let space: BrowserSpace
     var active = false
     var hint = true

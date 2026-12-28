@@ -56,16 +56,38 @@ final class KeyboardController: UIInputViewController {
     // ---- 設定（ひび手帳が App Group に書いたもの。読めないときは前に読めたもの）
     private func load() {
         let own = UserDefaults.standard
-        if let u = HibiGroup.folder?.appendingPathComponent("hibi-keys.json"), let d = try? Data(contentsOf: u) { own.set(d, forKey: "config") }
+        fetch(own)
         let was = config
         if let d = own.data(forKey: "config"), let c = try? JSONDecoder().decode(KeysConfig.self, from: d) { config = c }
         if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); if config.forget != nil { composer.kanji.forget(); composer.mixer.taught = [] } }
         if let c = maker, was != config { if was.learn != config.learn { settle(); maker = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
-        photo.image = config.photo == true ? HibiGroup.folder.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent("hibi-keys.jpg").path) } : nil
+        photo.image = config.photo == true ? UIImage(contentsOfFile: Self.kept.path) : nil
         pad.home = config.layout == "qwerty" ? .roman : .kana; pad.shape = Shape(config)
         panel.phrases = config.phrases ?? []
         hap = config.buzz != false && hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
         paint()
+    }
+    /// 受け取った写真の控え（キーボード自身の場所）
+    private static let kept = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent(HibiGroup.keysPhoto)
+    /// ひび手帳が置いた設定を受け取る：App Group から。だめなら（フルアクセスのとき）仲間だけの置き場から
+    private func fetch(_ own: UserDefaults) {
+        struct Mark: Decodable { var stamp: String?, photo: Bool?, at: Double? }
+        func mark(_ d: Data?) -> Mark? { d.flatMap { try? JSONDecoder().decode(Mark.self, from: $0) } }
+        var data = HibiGroup.newest(HibiGroup.keysName).flatMap { try? Data(contentsOf: $0) }, picture: Data?
+        if hasFullAccess, let b = UIPasteboard(name: .init(HibiGroup.keysBoard), create: false), let other = b.data(forPasteboardType: HibiGroup.keysType), let m = mark(other), m.at ?? 0 > mark(data)?.at ?? 0 {
+            data = other; if m.photo == true { picture = b.data(forPasteboardType: HibiGroup.keysPhotoType) }
+        }
+        guard let data, let new = mark(data) else { return }
+        let old = own.data(forKey: "config"), has = FileManager.default.fileExists(atPath: Self.kept.path)
+        if new.photo == true {
+            if data != old || !has { if let p = picture ?? HibiGroup.newest(HibiGroup.keysPhoto).flatMap({ try? Data(contentsOf: $0) }) { try? p.write(to: Self.kept, options: .atomic) } }
+        } else if has { try? FileManager.default.removeItem(at: Self.kept) }
+        if data != old { own.set(data, forKey: "config") }
+        guard hasFullAccess, let stamp = new.stamp, own.string(forKey: "told") != stamp || data != old else { return }
+        // 受け取ったことを、ひび手帳に知らせる（設定の印だけ。打った内容は書かない）
+        own.set(stamp, forKey: "told")
+        guard let note = try? JSONSerialization.data(withJSONObject: ["stamp": stamp, "photo": FileManager.default.fileExists(atPath: Self.kept.path), "at": Date().timeIntervalSince1970]) else { return }
+        if !HibiGroup.write(note, HibiGroup.keysSeen) { UIPasteboard(name: .init(HibiGroup.keysBoard + ".seen"), create: true)?.items = [[HibiGroup.keysSeenType: note]] }
     }
     private func paint() {
         let dark: Bool = config.look == "dark" ? true : config.look == "light" ? false : textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark

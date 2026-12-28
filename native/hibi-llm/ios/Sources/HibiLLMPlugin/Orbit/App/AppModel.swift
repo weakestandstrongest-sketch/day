@@ -37,6 +37,8 @@ final class AppModel {
     /// ブックマーク（最後のタブの先）
     var showShelf = false
     var showArchive = false
+    /// ブックマークの並べ替え（Bing のトップページの「下の4つをえらぶ」から）
+    var showFavorites = false
     var showDownloads = false
     /// リーダーで開いている本文
     var reader: ReaderArticle?
@@ -90,6 +92,7 @@ final class AppModel {
         tabs.downloads.onNotice = { [weak self] text, icon in self?.showToast(text, icon: icon, seconds: 2.4) }
         tabs.onTabClosed = { [weak self] tab in if self?.media?.tab === tab { self?.media = nil } }
         tabs.configuration.mediaKeeper.onChange = { [weak self] webView, on, title, by in self?.mediaChanged(webView, on, title, by) }
+        tabs.configuration.bingBridge.app = self
         tabs.onSecurityNotice = { [weak self] text in self?.showToast(text, icon: "exclamationmark.shield.fill", seconds: 4) }
     }
 

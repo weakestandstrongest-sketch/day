@@ -93,7 +93,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
-        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare(); HomePaint.prepare() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -244,8 +244,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - widgets (the JSON goes to the App Group, then every widget reloads)
 
     @objc func widgetSet(_ call: CAPPluginCall) {
-        guard let json = call.getString("json"), let url = HibiGroup.widgetFile else { return call.resolve(["ok": false, "group": HibiGroup.id]) }
-        do { try json.data(using: .utf8)?.write(to: url, options: .atomic) } catch { return call.resolve(["ok": false, "group": HibiGroup.id, "error": error.localizedDescription]) }
+        guard let data = call.getString("json")?.data(using: .utf8), HibiGroup.write(data, HibiGroup.widgetName) else { return call.resolve(["ok": false, "group": HibiGroup.id]) }
         #if canImport(WidgetKit)
         if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         #endif
@@ -254,19 +253,29 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - キーボード「ひび」に渡すもの（App Group の hibi-keys.json と hibi-keys.jpg）
 
+    /// ok：どちらかの置き場に書けた。needPhoto：写真のきせかえなのに、写真がまだ渡っていない
     @objc func keysSet(_ call: CAPPluginCall) {
-        guard let dir = HibiGroup.folder, let d = call.getString("json")?.data(using: .utf8), var o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return call.resolve(["ok": false]) }
-        let titles = call.getArray("titles", String.self) ?? [], photo = call.getString("photo")
+        guard let d = call.getString("json")?.data(using: .utf8), var o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return call.resolve(["ok": false]) }
+        let titles = call.getArray("titles", String.self) ?? [], photo = call.getString("photo").flatMap { Data(base64Encoded: $0) }
         DispatchQueue.global(qos: .utility).async {
             // 予定の名前に、よみをつける
             let own = (o["words"] as? [[String: Any]]) ?? [], has = Set(own.compactMap { $0["w"] as? String })
             o["words"] = own + titles.filter { !has.contains($0) }.compactMap { t in Self.reading(t).map { ["w": t, "r": $0] } }
-            do {
-                if let photo, let p = Data(base64Encoded: photo) { try p.write(to: dir.appendingPathComponent("hibi-keys.jpg"), options: .atomic) }
-                else if (o["photo"] as? Bool) != true { try? FileManager.default.removeItem(at: dir.appendingPathComponent("hibi-keys.jpg")) }
-                try JSONSerialization.data(withJSONObject: o).write(to: dir.appendingPathComponent("hibi-keys.json"), options: .atomic)
-                call.resolve(["ok": true])
-            } catch { call.resolve(["ok": false, "error": error.localizedDescription]) }
+            o["at"] = Date().timeIntervalSince1970 // 置き場が2つあるので、新しいほうを選ぶため
+            let wants = (o["photo"] as? Bool) == true
+            // 渡した写真は、アプリの中にも1つ残す（置き場が変わったり空になったりしても、渡し直せる）
+            let kept = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(HibiGroup.keysPhoto)
+            if let photo { try? FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true); try? photo.write(to: kept, options: .atomic) }
+            let picture = wants ? photo ?? (try? Data(contentsOf: kept)) : nil
+            if wants, picture == nil { return call.resolve(["ok": false, "needPhoto": true]) }
+            guard let json = try? JSONSerialization.data(withJSONObject: o) else { return call.resolve(["ok": false]) }
+            if let picture { if photo != nil || HibiGroup.newest(HibiGroup.keysPhoto) == nil { HibiGroup.write(picture, HibiGroup.keysPhoto) } } else { HibiGroup.remove(HibiGroup.keysPhoto) }
+            let shared = HibiGroup.write(json, HibiGroup.keysName)
+            DispatchQueue.main.async {
+                var item: [String: Any] = [HibiGroup.keysType: json]; if let picture { item[HibiGroup.keysPhotoType] = picture }
+                let board = UIPasteboard(name: .init(HibiGroup.keysBoard), create: true); board?.items = [item]
+                call.resolve(["ok": shared || board != nil, "group": shared])
+            }
         }
     }
     private static func reading(_ s: String) -> String? {
@@ -283,7 +292,11 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// 「ひび」のキーボードが、iPhone の設定でオンになっているか
     @objc func keysInfo(_ call: CAPPluginCall) {
         let a = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String] ?? [], me = Bundle.main.bundleIdentifier ?? "-"
-        call.resolve(["on": a.contains { $0.hasPrefix(me) && $0.hasSuffix(".keys") }])
+        // キーボードが、どの設定まで受け取ったか（フルアクセスがオンのときだけ、キーボードが書ける）
+        var seen: [String: Any] = [:], at = 0.0
+        let notes = [HibiGroup.newest(HibiGroup.keysSeen).flatMap { try? Data(contentsOf: $0) }, UIPasteboard(name: .init(HibiGroup.keysBoard + ".seen"), create: false)?.data(forPasteboardType: HibiGroup.keysSeenType)]
+        for d in notes.compactMap({ $0 }) { if let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let t = o["at"] as? Double, t > at { seen = o; at = t } }
+        call.resolve(["on": a.contains { $0.hasPrefix(me) && $0.hasSuffix(".keys") }, "group": !HibiGroup.folders.isEmpty, "seen": seen["stamp"] as? String ?? "", "photo": seen["photo"] as? Bool ?? false])
     }
 
     // MARK: - what Siri / Shortcuts read without opening the app

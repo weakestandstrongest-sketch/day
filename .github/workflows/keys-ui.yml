@@ -16,7 +16,7 @@ jobs:
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
           mkdir -p K/app K/keyboard K/tests /tmp/key
-          cp ios-assets/keyboard/*.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/HibiShared.swift K/keyboard/; cp ios-assets/keyboard/Info.plist K/
+          cp ios-assets/keyboard/*.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/HibiShared.swift K/keyboard/; cp ios-assets/keyboard/Info.plist K/; cp ios-assets/hibi-keys.entitlements K/group.entitlements
           sed -i '' 's/^final class KeyboardController: UIInputViewController {/&\
               static var testPhoto: UIImage?/; s/^        photo.image = .*/&; if let t = Self.testPhoto { photo.image = t }/' K/keyboard/KeyboardController.swift
           cp scripts/keys-test/App.swift K/app/; cp scripts/keys-test/UITests.swift K/tests/; cp scripts/keys-test/project.yml K/
@@ -39,7 +39,7 @@ jobs:
           xcrun simctl spawn $D defaults write -g AppleKeyboards -array test.key.ui.keys
           xcrun simctl spawn $D defaults write -g AppleKeyboardsExpanded -int 1
           ( for i in $(seq 1 60); do sleep 3; for q in $(pgrep -f HibiKeys.appex); do footprint -p $q 2>/dev/null | grep -iE "footprint" | head -2 | sed "s/^/ext $i /"; ps -o rss= -p $q | sed "s/^/ext $i rss /"; done; done ) > /tmp/ext.txt 2>&1 &
-          go testReal
+          go testReal testShared
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/key/log.txt || true
           sort -u /tmp/ext.txt | head -60 | sed 's/^/TEST /' || true

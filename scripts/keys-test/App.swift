@@ -9,6 +9,10 @@ final class Main: UIViewController {
     let f = Field()
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemBackground
+        if ProcessInfo.processInfo.arguments.contains("-share") { // キーボードから返ってきた印も出す
+            let t = UILabel(frame: CGRect(x: 16, y: 360, width: 380, height: 60)); t.numberOfLines = 0; t.font = .systemFont(ofSize: 12); t.accessibilityIdentifier = "state"; view.addSubview(t)
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in t.text = (UserDefaults.standard.string(forKey: "shared") ?? "") + " seen=" + (HibiGroup.newest(HibiGroup.keysSeen).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "-") }
+        }
         f.font = .systemFont(ofSize: 22); f.accessibilityIdentifier = "field"; f.autocorrectionType = .no; view.addSubview(f)
     }
     override func viewWillLayoutSubviews() { f.frame = CGRect(x: 16, y: 80, width: view.bounds.width - 32, height: 260) }
@@ -35,8 +39,15 @@ final class Main: UIViewController {
                 let s = CGGradient(colorsSpace: nil, colors: [UIColor.systemOrange.cgColor, UIColor.systemPurple.cgColor, UIColor.systemTeal.cgColor] as CFArray, locations: nil)!
                 x.cgContext.drawLinearGradient(s, start: .zero, end: CGPoint(x: 1260, y: 1000), options: [])
             }
-            if let u = HibiGroup.folder { try? im.jpegData(compressionQuality: 0.8)?.write(to: u.appendingPathComponent("hibi-keys.jpg")) }
+            if let d = im.jpegData(compressionQuality: 0.8) { HibiGroup.write(d, HibiGroup.keysPhoto) }
             KeyboardController.testPhoto = im
+        }
+        // ひび手帳と同じ道すじ：App Group に置いたものを、本物のキーボードが読むか
+        if let i = g.firstIndex(of: "-share") {
+            c.stamp = g[i + 1]; var o = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(c))) as? [String: Any] ?? [:]; o["at"] = Date().timeIntervalSince1970
+            if c.photo != true { HibiGroup.remove(HibiGroup.keysPhoto) }
+            let ok = (try? JSONSerialization.data(withJSONObject: o)).map { HibiGroup.write($0, HibiGroup.keysName) } ?? false
+            UserDefaults.standard.set("groups=\(HibiGroup.folders.count) wrote=\(ok)", forKey: "shared")
         }
         UserDefaults.standard.set(try? JSONEncoder().encode(c), forKey: "config")
         let w = UIWindow(frame: UIScreen.main.bounds); w.rootViewController = Main(); if c.look == "dark" { w.overrideUserInterfaceStyle = .dark } else { w.overrideUserInterfaceStyle = .light }; w.makeKeyAndVisible(); window = w
