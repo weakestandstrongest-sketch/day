@@ -20,14 +20,24 @@ const els = {
   countdown: $('#countdown'),
   status: $('#status'),
   statusText: $('#status-text'),
-  hudRes: $('#hud-res'),
-  hudZoom: $('#hud-zoom'),
   datestamp: $('#datestamp'),
-  lookVignette: $('#look-vignette'),
-  lookGrain: $('#look-grain'),
   lookName: $('#look-name'),
-  looks: $('#looks'),
-  zoomLabel: $('#zoom-label'),
+  develop: $('#develop'),
+  btnMore: $('#btn-more'),
+  more: $('#more'),
+  btnTemp: $('#btn-temp'),
+  btnEv: $('#btn-ev'),
+  dial: $('#dial'),
+  dialScale: $('#dial-scale'),
+  dialValue: $('#dial-value'),
+  focal: $('#focal'),
+  btnBody: $('#btn-body'),
+  bodyImg: $('#body-img'),
+  picker: $('#picker'),
+  pickClose: $('#pick-close'),
+  pickText: $('#pick-text'),
+  pickList: $('#pick-list'),
+  pickTabs: $('#pick-tabs'),
   lensMenu: $('#lens-menu'),
   message: $('#message'),
   messageText: $('#message-text'),
@@ -75,16 +85,9 @@ const els = {
 const TIMERS = [0, 3, 10];
 const MAX_ZOOM = 10;
 
-// フィルター。css はプレビュー用で、写真にも同じ色の変換をかける
-const LOOKS = [
-  { id: 'none', name: 'ORIGINAL', css: '' },
-  { id: 'film', name: 'FILM', css: 'sepia(0.22) saturate(1.15) contrast(0.95) brightness(1.04)', vignette: 0.35, grain: 0.35 },
-  { id: 'fade', name: 'FADE', css: 'contrast(0.82) brightness(1.1) saturate(0.75) hue-rotate(-10deg)', grain: 0.2 },
-  { id: 'mono', name: 'MONO', css: 'grayscale(1) contrast(1.12) brightness(1.02)', grain: 0.4 },
-  { id: 'noir', name: 'NOIR', css: 'grayscale(1) contrast(1.55) brightness(0.88)', vignette: 0.5, grain: 0.45 },
-  { id: 'vivid', name: 'VIVID', css: 'saturate(1.45) contrast(1.08)' },
-  { id: 'dusk', name: 'DUSK', css: 'sepia(0.3) hue-rotate(-30deg) saturate(1.25) contrast(1.05)', vignette: 0.3 },
-];
+// 機種（写り）は film.js の CAMERAS
+const camById = (id) => CAMERAS.find((c) => c.id === id);
+const haptic = (kind) => { try { if (window.parent !== window) window.parent.hibiHaptic?.(kind); } catch {} };
 
 /* ---------- 設定（この端末のブラウザにだけ保存） ---------- */
 
@@ -113,21 +116,22 @@ if (IN_HIBI) {
     if (e.data.type === 'hibi:visible') {
       if (e.data.on && (natOn || natBusy)) return; // すべらせて開いたあと、開ききったときにもう一度来る
       if (e.data.on) { startCamera(); setTimeout(() => fitFrame(), 60); }
-      else { cancelCountdown(); stopRecording(); startSeq++; stopCamera(); }
+      else { closePicker(true); cancelCountdown(); stopRecording(); startSeq++; stopCamera(); }
     }
   });
 }
 const prefs = loadPrefs();
 
 function loadPrefs() {
-  const defaults = { grid: false, timer: 0, facing: 'environment', look: 'none', date: false };
+  const defaults = { grid: false, timer: 0, facing: 'environment', look: 'std', date: false, flash: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY) || localStorage.getItem('prefs') || '{}'; // 'prefs' は以前の保存先
     const p = { ...defaults, ...JSON.parse(raw) };
     if (!TIMERS.includes(p.timer)) p.timer = 0;
     if (p.facing !== 'user') p.facing = 'environment';
-    if (!LOOKS.some((l) => l.id === p.look)) p.look = 'none';
-    return { grid: !!p.grid, timer: p.timer, facing: p.facing, look: p.look, date: !!p.date };
+    p.look = OLD_LOOKS[p.look] || p.look; // 前の版のフィルター
+    if (!camById(p.look)) p.look = 'std';
+    return { grid: !!p.grid, timer: p.timer, facing: p.facing, look: p.look, date: !!p.date, flash: !!p.flash };
   } catch {
     return defaults;
   }
@@ -144,8 +148,7 @@ function savePrefs() {
 function applyPrefsUI() {
   els.grid.hidden = !prefs.grid;
   els.btnGrid.setAttribute('aria-pressed', String(prefs.grid));
-  els.timerBadge.hidden = !prefs.timer;
-  els.timerBadge.textContent = prefs.timer;
+  els.timerBadge.textContent = prefs.timer ? `${prefs.timer}秒` : 'オフ';
   els.btnTimer.setAttribute('aria-pressed', String(prefs.timer > 0));
   els.btnTimer.setAttribute('aria-label', prefs.timer ? `セルフタイマー ${prefs.timer}秒` : 'セルフタイマー オフ');
   els.btnDate.setAttribute('aria-pressed', String(prefs.date));
@@ -163,11 +166,24 @@ let natBroken = false;
 let natBusy = false;
 let natEv = 0;
 
+// ページの中での、映像の枠の位置（動いている途中でも、行き先の位置を返す）
 function natRect() {
-  const r = els.frame.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(els.frame).borderTopLeftRadius) || 0 };
+  return { ...frameBox, r: parseFloat(getComputedStyle(els.frame).borderTopLeftRadius) || 0 };
 }
-const natLook = () => { const css = currentLook().css; return css ? cssFilterMatrix(css) : []; };
+// iPhone の映像につける写り（明るさは iPhone のカメラが自分で変えるので、ここには入れない）
+let natFilmKey = '';
+function natFilm(force) {
+  const c = mode === 'photo' ? currentLook() : CAMERAS[0];
+  const key = `${c.id}:${temp.toFixed(2)}`;
+  if (key === natFilmKey && !force) return undefined;
+  natFilmKey = key;
+  if (c.plain && !temp) return {};
+  const n = 17, t = buildCube(c, n, temp, 0), u = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) u[i] = Math.round(t[i] * 255);
+  let bin = '';
+  for (let i = 0; i < u.length; i += 0x4000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x4000));
+  return { n, cube: btoa(bin), haze: c.haze || 0, halo: c.halo || 0, vig: c.vig || 0, grain: (c.grain || 0) + (c.chroma || 0) * 0.5 };
+}
 
 async function natStart(seq) {
   fitFrame([3, 4]);
@@ -196,10 +212,11 @@ async function natStart(seq) {
   currentZoom = Math.max(1, info.zoomMin);
   applyLook();
   torchOn = false;
-  els.btnTorch.hidden = !info.torch;
-  els.btnTorch.setAttribute('aria-pressed', 'false');
+  els.btnTorch.disabled = !info.torch;
+  applyFlash();
+  applyFocal();
   els.btnLens.hidden = true;
-  nat.set({ look: natLook(), rect: natRect() });
+  nat.set({ film: natFilm(true), rect: natRect() });
   await natStill();
   if (seq !== startSeq) return true;
   document.body.classList.add('native-cam');
@@ -235,6 +252,7 @@ function natFocus(x, y) {
   const fy = (y - r.top) / r.height;
   if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
   natEv = 0;
+  drawDial();
   nat.set({ focus: { x: fx, y: fy }, ev: 0 });
   const f = els.focus;
   f.style.left = `${fx * 100}%`;
@@ -252,7 +270,8 @@ function natFocusHold() {
 }
 function natBright(ev) {
   natEv = Math.max(-2.5, Math.min(2.5, ev));
-  nat.set({ ev: natEv });
+  if (natOn) nat.set({ ev: natEv });
+  drawDial();
   els.focus.style.setProperty('--ev', (natEv / 2.5).toFixed(3));
   natFocusHold();
 }
@@ -497,25 +516,40 @@ function guessFacing(label = '') {
 }
 
 // プレビュー枠を映像と同じ縦横比にして、写る範囲＝保存される範囲にする
-// 横幅いっぱいに表示する。ボタンの上に収まるなら上の空きの中央に、
-// 収まらない（ビデオの縦長映像など）ならボタンの裏まで伸ばす
-function fitFrame(dims = frameDims || expectedDims()) {
+// 写真はボタンの上に収める。ビデオ（縦長）は、収まらなければボタンの裏まで伸ばす。機種を選んでいるあいだは左に寄せる
+let frameBox = { x: 0, y: 0, w: 0, h: 0 };
+function fitFrame(dims = frameDims || expectedDims(), move = false) {
   frameDims = dims;
   const [vw, vh] = dims;
+  const stage = els.stage.getBoundingClientRect();
   const cs = getComputedStyle(els.stage);
-  const sw = els.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const sh = els.stage.clientHeight;
+  const padL = parseFloat(cs.paddingLeft), sw = stage.width - padL - parseFloat(cs.paddingRight), sh = stage.height;
   const above = sh - els.controls.offsetHeight;
-  let w = sw;
-  let h = (sw * vh) / vw;
-  if (h > sh) {
-    h = sh;
-    w = (sh * vw) / vh;
+  let w = sw, h = (sw * vh) / vw, cx = stage.width / 2, top;
+  if (picking) {
+    w = Math.min(stage.width * 0.615, (window.innerHeight * 0.62 * vw) / vh);
+    h = (w * vh) / vw;
+    cx = padL + w / 2;
+    top = window.innerHeight / 2 - stage.top - h / 2;
+  } else {
+    const max = mode === 'video' ? sh : Math.max(above, sh * 0.5);
+    if (h > max) { h = max; w = (h * vw) / vh; }
+    top = Math.max(0, (above - h) / 2);
   }
-  els.frame.style.width = `${Math.floor(w)}px`;
-  els.frame.style.height = `${Math.floor(h)}px`;
-  els.frame.style.top = `${Math.max(0, Math.floor((above - h) / 2))}px`;
-  if (natOn) nat.set({ rect: natRect() });
+  w = Math.floor(w); h = Math.floor(h); top = Math.floor(top);
+  const was = frameBox, f = els.frame;
+  f.style.width = `${w}px`;
+  f.style.height = `${h}px`;
+  f.style.top = `${top}px`;
+  f.style.left = `${cx}px`;
+  frameBox = { x: stage.left + cx - w / 2, y: stage.top + top, w, h };
+  const dur = move && was.w && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 440 : 0;
+  if (dur) { // 大きさは一度で変え、見た目だけを前の位置から動かす（映像の大きさを少しずつ変えると、iPhone で固まることがある）
+    const dx = was.x + was.w / 2 - (frameBox.x + w / 2), dy = was.y + was.h / 2 - (frameBox.y + h / 2);
+    f.animate([{ transform: `translateX(-50%) translate(${dx}px, ${dy}px) scale(${was.w / w})` }, { transform: 'translateX(-50%)' }], { duration: dur, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  }
+  els.picker.style.setProperty('--fh', `${h / 2}px`);
+  if (natOn) nat.set({ rect: natRect(), dur: dur / 1000 });
   drawPreviewStamp();
 }
 
@@ -529,14 +563,16 @@ function setupCapabilities() {
   }
 
   torchOn = false;
-  els.btnTorch.hidden = !caps.torch;
-  els.btnTorch.setAttribute('aria-pressed', 'false');
+  els.btnTorch.disabled = !caps.torch;
+  natEv = 0;
+  applyFlash();
+  applyFocal();
 }
 
-function setZoom(z, showLabel = true) {
+function setZoom(z) {
   if (!zoomCaps || !(track || natOn)) return;
   currentZoom = Math.min(Math.max(z, zoomCaps.min), zoomMax);
-  if (showLabel) showZoomLabel();
+  applyFocal();
   if (zoomFrame == null) {
     zoomFrame = requestAnimationFrame(() => {
       zoomFrame = null;
@@ -546,28 +582,67 @@ function setZoom(z, showLabel = true) {
   }
 }
 
-let zoomLabelTimer = null;
-function showZoomLabel() {
-  els.zoomLabel.textContent = `${currentZoom.toFixed(1)}×`;
-  els.zoomLabel.hidden = false;
-  updateHud();
-  clearTimeout(zoomLabelTimer);
-  zoomLabelTimer = setTimeout(() => { els.zoomLabel.hidden = true; }, 900);
+// 画角：iPhone の広角は 26mm 相当。前のカメラは倍率で出す
+const WIDE = 26;
+let focalOpen = null;
+let zoomAnim = 0;
+const focalText = (z) => (prefs.facing === 'user' ? `${z.toFixed(1)}×` : `${Math.round(WIDE * z)}`);
+function applyFocal() {
+  els.focal.hidden = !zoomCaps;
+  if (!zoomCaps) return;
+  const list = (prefs.facing === 'user' ? [1, 1.5, 2] : [13 / WIDE, 1, 35 / WIDE, 50 / WIDE, 75 / WIDE]).filter((z) => z >= zoomCaps.min - 0.01 && z <= zoomMax);
+  const open = !!focalOpen;
+  if (els.focal.dataset.list !== `${open}${list}`) {
+    els.focal.dataset.list = `${open}${list}`;
+    els.focal.classList.toggle('open', open);
+    els.focal.replaceChildren(...(open ? list : [0]).map((z) => {
+      const b = document.createElement('button');
+      b.dataset.z = z;
+      if (open) b.textContent = focalText(z);
+      b.addEventListener('click', () => {
+        clearTimeout(focalOpen);
+        focalOpen = setTimeout(() => { focalOpen = null; applyFocal(); }, 2400);
+        if (open) glideZoom(z); else applyFocal();
+      });
+      return b;
+    }));
+  }
+  if (!open) { els.focal.firstChild.textContent = focalText(currentZoom); els.focal.firstChild.setAttribute('aria-label', `画角 ${focalText(currentZoom)}`); }
+  else for (const b of els.focal.children) b.classList.toggle('on', Math.abs(b.dataset.z - currentZoom) < 0.03);
+}
+function glideZoom(to) {
+  const from = currentZoom, t0 = performance.now(), id = ++zoomAnim;
+  haptic('light');
+  const step = (t) => {
+    if (id !== zoomAnim) return;
+    const p = Math.min(1, (t - t0) / 260);
+    setZoom(from * (to / from) ** (1 - (1 - p) ** 3));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
-async function toggleTorch() {
-  if (natOn) {
-    torchOn = !torchOn;
-    nat.set({ torch: torchOn });
-    els.btnTorch.setAttribute('aria-pressed', String(torchOn));
-    return;
-  }
+// ライト：写真では オフ → フラッシュ（撮る瞬間だけ光る）→ つけっぱなし。ほかのモードでは つける／消す
+function applyFlash() {
+  const st = torchOn ? 'torch' : prefs.flash && mode === 'photo' ? 'on' : 'off';
+  els.btnTorch.dataset.flash = st;
+  els.btnTorch.setAttribute('aria-label', st === 'torch' ? 'ライト オン' : st === 'on' ? 'フラッシュ オン' : 'フラッシュ オフ');
+}
+async function stepFlash() {
+  if (mode !== 'photo') { await setTorch(!torchOn); applyFlash(); return; }
+  if (torchOn) { await setTorch(false); prefs.flash = false; }
+  else if (prefs.flash) { prefs.flash = false; await setTorch(true); }
+  else prefs.flash = true;
+  savePrefs();
+  applyFlash();
+  haptic('light');
+}
+async function setTorch(on) {
+  if (natOn) { torchOn = on; await nat.set({ torch: on }); return; }
   if (!track) return;
-  const next = !torchOn;
   try {
-    await track.applyConstraints({ advanced: [{ torch: next }] });
-    torchOn = next;
-    els.btnTorch.setAttribute('aria-pressed', String(torchOn));
+    await track.applyConstraints({ advanced: [{ torch: on }] });
+    torchOn = on;
   } catch {
     toast('ライトを切り替えられませんでした');
   }
@@ -611,12 +686,17 @@ function flipCamera() {
   prefs.facing = current === 'user' ? 'environment' : 'user';
   deviceId = null;
   els.btnFlip.classList.toggle('spin');
+  clearTimeout(focalOpen); focalOpen = null;
   savePrefs();
   startCamera();
 }
 
 function setMode(next) {
   if (next === mode || recorder || countdownTimer) return;
+  closePicker(true);
+  closeDial();
+  closeMore();
+  torchOn = false;
   mode = next;
   els.modes.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   els.shutter.classList.toggle('video-mode', mode === 'video');
@@ -633,27 +713,13 @@ function setMode(next) {
 }
 
 
-/* ---------- フィルター・日付スタンプ・画面上の表示 ---------- */
+/* ---------- 機種（写り） ---------- */
+
+let temp = 0; // 色あい：-1 寒い 〜 1 暖かい
+const bodySrc = (c) => `cams/${c.id}.webp`;
 
 function currentLook() {
-  return LOOKS.find((l) => l.id === prefs.look) || LOOKS[0];
-}
-
-function buildLooks() {
-  const buttons = LOOKS.map((look) => {
-    const b = document.createElement('button');
-    b.className = 'look';
-    b.dataset.look = look.id;
-    b.setAttribute('role', 'radio');
-    const swatch = document.createElement('span');
-    swatch.className = 'swatch';
-    swatch.style.filter = look.css || 'none';
-    b.append(swatch, look.name);
-    b.addEventListener('click', () => setLook(look.id));
-    return b;
-  });
-  els.looks.replaceChildren(...buttons);
-  els.lookGrain.style.backgroundImage = `url(${grainTile().toDataURL('image/png')})`;
+  return camById(prefs.look) || CAMERAS[0];
 }
 
 function setLook(id, announce = false) {
@@ -661,187 +727,277 @@ function setLook(id, announce = false) {
   prefs.look = id;
   savePrefs();
   applyLook();
-  if (announce) showLookName();
+  if (announce) { showLookName(); haptic('light'); }
 }
 
 function stepLook(delta) {
-  const i = LOOKS.findIndex((l) => l.id === prefs.look);
-  setLook(LOOKS[(i + delta + LOOKS.length) % LOOKS.length].id, true);
+  const i = CAMERAS.findIndex((l) => l.id === prefs.look);
+  setLook(CAMERAS[(i + delta + CAMERAS.length) % CAMERAS.length].id, true);
 }
 
-// ビデオにはフィルターがかからないので、ビデオモードではプレビューも素の映像にする
+let stillTimer = null;
 function applyLook() {
   const look = currentLook();
-  const shown = mode === 'photo' ? look : LOOKS[0];
-  els.video.style.filter = shown.css;
-  if (natOn && mode === 'photo') { nat.set({ look: natLook() }); natStill(); }
-  els.lookVignette.style.opacity = shown.vignette || 0;
-  els.lookGrain.style.opacity = (shown.grain || 0) * (natOn ? 0.3 : 1); // うしろの映像とは混ぜられないので、うすく重ねる
-  for (const b of els.looks.children) {
-    const on = b.dataset.look === look.id;
-    b.setAttribute('aria-checked', String(on));
-    if (on && els.looks.scrollWidth > els.looks.clientWidth) {
-      els.looks.scrollTo({ left: b.offsetLeft - (els.looks.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
-    }
+  if (els.bodyImg.dataset.id !== look.id) {
+    els.bodyImg.dataset.id = look.id;
+    els.bodyImg.src = bodySrc(look);
+    els.btnBody.setAttribute('aria-label', `カメラを選ぶ（いまは ${look.name}・${look.title}）`);
   }
+  if (natOn) {
+    const film = natFilm();
+    if (film) nat.set({ film });
+    clearTimeout(stillTimer);
+    stillTimer = setTimeout(natStill, 260);
+  }
+  updateHud();
+  previewKick();
 }
 
 let lookNameTimer = null;
 function showLookName() {
-  els.lookName.textContent = currentLook().name;
+  const c = currentLook();
+  els.lookName.replaceChildren(Object.assign(new Image(), { src: bodySrc(c), alt: '' }), Object.assign(document.createElement('b'), { textContent: c.name }), Object.assign(document.createElement('span'), { textContent: c.title }));
   els.lookName.classList.add('show');
   clearTimeout(lookNameTimer);
-  lookNameTimer = setTimeout(() => els.lookName.classList.remove('show'), 700);
+  lookNameTimer = setTimeout(() => els.lookName.classList.remove('show'), 900);
 }
 
 function updateHud() {
+  if (recorder) return;
   const vw = natOn ? natOn.w : els.video.videoWidth;
   const vh = natOn ? natOn.h : els.video.videoHeight;
-  const lens = els.video.classList.contains('mirror') ? 'FRONT' : 'BACK';
-  els.hudRes.textContent = vw ? `${lens}  ${vw}×${vh}` : '';
-  els.hudZoom.textContent = zoomCaps ? `${currentZoom.toFixed(1)}×` : '';
+  let text = '';
+  if (vw && mode === 'photo') {
+    const k = Math.min(1, (currentLook().res || 1e9) / Math.max(vw, vh)), mp = (vw * vh * k * k) / 1e6;
+    text = `JPEG ${mp < 9.5 ? mp.toFixed(1) : Math.round(mp)}`;
+  } else if (vw && mode === 'video') text = `${Math.min(vw, vh)}p`;
+  els.statusText.textContent = text;
+  els.status.classList.toggle('none', !text);
 }
 
-let grainCanvas = null;
-function grainTile() {
-  if (!grainCanvas) {
-    const size = 128;
-    grainCanvas = document.createElement('canvas');
-    grainCanvas.width = size;
-    grainCanvas.height = size;
-    const ctx = grainCanvas.getContext('2d');
-    const img = ctx.createImageData(size, size);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = 128 + (Math.random() - 0.5) * 170;
-      img.data[i] = v;
-      img.data[i + 1] = v;
-      img.data[i + 2] = v;
-      img.data[i + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-  }
-  return grainCanvas;
-}
+/* ---- ブラウザの映像：1こまずつ現像して見せる（アプリ版の写真は iPhone 側が映す） ---- */
+let preview = null;
+let previewBroken = false;
+let previewBusy = false;
+const needFilm = () => mode === 'photo' && !natOn && !!stream && (!currentLook().plain || temp !== 0 || natEv !== 0);
 
-// canvas の filter に対応しているか（Safari は版によって未対応）を実際に描いて確かめる
-let canvasFilterOK = null;
-function canvasFilterWorks() {
-  if (canvasFilterOK == null) {
-    try {
-      const c = document.createElement('canvas');
-      c.width = 1;
-      c.height = 1;
-      const ctx = c.getContext('2d');
-      ctx.filter = 'grayscale(1)';
-      ctx.fillStyle = '#f00';
-      ctx.fillRect(0, 0, 1, 1);
-      const [r, g] = ctx.getImageData(0, 0, 1, 1).data;
-      canvasFilterOK = Math.abs(r - g) < 12;
-    } catch {
-      canvasFilterOK = false;
+function previewKick() {
+  if (!needFilm() || previewBroken) { els.develop.hidden = true; return; }
+  if (previewBusy) return;
+  previewBusy = true;
+  const loop = () => {
+    if (!needFilm() || document.hidden || previewBroken) { previewBusy = false; els.develop.hidden = true; return; }
+    const v = els.video;
+    if (v.videoWidth && v.readyState >= 2) {
+      try {
+        if (preview?.lost) { const c = els.develop.cloneNode(); els.develop.replaceWith(c); els.develop = c; preview = null; }
+        if (!preview) preview = new Film(els.develop);
+        const k = Math.min(1, (frameBox.w * Math.min(2, window.devicePixelRatio || 1)) / v.videoWidth, 1400 / Math.max(v.videoWidth, v.videoHeight));
+        preview.draw(v, Math.round(v.videoWidth * k), Math.round(v.videoHeight * k), currentLook(), { temp, ev: natEv });
+        els.develop.classList.toggle('mirror', v.classList.contains('mirror'));
+        els.develop.hidden = false;
+      } catch (err) { console.error(err); previewBroken = true; }
     }
-  }
-  return canvasFilterOK;
-}
-
-// CSS の filter 関数（仕様の行列）を 1 つの色変換行列 [3x4] にまとめる
-function cssFilterMatrix(css) {
-  let m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
-  const mul = (a, b) => {
-    const r = new Array(12);
-    for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 4; j++) {
-        let v = j === 3 ? a[i * 4 + 3] : 0;
-        for (let k = 0; k < 3; k++) v += a[i * 4 + k] * b[k * 4 + j];
-        r[i * 4 + j] = v;
-      }
-    }
-    return r;
+    if (v.requestVideoFrameCallback) { // 映像が止まっていても、ときどき見直す
+      let done = false;
+      const next = () => { if (!done) { done = true; loop(); } };
+      v.requestVideoFrameCallback(next);
+      setTimeout(next, 200);
+    } else requestAnimationFrame(loop);
   };
-  for (const [, fn, arg] of css.matchAll(/([a-z-]+)\(([^)]+)\)/g)) {
-    const v = parseFloat(arg);
-    let f;
-    if (fn === 'brightness') {
-      f = [v, 0, 0, 0, 0, v, 0, 0, 0, 0, v, 0];
-    } else if (fn === 'contrast') {
-      const o = 0.5 - 0.5 * v;
-      f = [v, 0, 0, o, 0, v, 0, o, 0, 0, v, o];
-    } else if (fn === 'saturate') {
-      f = [
-        0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0,
-        0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v, 0,
-        0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v, 0,
-      ];
-    } else if (fn === 'grayscale') {
-      const a = 1 - Math.min(1, v);
-      f = [
-        0.2126 + 0.7874 * a, 0.7152 - 0.7152 * a, 0.0722 - 0.0722 * a, 0,
-        0.2126 - 0.2126 * a, 0.7152 + 0.2848 * a, 0.0722 - 0.0722 * a, 0,
-        0.2126 - 0.2126 * a, 0.7152 - 0.7152 * a, 0.0722 + 0.9278 * a, 0,
-      ];
-    } else if (fn === 'sepia') {
-      const a = 1 - Math.min(1, v);
-      f = [
-        0.393 + 0.607 * a, 0.769 - 0.769 * a, 0.189 - 0.189 * a, 0,
-        0.349 - 0.349 * a, 0.686 + 0.314 * a, 0.168 - 0.168 * a, 0,
-        0.272 - 0.272 * a, 0.534 - 0.534 * a, 0.131 + 0.869 * a, 0,
-      ];
-    } else if (fn === 'hue-rotate') {
-      const rad = (v * Math.PI) / 180;
-      const c = Math.cos(rad);
-      const sn = Math.sin(rad);
-      f = [
-        0.213 + c * 0.787 - sn * 0.213, 0.715 - c * 0.715 - sn * 0.715, 0.072 - c * 0.072 + sn * 0.928, 0,
-        0.213 - c * 0.213 + sn * 0.143, 0.715 + c * 0.285 + sn * 0.14, 0.072 - c * 0.072 - sn * 0.283, 0,
-        0.213 - c * 0.213 - sn * 0.787, 0.715 - c * 0.715 + sn * 0.715, 0.072 + c * 0.928 + sn * 0.072, 0,
-      ];
-    } else {
-      continue;
+  loop();
+}
+
+/* ---- 写真の仕上げ ---- */
+let stillFilm = null;
+function develop(src, w, h, look) {
+  const ev = natOn ? 0 : natEv;
+  const k = Math.min(1, (look.res || 1e9) / Math.max(w, h));
+  const W = Math.round(w * k), H = Math.round(h * k);
+  const photo = document.createElement('canvas');
+  photo.width = W;
+  photo.height = H;
+  const ctx = photo.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, W, H);
+  if (!look.plain || temp || ev) {
+    try {
+      if (!stillFilm || stillFilm.lost) stillFilm = new Film(document.createElement('canvas'));
+      ctx.drawImage(stillFilm.draw(photo, W, H, look, { temp, ev, still: true }), 0, 0);
+      stillFilm.free();
+    } catch (err) {
+      console.error(err);
+      stillFilm = null;
+      ctx.drawImage(src, 0, 0, W, H);
+      developPlain(ctx, W, H, look, temp, ev);
     }
-    m = mul(f, m);
   }
-  return m;
+  if (prefs.date) drawDateStamp(ctx, W, H);
+  if (!look.card) return photo;
+  // インスタント：白い紙に焼きつける
+  const s = Math.min(W, H), m = Math.round(s * 0.065), foot = Math.round(s * 0.25), card = document.createElement('canvas');
+  card.width = W + m * 2;
+  card.height = H + m + foot;
+  const c = card.getContext('2d'), g = c.createLinearGradient(0, 0, card.width, card.height);
+  g.addColorStop(0, '#fbfaf6'); g.addColorStop(1, '#f1efe9');
+  c.fillStyle = g;
+  c.fillRect(0, 0, card.width, card.height);
+  c.drawImage(photo, m, m);
+  c.strokeStyle = 'rgba(40, 34, 26, 0.28)';
+  c.lineWidth = Math.max(1, s / 900);
+  c.strokeRect(m, m, W, H);
+  photo.width = photo.height = 0;
+  return card;
 }
 
-function applyMatrix(ctx, w, h, m) {
-  const img = ctx.getImageData(0, 0, w, h);
-  const d = img.data;
-  const o0 = m[3] * 255;
-  const o1 = m[7] * 255;
-  const o2 = m[11] * 255;
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i];
-    const g = d[i + 1];
-    const b = d[i + 2];
-    d[i] = m[0] * r + m[1] * g + m[2] * b + o0;
-    d[i + 1] = m[4] * r + m[5] * g + m[6] * b + o1;
-    d[i + 2] = m[8] * r + m[9] * g + m[10] * b + o2;
+/* ---- 色あい・明るさの目盛り ---- */
+let dialFor = null; // 'temp' | 'ev'
+function openDial(kind) {
+  if (dialFor === kind) { closeDial(); return; }
+  dialFor = kind;
+  clearTimeout(focalOpen); focalOpen = null; applyFocal();
+  els.dial.hidden = false;
+  els.camera.classList.add('dialing');
+  drawDial();
+}
+function closeDial() {
+  dialFor = null;
+  els.dial.hidden = true;
+  els.camera.classList.remove('dialing');
+  drawDial();
+}
+const dialGet = () => (dialFor === 'temp' ? temp : natEv / 2);
+function dialSet(v) {
+  const old = dialGet();
+  v = Math.max(-1, Math.min(1, v));
+  if (Math.abs(v) < 0.035) v = 0;
+  if (v === old) return;
+  if (Math.round(v * 20) !== Math.round(old * 20) || (v === 0) !== (old === 0)) haptic(v === 0 ? 'medium' : 'light');
+  if (dialFor === 'temp') { temp = v; applyLook(); } else { natEv = v * 2; if (natOn) nat.set({ ev: natEv }); previewKick(); }
+  drawDial();
+}
+function drawDial() {
+  els.btnTemp.setAttribute('aria-pressed', String(dialFor === 'temp'));
+  els.btnEv.setAttribute('aria-pressed', String(dialFor === 'ev'));
+  els.btnTemp.classList.toggle('set', temp !== 0);
+  els.btnEv.classList.toggle('set', natEv !== 0);
+  if (!dialFor) return;
+  const v = dialGet(), n = dialFor === 'temp' ? Math.round(v * 100) : (v * 2).toFixed(1), sign = v > 0 ? '+' : '';
+  els.dialValue.textContent = v === 0 ? '0' : `${sign}${String(n).replace('-', '−')}`;
+  els.dialScale.setAttribute('aria-label', dialFor === 'temp' ? '色あい' : '明るさ');
+  els.dialScale.setAttribute('aria-valuenow', Math.round(v * 100));
+  els.dialScale.style.setProperty('--at', `${-v * 200}px`);
+}
+function bindDial() {
+  let g = null;
+  const el = els.dial;
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); g = { x: e.clientX, v: dialGet(), t: performance.now() }; });
+  el.addEventListener('pointermove', (e) => { if (g) dialSet(g.v - (e.clientX - g.x) / 200); });
+  let tapped = 0;
+  const end = (e) => {
+    if (!g) return;
+    const tap = Math.abs(e.clientX - g.x) < 6;
+    g = null;
+    if (!tap) return;
+    if (performance.now() - tapped < 350) dialSet(0); // 2回たたくと元に戻る
+    tapped = performance.now();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', () => { g = null; });
+  els.dialScale.addEventListener('keydown', (e) => { const d = { ArrowRight: 0.05, ArrowLeft: -0.05 }[e.key]; if (d) { e.preventDefault(); dialSet(dialGet() + d); } });
+}
+
+/* ---- 機種を選ぶ画面 ---- */
+let picking = false;
+let pickTab = 'all';
+let pickScroll = 0;
+function pickItems() { return [...els.pickList.children]; }
+function buildPicker() {
+  const list = CAMERAS.filter((c) => pickTab === 'all' || c.kind === pickTab);
+  els.pickList.replaceChildren(...list.map((c) => {
+    const b = document.createElement('button');
+    b.className = 'cam';
+    b.dataset.id = c.id;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', `${c.name}、${c.title}`);
+    b.innerHTML = `<img src="${bodySrc(c)}" alt="" draggable="false"><span>${c.name}</span>`;
+    b.addEventListener('click', () => {
+      if (prefs.look === c.id) { closePicker(); return; } // もう選んであるものを押したら、決めて戻る
+      b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    return b;
+  }));
+  for (const t of els.pickTabs.children) t.setAttribute('aria-selected', String(t.dataset.k === pickTab));
+  const now = els.pickList.querySelector(`[data-id="${prefs.look}"]`) || els.pickList.firstElementChild;
+  now.scrollIntoView({ block: 'center', behavior: 'instant' });
+  pickPaint();
+}
+// まん中に来た機種を選び、離れるほど小さく・暗くする
+function pickPaint() {
+  pickScroll = 0;
+  const box = els.pickList.getBoundingClientRect(), mid = box.top + box.height / 2;
+  let best = null, bd = Infinity;
+  for (const b of pickItems()) {
+    const y = b.offsetTop + b.offsetHeight / 2 - els.pickList.scrollTop + box.top, d = Math.abs(y - mid), k = Math.min(1, d / (box.height * 0.5));
+    b.style.setProperty('--far', k.toFixed(3));
+    if (d < bd) { bd = d; best = b; }
   }
-  ctx.putImageData(img, 0, 0);
+  if (!best || !picking) return;
+  for (const b of pickItems()) b.setAttribute('aria-checked', String(b === best));
+  const c = camById(best.dataset.id);
+  if (els.pickText.dataset.id !== c.id) {
+    els.pickText.dataset.id = c.id;
+    els.pickText.querySelector('h2').textContent = c.title;
+    els.pickText.querySelector('p').textContent = c.text;
+    els.pickText.classList.remove('in');
+    void els.pickText.offsetWidth;
+    els.pickText.classList.add('in');
+  }
+  if (prefs.look !== c.id) { setLook(c.id); haptic('light'); }
+}
+function openPicker() {
+  if (picking || recorder || countdownTimer || mode !== 'photo') return;
+  closeDial();
+  closeMore();
+  picking = true;
+  els.picker.hidden = false;
+  els.camera.classList.add('picking');
+  void els.picker.offsetWidth;
+  els.picker.classList.add('on');
+  delete els.pickText.dataset.id;
+  if (pickTab !== 'all' && currentLook().kind !== pickTab) pickTab = 'all';
+  buildPicker();
+  fitFrame(undefined, true);
+  // 選んだ機種の絵が、ボタンの場所から列のまん中へ動く
+  const to = els.pickList.querySelector(`[data-id="${prefs.look}"] img`);
+  flyBody(els.bodyImg, to);
+  haptic('light');
+}
+function closePicker(now = false) {
+  if (!picking) return;
+  const from = els.pickList.querySelector(`[data-id="${prefs.look}"] img`);
+  picking = false;
+  els.camera.classList.remove('picking');
+  els.picker.classList.remove('on');
+  fitFrame(undefined, !now);
+  if (now) { els.picker.hidden = true; return; }
+  flyBody(from, els.bodyImg);
+  setTimeout(() => { if (!picking) els.picker.hidden = true; }, 300);
+}
+function flyBody(from, to) {
+  if (!from || !to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  to.animate([{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` }, { transform: 'none' }], { duration: 440, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
 }
 
-// プレビューの CSS（radial-gradient ellipse farthest-corner, 透明 45% → 黒 100%）と同じ形
-function drawVignette(ctx, w, h, amount) {
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  ctx.scale(w / Math.SQRT2, h / Math.SQRT2);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  g.addColorStop(0.45, 'rgba(0,0,0,0)');
-  g.addColorStop(1, `rgba(0,0,0,${amount})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(-1, -1, 2, 2);
-  ctx.restore();
-}
-
-function drawGrain(ctx, w, h, amount) {
-  const scale = Math.max(1, Math.min(w, h) / 1100);
-  ctx.save();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = amount;
-  ctx.scale(scale, scale);
-  ctx.fillStyle = ctx.createPattern(grainTile(), 'repeat');
-  ctx.fillRect(0, 0, w / scale, h / scale);
-  ctx.restore();
+/* ---- … の中 ---- */
+function closeMore() { els.more.hidden = true; els.btnMore.setAttribute('aria-expanded', 'false'); }
+function toggleMore() {
+  if (!els.more.hidden) { closeMore(); return; }
+  closeLensMenu();
+  els.more.hidden = false;
+  els.btnMore.setAttribute('aria-expanded', 'true');
 }
 
 // 昔のフィルムカメラ風の日付（7 セグメント表示）
@@ -1339,18 +1495,33 @@ function blink() {
 
 let natShooting = false;
 async function takePhoto() {
-  if (!natOn) return makePhoto(els.video, els.video.videoWidth, els.video.videoHeight, true);
   if (natShooting) return;
+  if (!natOn) {
+    const flash = prefs.flash && !torchOn && !els.btnTorch.disabled;
+    natShooting = true;
+    try {
+      if (flash) { await setTorch(true); await new Promise((r) => setTimeout(r, 480)); }
+      await makePhoto(els.video, els.video.videoWidth, els.video.videoHeight, true);
+    } finally {
+      if (flash) { await setTorch(false); applyFlash(); }
+      natShooting = false;
+    }
+    return;
+  }
   natShooting = true;
-  blink();
+  const flash = prefs.flash && !torchOn && natOn.torch;
   try {
+    if (flash) { await nat.set({ torch: true }); await new Promise((r) => setTimeout(r, 480)); } // 光って、明るさが合うのを待つ
+    blink();
     const shot = await nat.shoot();
+    if (flash) nat.set({ torch: false });
     const img = new Image();
     img.src = shot.url;
     await img.decode();
     await makePhoto(img, img.naturalWidth, img.naturalHeight, false);
   } catch (err) {
     console.error(err);
+    if (flash) nat.set({ torch: false });
     toast('写真を保存できませんでした');
   } finally {
     natShooting = false;
@@ -1361,31 +1532,19 @@ async function makePhoto(v, w, h, flash) {
   if (!w || !h) return;
 
   const look = currentLook();
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  const gpuFilter = look.css && canvasFilterWorks();
-  if (gpuFilter) ctx.filter = look.css;
-  ctx.drawImage(v, 0, 0, w, h);
-  ctx.filter = 'none';
   if (flash) blink();
-
+  let canvas = null;
   try {
     const createdAt = Date.now();
-    if (look.css && !gpuFilter) applyMatrix(ctx, w, h, cssFilterMatrix(look.css));
-    if (look.vignette) drawVignette(ctx, w, h, look.vignette);
-    if (look.grain) drawGrain(ctx, w, h, look.grain);
-    if (prefs.date) drawDateStamp(ctx, w, h);
-    const blob = await canvasToBlob(canvas, 'image/jpeg', 0.92);
-    const thumb = await makeThumb(canvas, w, h);
-    await addItem({ type: 'photo', blob, mime: 'image/jpeg', thumb, width: w, height: h, look: look.id, createdAt, saved: false });
+    canvas = develop(v, w, h, look);
+    const blob = await canvasToBlob(canvas, 'image/jpeg', 0.93);
+    const thumb = await makeThumb(canvas, canvas.width, canvas.height);
+    await addItem({ type: 'photo', blob, mime: 'image/jpeg', thumb, width: canvas.width, height: canvas.height, look: look.id, createdAt, saved: false });
   } catch (err) {
     console.error(err);
     toast('写真を保存できませんでした');
   } finally {
-    canvas.width = 0;
-    canvas.height = 0;
+    if (canvas) canvas.width = canvas.height = 0;
   }
 }
 
@@ -1494,10 +1653,11 @@ function updateRecTime() {
 
 function setRecordingUI(on) {
   els.status.classList.toggle('recording', on);
-  if (!on) els.statusText.textContent = 'SILENT';
+  els.status.classList.remove('none');
+  if (!on) updateHud();
   els.shutter.classList.toggle('recording', on);
   els.shutter.setAttribute('aria-label', on ? '録画停止' : mode === 'video' ? '録画開始' : '撮影');
-  for (const b of [els.btnFlip, els.btnGallery, els.btnLens, ...els.modes]) b.disabled = on;
+  for (const b of [els.btnFlip, els.btnGallery, els.btnMore, ...els.modes]) b.disabled = on;
 }
 
 /* ---------- 端末内の保存（IndexedDB） ---------- */
@@ -1708,7 +1868,7 @@ function setSelectMode(on) {
 }
 
 function renderGallery() {
-  els.galleryCount.textContent = items.length ? `${items.length} SHOTS` : '';
+  els.galleryCount.textContent = items.length ? `${items.length}枚` : '';
   els.galleryEmpty.hidden = items.length > 0;
   els.galleryGrid.hidden = items.length === 0;
   els.btnSelect.disabled = items.length === 0;
@@ -1825,7 +1985,7 @@ function renderViewer() {
   }
   media.src = getURL(it, 'full');
   els.viewerMedia.replaceChildren(media);
-  els.viewerInfo.textContent = `${viewIndex + 1}/${items.length}  ${formatDate(it.createdAt)}${it.saved ? '  SAVED' : ''}`;
+  els.viewerInfo.textContent = `${viewIndex + 1}/${items.length}  ${formatDate(it.createdAt)}${camById(it.look) && it.look !== 'std' ? `  ${camById(it.look).name}` : ''}${it.saved ? '  保存済み' : ''}`;
 }
 
 function stepViewer(delta) {
@@ -1894,16 +2054,25 @@ function bindEvents() {
     prefs.date = !prefs.date;
     savePrefs();
     applyPrefsUI();
-    toast(prefs.date ? '日付を写真に入れます' : '日付スタンプをオフにしました');
   });
-  els.btnTorch.addEventListener('click', toggleTorch);
+  els.btnTorch.addEventListener('click', stepFlash);
+  els.btnMore.addEventListener('click', (e) => { e.stopPropagation(); toggleMore(); });
+  els.btnTemp.addEventListener('click', () => openDial('temp'));
+  els.btnEv.addEventListener('click', () => openDial('ev'));
+  bindDial();
+  els.btnBody.addEventListener('click', openPicker);
+  els.pickClose.addEventListener('click', () => closePicker());
+  els.pickList.addEventListener('scroll', () => { if (!pickScroll) pickScroll = requestAnimationFrame(pickPaint); }, { passive: true });
+  els.pickTabs.addEventListener('click', (e) => { const t = e.target.closest('[data-k]'); if (!t || t.dataset.k === pickTab) return; pickTab = t.dataset.k; haptic('light'); buildPicker(); });
   els.btnLens.addEventListener('click', (e) => {
     e.stopPropagation();
+    closeMore();
     if (els.lensMenu.hidden) openLensMenu();
     else closeLensMenu();
   });
   document.addEventListener('click', (e) => {
     if (!els.lensMenu.hidden && !els.lensMenu.contains(e.target)) closeLensMenu();
+    if (!els.more.hidden && !els.more.contains(e.target)) closeMore();
   });
 
   // ピンチでズーム、左右のスワイプでフィルター切り替え
@@ -1911,10 +2080,12 @@ function bindEvents() {
   let swipe = null;
   let bright = null; // ピントを合わせた直後の、上下の動き
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const onTool = (t) => !!t.closest?.('#dial, #focal, button');
   els.stage.addEventListener('touchstart', (e) => {
+    if (onTool(e.target)) { swipe = null; bright = null; return; }
     if (e.touches.length === 2 && zoomCaps) pinch = { d: dist(e.touches), z: currentZoom };
     swipe = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-    bright = swipe && natOn && els.focus.classList.contains('on') && e.target.closest('#frame') ? { y: swipe.y, ev: natEv, on: false } : null;
+    bright = swipe && natOn && !picking && els.focus.classList.contains('on') && e.target.closest('#frame') ? { y: swipe.y, ev: natEv, on: false } : null;
   }, { passive: true });
   els.stage.addEventListener('touchmove', (e) => {
     if (bright && swipe && e.touches.length === 1) {
@@ -1935,6 +2106,7 @@ function bindEvents() {
     const at = swipe;
     swipe = null;
     if (bright?.on) { bright = null; return; }
+    if (picking) { if (Math.hypot(dx, dy) < 10) closePicker(); return; }
     if (natOn && Math.hypot(dx, dy) < 10 && e.target.closest('#frame')) { natFocus(at.x, at.y); return; }
     if (mode === 'photo' && !countdownTimer && Math.abs(dx) > 50 && Math.abs(dy) < 60) stepLook(dx < 0 ? 1 : -1);
   });
@@ -1986,7 +2158,6 @@ function bindEvents() {
 }
 
 async function init() {
-  buildLooks();
   applyPrefsUI();
   fitFrame(expectedDims());
   bindEvents();
@@ -2021,7 +2192,7 @@ let irisRot = 0;
 let irisFrame = null;
 
 const IRIS_BLADES = 7;
-const IRIS_SHADES = ['#110f1c', '#151324', '#0f0d19', '#131121', '#100e1b', '#161427', '#0e0c17'];
+const IRIS_SHADES = ['#121213', '#171718', '#0f0f10', '#141415', '#111112', '#19191a', '#0d0d0e'];
 
 // 絞り（アイリス）を描く。open は 0（閉じている）〜 1（画面の外まで開いている）
 function drawIris(open, rot) {

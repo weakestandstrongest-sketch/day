@@ -178,19 +178,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func camSet(_ call: CAPPluginCall) {
-        let look = (call.getArray("look") as? [NSNumber])?.map(\.doubleValue)
+        let film = call.getObject("film").map { Film($0) }
         let f = call.getObject("focus"), p = f.flatMap { o -> CGPoint? in
             guard let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue else { return nil }
             return CGPoint(x: x, y: y)
         }
-        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), look: look, focus: p, ev: call.getDouble("ev"))
+        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), film: film, focus: p, ev: call.getDouble("ev"))
         DispatchQueue.main.async { self.camPlace(call); call.resolve() }
     }
 
     /// 映像の枠（ページの中の位置）
     private func camPlace(_ call: CAPPluginCall) {
         guard let o = call.getObject("rect"), let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue, let w = (o["w"] as? NSNumber)?.doubleValue, let h = (o["h"] as? NSNumber)?.doubleValue else { return }
-        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0)
+        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0, dur: call.getDouble("dur") ?? 0)
     }
 
     @objc func camStill(_ call: CAPPluginCall) {
