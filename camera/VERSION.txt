@@ -1,1 +1,1 @@
-401aff8b9745f762e72005864b9fd5f073669730 Twelve cameras instead of seven filters: each with its own colour, glow, grain and vignette; new black layout, camera picker, flash, colour temperature, brightness and focal length
+260c9164d7015a1cd99389dae2a38a3a3bd3134a Camera: hide the focus mark while choosing a camera
