@@ -52,16 +52,16 @@ enum BingHome {
       function kind(l) { for (var i = 0; i < LOOKS.length; i++) if (LOOKS[i][0] === l) return i; return 0; }
       var dark = matchMedia('(prefers-color-scheme:dark)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
       var GLSL = `
-#define WARM vec3(1., .87, .66)
-float rnd(vec2 p) { vec3 q = fract(vec3(p.x, p.y, p.x) * .1031); q += dot(q, vec3(q.y, q.z, q.x) + 33.33); return fract((q.x + q.y) * q.z); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = p - floor(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);
-  return mix(mix(rnd(i), rnd(i + vec2(1., 0.)), f.x), mix(rnd(i + vec2(0., 1.)), rnd(i + vec2(1., 1.)), f.x), f.y);
-}
-float sq(float x) { return x * x; }
-vec3 silk(vec2 u, float t) {
-  vec3 o = vec3(.010, .010, .011);
-  for (int i = 0; i < 5; i++) {
+      #define WARM vec3(1., .87, .66)
+      float rnd(vec2 p) { vec3 q = fract(vec3(p.x, p.y, p.x) * .1031); q += dot(q, vec3(q.y, q.z, q.x) + 33.33); return fract((q.x + q.y) * q.z); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = p - floor(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);
+        return mix(mix(rnd(i), rnd(i + vec2(1., 0.)), f.x), mix(rnd(i + vec2(0., 1.)), rnd(i + vec2(1., 1.)), f.x), f.y);
+      }
+      float sq(float x) { return x * x; }
+      vec3 silk(vec2 u, float t) {
+        vec3 o = vec3(.010, .010, .011);
+        for (int i = 0; i < 5; i++) {
     float k = float(i), x = u.x, s = .018 * sin(t * 1.1 + k * 2.3);
     float y = .30 + k * .105 + (.34 - k * .035) * smoothstep(-.15, 1.1, x + s * 2.) + (.085 - .012 * k) * sin(x * (3.1 - k * .18) + k * .52 + t * .6) + s;
     float g = 1. + sq(.55 * (3.1 - k * .18) * cos(x * 3. + k * .52)) * .25;
@@ -71,65 +71,65 @@ vec3 silk(vec2 u, float t) {
     float cr = exp(-d * d / (w * w)), so = exp(-abs(d) / mix(.075, .006, smoothstep(-.004, .004, d))), sh = smoothstep(-.012, .012, d) * exp(-max(d, 0.) / .045);
     o *= 1. - .75 * sh * smoothstep(0., .5, x);
     o += vec3(.150, .138, .122) * so * a + WARM * cr * a * .64 + vec3(.42, .33, .22) * exp(-abs(d) / .018) * a * .30;
-  }
-  return o * smoothstep(.20, .42, u.y);
-}
-vec3 rings(vec2 v, float r, float ph, float am) {
-  vec2 e = v / max(r, .001);
-  float li = .5 + .5 * dot(e, vec2(.543, .840)), s = cos(ph) * am;
-  vec3 o = WARM * pow(max(s, 0.), 5.) * pow(li, 2.2) * 2.3;
-  o += vec3(.4, .45, .5) * pow(max(-s, 0.), 7.) * sq(1. - li) * .35;
-  return o + vec3(.05, .047, .043) * am * (.5 + .5 * sin(ph)) * li;
-}
-vec3 water(vec2 p, float t, vec2 tap, float age) {
-  vec2 q = p * vec2(1., 2.5); float r = length(q);
-  vec3 o = vec3(.008, .009, .010) + rings(q, r, r * (34. - r * 5.) - t * 4.5, exp(-r * .8) * smoothstep(0., .12, r));
-  o += WARM * exp(-r * r / .0016) * .5;
-  o *= smoothstep(-1.29, -.44, p.y);
-  if (age >= 0.) {
+        }
+        return o * smoothstep(.20, .42, u.y);
+      }
+      vec3 rings(vec2 v, float r, float ph, float am) {
+        vec2 e = v / max(r, .001);
+        float li = .5 + .5 * dot(e, vec2(.543, .840)), s = cos(ph) * am;
+        vec3 o = WARM * pow(max(s, 0.), 5.) * pow(li, 2.2) * 2.3;
+        o += vec3(.4, .45, .5) * pow(max(-s, 0.), 7.) * sq(1. - li) * .35;
+        return o + vec3(.05, .047, .043) * am * (.5 + .5 * sin(ph)) * li;
+      }
+      vec3 water(vec2 p, float t, vec2 tap, float age) {
+        vec2 q = p * vec2(1., 2.5); float r = length(q);
+        vec3 o = vec3(.008, .009, .010) + rings(q, r, r * (34. - r * 5.) - t * 4.5, exp(-r * .8) * smoothstep(0., .12, r));
+        o += WARM * exp(-r * r / .0016) * .5;
+        o *= smoothstep(-1.29, -.44, p.y);
+        if (age >= 0.) {
     vec2 z = (p - tap) * vec2(1., 2.5); float l = length(z), f = age * .62;
     o += rings(z, l, (l - f) * 42., exp(-sq((l - f) / .16)) * exp(-age * 1.1) * smoothstep(0., .05, l)) * 2.2;
-  }
-  return o;
-}
-vec3 dial(vec2 q, float t, float R) {
-  float l = length(q), a = atan(q.y, q.x) + .10 * sin(t * .5);
-  float an = pow(abs(cos(a - .95)), 26.) * .30 + pow(abs(cos(a + .35)), 60.) * .12 + pow(abs(cos(a - 2.25)), 40.) * .07;
-  float gr = .78 + .44 * noise(vec2(l * 420., 1.));
-  vec3 o = vec3(.006) + (1. - smoothstep(R - .002, R, l)) * (vec3(.030, .029, .028) + vec3(1., .93, .82) * an * gr * smoothstep(0., .10, l));
-  float rg = smoothstep(R + .004, R + .006, l) * (1. - smoothstep(R + .026, R + .028, l));
-  o += rg * (vec3(.02) + WARM * (pow(abs(cos(a - 1.2)), 10.) * .62 + .05));
-  return o * (1. - .8 * exp(-sq((l - R - .002) / .003)));
-}
-vec3 flutes(vec2 p, float t) {
-  float c = 11., k = p.x * c, f = k - floor(k) - .5, x = (floor(k) + .5 - f * 2.6) / c;
-  vec2 e = vec2(x, p.y) - vec2(.20 + .16 * sin(t * .55), .08 * cos(t * .4));
-  float L = exp(-(e.x * e.x * 7. + e.y * e.y * 2.6) / .30);
-  e = vec2(x + .35, p.y + .35);
-  float M = exp(-(e.x * e.x * 9. + e.y * e.y * 3.) / .18) * .22;
-  float ed = 1. - .80 * pow(abs(f) * 2., 5.), li = exp(-sq((f + .36) / .045)) * .30;
-  return vec3(.007) + (WARM * pow(L, 2.6) * .62 + vec3(.42, .36, .30) * M + WARM * li * L * .5) * ed * smoothstep(-.95, -.15, p.y);
-}
-vec3 ray(vec2 p, float t) {
-  float d = p.y, x = p.x - .05 * sin(t * .5), a = exp(-sq(x / .24));
-  return vec3(.004) + vec3(1., .93, .80) * exp(-d * d / .0000035) * (a * 1.1 + .10) + WARM * exp(-abs(d) / .012) * a * .32
+        }
+        return o;
+      }
+      vec3 dial(vec2 q, float t, float R) {
+        float l = length(q), a = atan(q.y, q.x) + .10 * sin(t * .5);
+        float an = pow(abs(cos(a - .95)), 26.) * .30 + pow(abs(cos(a + .35)), 60.) * .12 + pow(abs(cos(a - 2.25)), 40.) * .07;
+        float gr = .78 + .44 * noise(vec2(l * 420., 1.));
+        vec3 o = vec3(.006) + (1. - smoothstep(R - .002, R, l)) * (vec3(.030, .029, .028) + vec3(1., .93, .82) * an * gr * smoothstep(0., .10, l));
+        float rg = smoothstep(R + .004, R + .006, l) * (1. - smoothstep(R + .026, R + .028, l));
+        o += rg * (vec3(.02) + WARM * (pow(abs(cos(a - 1.2)), 10.) * .62 + .05));
+        return o * (1. - .8 * exp(-sq((l - R - .002) / .003)));
+      }
+      vec3 flutes(vec2 p, float t) {
+        float c = 11., k = p.x * c, f = k - floor(k) - .5, x = (floor(k) + .5 - f * 2.6) / c;
+        vec2 e = vec2(x, p.y) - vec2(.20 + .16 * sin(t * .55), .08 * cos(t * .4));
+        float L = exp(-(e.x * e.x * 7. + e.y * e.y * 2.6) / .30);
+        e = vec2(x + .35, p.y + .35);
+        float M = exp(-(e.x * e.x * 9. + e.y * e.y * 3.) / .18) * .22;
+        float ed = 1. - .80 * pow(abs(f) * 2., 5.), li = exp(-sq((f + .36) / .045)) * .30;
+        return vec3(.007) + (WARM * pow(L, 2.6) * .62 + vec3(.42, .36, .30) * M + WARM * li * L * .5) * ed * smoothstep(-.95, -.15, p.y);
+      }
+      vec3 ray(vec2 p, float t) {
+        float d = p.y, x = p.x - .05 * sin(t * .5), a = exp(-sq(x / .24));
+        return vec3(.004) + vec3(1., .93, .80) * exp(-d * d / .0000035) * (a * 1.1 + .10) + WARM * exp(-abs(d) / .012) * a * .32
     + WARM * (d < 0. ? exp(d / .16) : exp(-d / .05)) * exp(-sq(x / .34)) * .13;
-}
-vec3 home(vec2 at, vec2 z, float t, float kind, float light, float cy, float R, vec2 tap, float age) {
-  vec2 p = vec2(at.x - .5 * z.x, cy - at.y) / z.x;
-  vec3 o;
-  if (kind < .5) o = silk(vec2(at.x / z.x, 1. - at.y / z.y), t);
-  else if (kind < 1.5) o = water(p, t, vec2(tap.x - .5 * z.x, cy - tap.y) / z.x, age);
-  else if (kind < 2.5) o = dial(p, t, R);
-  else if (kind < 3.5) o = flutes(p, t);
-  else o = ray(p, t);
-  o = 1. - exp(-o * 1.25);
-  float g = rnd(at + floor(t * 9.)) - .5;
-  if (light > .5) { float m = max(dot(o, vec3(.36, .42, .22)) - .012, 0.); return 1. - m * vec3(.50, .55, .64) + g * .012 * smoothstep(0., .1, m); }
-  return o + g * (.010 + .035 * dot(o, vec3(.333)));
-}
+      }
+      vec3 home(vec2 at, vec2 z, float t, float kind, float light, float cy, float R, vec2 tap, float age) {
+        vec2 p = vec2(at.x - .5 * z.x, cy - at.y) / z.x;
+        vec3 o;
+        if (kind < .5) o = silk(vec2(at.x / z.x, 1. - at.y / z.y), t);
+        else if (kind < 1.5) o = water(p, t, vec2(tap.x - .5 * z.x, cy - tap.y) / z.x, age);
+        else if (kind < 2.5) o = dial(p, t, R);
+        else if (kind < 3.5) o = flutes(p, t);
+        else o = ray(p, t);
+        o = 1. - exp(-o * 1.25);
+        float g = rnd(at + floor(t * 9.)) - .5;
+        if (light > .5) { float m = max(dot(o, vec3(.36, .42, .22)) - .012, 0.); return 1. - m * vec3(.50, .55, .64) + g * .012 * smoothstep(0., .1, m); }
+        return o + g * (.010 + .035 * dot(o, vec3(.333)));
+      }
 
-`;
+      `;
       function painter(c) {
         var g = c.getContext('webgl', { antialias: false, preserveDrawingBuffer: true }); if (!g) return null;
         var p = g.createProgram(), U = {};

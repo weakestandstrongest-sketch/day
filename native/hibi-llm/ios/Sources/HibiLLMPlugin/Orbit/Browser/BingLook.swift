@@ -333,7 +333,7 @@ enum BingLook {
         return h('a', { 'class': 'v', href: v.u }, h('i', null, i, v.d ? h('em', { text: v.d }) : null), h('b', { text: v.n }), h('small', { text: v.s || host(v.u) }));
       }
 
-//HOME//
+      //HOME//
 
       // ---- 進めかた ----
       if (plain) { addEventListener('DOMContentLoaded', pill); return; }
