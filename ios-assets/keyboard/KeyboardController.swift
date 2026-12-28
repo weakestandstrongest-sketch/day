@@ -20,21 +20,20 @@ final class KeyboardController: UIInputViewController {
     private let barH: CGFloat = 46, pickH: CGFloat = 38
     private var hap: UIImpactFeedbackGenerator?
 
-    static var mode = 1
     private let box = Box()
-    override func loadView() { if Self.mode != 0, Self.mode != 3 { return super.loadView() }; let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = Self.mode == 0; view = v; if Self.mode == 0 { inputView = v } }
+    override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = false; view = v }
     override func viewDidLoad() {
         super.viewDidLoad()
-        photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous; photo.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.maskedCorners = photo.layer.maskedCorners; ground.isHidden = true; box.layer.addSublayer(ground)
+        photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; box.layer.addSublayer(ground)
         for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { box.addSubview(v) }
         box.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(box)
         NSLayoutConstraint.activate([box.topAnchor.constraint(equalTo: view.topAnchor), box.leadingAnchor.constraint(equalTo: view.leadingAnchor), box.trailingAnchor.constraint(equalTo: view.trailingAnchor), box.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         box.laid = { [weak self] in self?.arrange() }
-        shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; shade.layer.maskedCorners = photo.layer.maskedCorners; panel.isHidden = true
+        shade.isUserInteractionEnabled = false; shade.layer.cornerRadius = 24; shade.layer.cornerCurve = .continuous; panel.isHidden = true
         ok.setImage(UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal); ok.layer.cornerCurve = .continuous; ok.accessibilityLabel = "決める"
         ok.addAction(UIAction { [weak self] _ in self?.settle(); self?.redraw() }, for: .touchUpInside)
-        tall = (Self.mode == 1 || Self.mode == 4 ? box : view).heightAnchor.constraint(equalToConstant: 310); tall.priority = Self.mode == 4 ? .required : .init(999); tall.isActive = Self.mode != 2
+        tall = view.heightAnchor.constraint(equalToConstant: 310); tall.priority = .init(999); tall.isActive = true
         pad.pressed = { [weak self] in guard let self else { return }; if self.config.buzz != false { UIDevice.current.playInputClick(); self.hap?.impactOccurred() } }
         pad.fire = { [weak self] in self?.key($0, $1, $2) }
         pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
