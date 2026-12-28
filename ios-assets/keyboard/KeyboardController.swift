@@ -26,12 +26,28 @@ final class KeyboardController: UIInputViewController {
     private var hap: UIImpactFeedbackGenerator?
 
     private let box = Box()
+    /// キーボードの中身。つまむと、この面だけが小さくなって、右か左に寄る
+    private let card = UIView(), move = UIButton(type: .system), grow = UIButton(type: .system)
+    private var scale = CGFloat(1), right = true, pinchFrom: CGFloat?
+    private static let least: CGFloat = 0.62, most: CGFloat = 0.88
     override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .keyboard); v.allowsSelfSizing = false; view = v }
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
-        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; box.layer.addSublayer(ground)
-        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { box.addSubview(v) }
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; card.layer.addSublayer(ground); box.addSubview(card)
+        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { card.addSubview(v) }
+        let own = UserDefaults.standard; if let s = own.object(forKey: "scale") as? Double, s < 1 { scale = min(max(CGFloat(s), Self.least), Self.most) }; right = own.object(forKey: "right") as? Bool ?? true
+        for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
+        move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
+        grow.addAction(UIAction { [weak self] _ in self?.resize(1) }, for: .touchUpInside)
+        pad.accessibilityIdentifier = "pad"
+        pad.pinch = { [weak self] r, end in
+            guard let self else { return }
+            let from = self.pinchFrom ?? self.scale; self.pinchFrom = end ? nil : from
+            let s = min(max(from * r, Self.least), 1)
+            // 指の動きのあいだは幅だけ。高さは、離してから1回で変える（下のアプリが何度も並べ直さないように）
+            if end { self.resize(s > (Self.most + 1) / 2 ? 1 : min(s, Self.most)) } else { self.scale = s; self.arrange() }
+        }
         box.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(box)
         NSLayoutConstraint.activate([box.topAnchor.constraint(equalTo: view.topAnchor), box.leadingAnchor.constraint(equalTo: view.leadingAnchor), box.trailingAnchor.constraint(equalTo: view.trailingAnchor), box.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         box.laid = { [weak self] in self?.arrange() }
@@ -110,7 +126,7 @@ final class KeyboardController: UIInputViewController {
         CATransaction.commit()
         pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
         photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
-        ok.tintColor = l.cap; ok.backgroundColor = l.key
+        move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; ok.tintColor = l.cap; ok.backgroundColor = l.key
         view.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
     }
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
@@ -129,9 +145,20 @@ final class KeyboardController: UIInputViewController {
         default: pad.page = pad.home
         }
     }
+    private static func sign(_ n: String) -> UIImage? { UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)) }
+    /// 大きさと寄せる側を決めて、覚えておく
+    private func resize(_ s: CGFloat) {
+        scale = s; UserDefaults.standard.set(Double(s), forKey: "scale"); UserDefaults.standard.set(right, forKey: "right")
+        if UIAccessibility.isReduceMotionEnabled { arrange(); return }
+        UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { self.arrange(); self.pad.layoutIfNeeded(); self.view.superview?.layoutIfNeeded() }
+    }
     private func arrange() {
-        let b = box.bounds, top: CGFloat = 4, wide = b.width > 560
-        tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) + 4
+        let all = box.bounds, top: CGFloat = 4, wide = all.width > 560, w = (all.width * scale).rounded()
+        card.frame = CGRect(x: right ? all.width - w : 0, y: 0, width: w, height: all.height)
+        let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
+        for (v, y) in [(grow, all.height / 2 - 30), (move, all.height / 2 + 30)] { v.isHidden = gap < 44 || live; v.bounds.size = CGSize(width: 44, height: 44); v.center = CGPoint(x: mid, y: y) }
+        move.setImage(Self.sign(right ? "chevron.left" : "chevron.right"), for: .normal)
+        if !live { let small = 1 - (1 - scale) * 0.5; tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) * small + 4 }
         photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
         pickBar.frame = CGRect(x: 0, y: top + barH, width: b.width, height: pickH)
