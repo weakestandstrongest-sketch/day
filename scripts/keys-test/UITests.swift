@@ -74,6 +74,13 @@ final class KeyUITests: XCTestCase {
             open(a); sleep(3); let pad = app.descendants(matching: .any)["pad"].firstMatch; if pad.exists { if pad.frame.width > 300 { pad.pinch(withScale: 0.5, velocity: -1) } }; sleep(3); say("\(n) pad=\(pad.exists ? "\(pad.frame)" : "none")"); shot(n)
         }
     }
+    func testSpread() {
+        for (k, v) in [(3.0, 2.0), (6.0, 5.0), (12.0, 8.0)] {
+            open(["-side", "num", "-left"]); let pad = app.descendants(matching: .any)["pad"].firstMatch
+            pad.pinch(withScale: k, velocity: v); sleep(2); let wide = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "横の欄を出す")).firstMatch.exists
+            say("95 spread \(k) wide=\(wide) text=\(text)"); shot("95-spread\(Int(k))")
+        }
+    }
     /// 2本指でつまんで小さく・反対側へ・もとの大きさへ
     func testPinch() {
         for (n, a) in [("81", ["-fresh"]), ("85", ["-real", "-skin1", "-share", "pinch"])] {
