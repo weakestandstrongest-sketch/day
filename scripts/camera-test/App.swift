@@ -23,14 +23,14 @@ func say(_ s: String) {
         window = UIWindow(frame: UIScreen.main.bounds); window!.rootViewController = vc; window!.overrideUserInterfaceStyle = .dark; window!.makeKeyAndVisible()
         web.navigationDelegate = self
         web.load(URLRequest(url: URL(string: "app://localhost/index.html")!))
-        Task { @MainActor in await self.go(); await Task.detached { self.quality() }.value; say("DONE") }
+        Task { @MainActor in await self.go(); say("DONE") }
         return true
     }
     func webView(_ w: WKWebView, start t: WKURLSchemeTask) {
         let u = t.request.url!, path = u.path.hasPrefix("/_f") ? String(u.path.dropFirst(3)) : Bundle.main.bundlePath + "/www" + (u.path.hasSuffix("/") ? u.path + "index.html" : u.path)
         var d = FileManager.default.contents(atPath: path)
         if u.path == "/index.html", let s = d.flatMap({ String(data: $0, encoding: .utf8) }), let r = s.range(of: "})();\n</script>", options: .backwards) { d = (s[..<r.lowerBound] + "\nwindow.__ev = c => eval(c);\n" + s[r.lowerBound...]).data(using: .utf8) }
-        let m = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png", "jpg": "image/jpeg", "json": "application/json"][(path as NSString).pathExtension] ?? "application/octet-stream"
+        let m = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "json": "application/json"][(path as NSString).pathExtension] ?? "application/octet-stream"
         if u.path == "/index.html" { say("serve \(path) \(d?.count ?? -1)") }
         t.didReceive(HTTPURLResponse(url: u, statusCode: d == nil ? 404 : 200, httpVersion: nil, headerFields: ["Content-Type": m])!); t.didReceive(d ?? Data()); t.didFinish()
     }
@@ -39,7 +39,7 @@ func say(_ s: String) {
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler r: @escaping (Any?, String?) -> Void) {
         let b = m.body as! [String: Any], k = b["k"] as! String, a = b["a"] as! [String: Any], C = SilentCamera.shared
         func n(_ o: Any?) -> Double? { (o as? NSNumber)?.doubleValue }
-        func place() { if let o = a["rect"] as? [String: Any], let x = n(o["x"]), let y = n(o["y"]), let w = n(o["w"]), let h = n(o["h"]) { C.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: n(o["r"]) ?? 0) } }
+        func place() { if let o = a["rect"] as? [String: Any], let x = n(o["x"]), let y = n(o["y"]), let w = n(o["w"]), let h = n(o["h"]) { C.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: n(o["r"]) ?? 0, dur: n(a["dur"]) ?? 0) } }
         switch k {
         case "log": say("\(a["t"] ?? "")"); r(nil, nil)
         case "camStart":
@@ -49,7 +49,7 @@ func say(_ s: String) {
             }
             place()
         case "camStop": web.isOpaque = true; C.stop(); r([:], nil)
-        case "camSet": C.set(zoom: n(a["zoom"]), torch: nil, look: (a["look"] as? [NSNumber])?.map(\.doubleValue), focus: nil, ev: nil); place(); r([:], nil)
+        case "camSet": C.set(zoom: n(a["zoom"]), torch: nil, film: (a["film"] as? [String: Any]).map { Film($0) }, focus: nil, ev: nil); place(); r([:], nil)
         case "camStill": C.still { r(["data": $0?.base64EncodedString() ?? ""], nil) }
         case "camShoot": let t = Date(); C.shoot { u, w, h, f in say("shoot \(w)x\(h) frames=\(f) \(Int(Date().timeIntervalSince(t) * 1000))ms"); u == nil ? r(nil, "no") : r(["url": "/_f" + u!.path, "w": w, "h": h], nil) }
         case "camThrough": let on = a["on"] as? Bool ?? false; say("through \(on)"); web.isOpaque = !on; web.backgroundColor = on ? .clear : .black; web.scrollView.backgroundColor = on ? .clear : .black; r([:], nil)
@@ -84,17 +84,22 @@ func say(_ s: String) {
     @MainActor func go() async {
         for _ in 0..<90 { if await js("typeof window.__ev") == "function" { break }; await nap(1) }; await nap(4); say("page " + (await js("document.title+' '+document.readyState+' '+typeof window.__ev"))); let f = "document.querySelector('#camApp iframe').contentWindow.eval"
         say("open " + (await js("__ev('kmSettle(true)');1"))); await nap(9)
-        say("state " + (await js("\(f)(\"document.body.className+' | '+els.hudRes.textContent+' | '+els.message.hidden\")+' '+document.documentElement.className")))
+        say("state " + (await js("\(f)(\"document.body.className+' | '+els.statusText.textContent+' | '+els.message.hidden\")+' '+document.documentElement.className")))
         await shot("open")
-        _ = await js("\(f)(\"natFocus(150,300);setLook('dusk')\");1"); await nap(0.8); await shot("look")
-        _ = await js("\(f)(\"onShutter()\");1"); await nap(16)
-        say("photo " + (await js("\(f)(\"items.length+' '+(items[0]&&items[0].width+'x'+items[0].height+' '+items[0].look+' '+items[0].blob.size+' '+items[0].saved)\")")))
-        _ = await js("__ev(\"kmEl.classList.add('drag');kmEl.style.setProperty('--kp','.6');kmThru()\");1"); await nap(0.5); await shot("drag")
-        _ = await js("__ev('kmSettle(true)');1"); await nap(1.5); _ = await js("\(f)(\"setLook('none');flipCamera()\");1"); await nap(4); await shot("front")
-        _ = await js("\(f)(\"natFocus(150,300)\");1"); await nap(2); _ = await js("\(f)(\"flipCamera()\");1"); await nap(4); await shot("back2")
-        _ = await js("\(f)(\"(()=>{const s=document.createElement('style');s.textContent='#frame>*{will-change:auto!important}';document.head.append(s)})()\");1")
-        for n in ["old1", "old2"] { _ = await js("\(f)(\"natFocus(150,300)\");1"); await nap(2); _ = await js("\(f)(\"flipCamera()\");1"); await nap(4); await shot(n) }
-        _ = await js("\(f)(\"openGallery()\");1"); await nap(1); await shot("gallery"); _ = await js("\(f)(\"closeGallery()\");1")
+        _ = await js("\(f)(\"natFocus(150,300)\");1"); await nap(0.8); await shot("focus")
+        for c in ["nega", "haze", "kage", "soda"] { _ = await js("\(f)(\"setLook('\(c)')\");1"); await nap(1); await shot(c) }
+        _ = await js("\(f)(\"openPicker()\");1"); await nap(0.2); await shot("picking"); await nap(1.2); await shot("picker")
+        _ = await js("\(f)(\"document.querySelector('.cam[data-id=chrome]').click()\");1"); await nap(1.6); await shot("picked")
+        say("rect " + (await js("\(f)(\"JSON.stringify(natRect())+' '+JSON.stringify(els.frame.getBoundingClientRect())\")"))); say("native \(SilentCamera.shared.view?.subviews.first?.frame ?? .zero)")
+        _ = await js("\(f)(\"closePicker()\");1"); await nap(1); await shot("back")
+        _ = await js("\(f)(\"openDial('temp');dialSet(.6)\");1"); await nap(0.8); await shot("temp"); _ = await js("\(f)(\"dialSet(0);closeDial();toggleMore()\");1"); await nap(0.8); await shot("more"); _ = await js("\(f)(\"closeMore()\");1")
+        for c in ["nega", "haze", "soda", "instant"] {
+            _ = await js("\(f)(\"setLook('\(c)');window.__n=items.length;window.__t=performance.now();window.__d=0;onShutter()\");1")
+            for _ in 0..<80 { if await js("\(f)(\"items.length>window.__n?1:0\")") == "1" { break }; await nap(0.25) }
+            say("photo " + (await js("\(f)(\"items.length+' '+(items[0]&&items[0].width+'x'+items[0].height+' '+items[0].look+' '+items[0].blob.size)+' '+Math.round(performance.now()-window.__t)+'ms gl='+!!stillFilm\")")))
+        }
+        _ = await js("\(f)(\"openGallery();openViewer(3)\");1"); await nap(1.2); await shot("photo-nega"); _ = await js("\(f)(\"openViewer(1)\");1"); await nap(1.2); await shot("photo-soda"); _ = await js("\(f)(\"openViewer(0)\");1"); await nap(1.2); await shot("photo-instant")
+        _ = await js("\(f)(\"closeViewer();closeGallery();flipCamera()\");1"); await nap(4); await shot("front")
         _ = await js("__ev('kmSettle(false)');1"); await nap(1.5); await shot("closed"); say("sub \(web.subviews.map { String(describing: type(of: $0)) })")
     }
 }

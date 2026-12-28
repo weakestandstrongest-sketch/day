@@ -21,5 +21,5 @@ jobs:
           for i in $(seq 1 900); do for n in $(grep "^SHOT" /tmp/cam/log.txt | cut -d' ' -f2); do if [ ! -e /tmp/cam/ok-$n ]; then xcrun simctl io $D screenshot --type=jpeg /tmp/cam/s$(ls /tmp/cam | grep -c ^ok-)-$n.jpg 2>/dev/null; touch /tmp/cam/ok-$n; fi; done; grep -q "^DONE" /tmp/cam/log.txt && break; sleep 0.3; done; rm -f /tmp/cam/ok-*
           sed 's/^/TEST /' /tmp/cam/log.txt; ls /tmp/cam
           for r in $(ls -t ~/Library/Logs/DiagnosticReports/A-*.ips 2>/dev/null | head -1); do head -c 3000 $r | sed 's/^/TEST crash /'; done
-          cd /tmp/cam; for f in one0.25 merge0.25; do sips -c 700 500 $f.jpg --out c-$f.jpg >/dev/null; rm $f.jpg; done; rm -f one* merge*
+          cd /tmp/cam
           for f in *.jpg; do case $f in s*) sips -s format jpeg -s formatOptions 60 --resampleWidth 420 $f >/dev/null;; esac; echo "IMG ${f%.jpg} BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done
