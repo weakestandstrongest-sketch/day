@@ -273,10 +273,10 @@ final class KeyPad: UIView {
         let h = holds.values.sorted { $0.seq < $1.seq }
         guard let s = h[0].touch, let t = h[1].touch, h[1].began.timeIntervalSince(h[0].began) < Self.together, Date().timeIntervalSince(h[1].began) > 0.15,
               !h[0].sliding, !h[1].sliding, !h[0].fired, !h[1].fired else { return false }
-        let a = s.location(in: nil), b = t.location(in: nil), x = h[1].from.x - h[0].from.x, y = h[1].from.y - h[0].from.y, base = hypot(x, y)
-        guard base > 12 else { return false }
-        let u = ((a.x - h[0].from.x) * x + (a.y - h[0].from.y) * y) / base, v = -((b.x - h[1].from.x) * x + (b.y - h[1].from.y) * y) / base
-        guard u * v > 0, min(abs(u), abs(v)) > 6, abs(u + v) > 36 else { return false }
+        let a = s.location(in: nil), b = t.location(in: nil), p = h[0].from, q = h[1].from
+        let u = CGPoint(x: a.x - p.x, y: a.y - p.y), v = CGPoint(x: b.x - q.x, y: b.y - q.y)
+        // 2本が逆の向きに動いて、間がはっきり変わったか（始めの指の近さは問わない）
+        guard u.x * v.x + u.y * v.y < 0, min(hypot(u.x, u.y), hypot(v.x, v.y)) > 6, abs(hypot(b.x - a.x, b.y - a.y) - hypot(q.x - p.x, q.y - p.y)) > 36 else { return false }
         for o in h { o.timer?.invalidate() }; holds = [:]; hideBubbles(); paint()
         pinching = (s, t, max(hypot(b.x - a.x, b.y - a.y), 1)); return true
     }
