@@ -8,13 +8,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Shader
-        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader
+        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader && swift scripts/check-home.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/Orbit/Views/HomeLook.swift /tmp/moon/home
       - name: Build
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
           mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,HibiSky,MoonOpen}.swift W/src/
-          python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
+          python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; sed -i '' 's/private static weak var yoi/static weak var yoi/' W/src/EdgeAppHost.swift
           cp scripts/moon-test/App.swift W/src/; cp scripts/moon-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
@@ -30,11 +30,11 @@ jobs:
           for i in $(seq 1 40); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
-          xcrun simctl io $D recordVideo --codec h264 -f v.mp4 & V=$!
-          sleep 2; xcrun simctl launch $D test.moon.ui
-          for i in $(seq 1 60); do sleep 1; grep -q DONE /tmp/moon/log.txt 2>/dev/null && break; done
-          kill -INT $V; wait $V || true
+          xcrun simctl launch $D test.moon.ui
+          for i in $(seq 1 600); do
+            sleep 0.5; grep -q DONE /tmp/moon/log.txt 2>/dev/null && break
+            if [ -f /tmp/moon/want ]; then f=$(cat /tmp/moon/want); xcrun simctl io $D screenshot --type=png /tmp/moon/$f.png > /dev/null 2>&1; sips -Z 1100 -s format jpeg -s formatOptions 75 /tmp/moon/$f.png --out /tmp/moon/$f.jpg > /dev/null; rm /tmp/moon/want; fi
+          done
           sed 's/^/TEST /' /tmp/moon/log.txt
           for f in ~/Library/Logs/DiagnosticReports/Moon*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
-          swift ../scripts/moon-test/frames.swift v.mp4
-          for f in /tmp/moon/sheet*.jpg; do echo "IMG $(basename $f .jpg) BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done
+          for f in /tmp/moon/*.jpg; do echo "IMG $(basename $f .jpg) BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done

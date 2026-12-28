@@ -13,35 +13,35 @@ func say(_ t: String) {
     }
 }
 
-/// ひび手帳のかわり：灰色の地に、アイコンの場所だけ白い四角
 final class Base: UIViewController {
-    var lastTick: CFTimeInterval = 0, gaps: [Int] = []
-    @objc func tick(_ l: CADisplayLink) { let n = CACurrentMediaTime(); if lastTick > 0 { gaps.append(Int((n - lastTick) * 1000)) }; lastTick = n }
+    var n = 10
     func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+    func shot(_ name: String) async {
+        n += 1
+        try? "\(n)-\(name)".write(toFile: "/tmp/moon/want", atomically: true, encoding: .utf8)
+        for _ in 0..<200 where FileManager.default.fileExists(atPath: "/tmp/moon/want") { await wait(0.1) }
+    }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemGray2
-        CADisplayLink(target: self, selector: #selector(tick)).add(to: .main, forMode: .common)
-        MoonOpen.prepare()
+        MoonOpen.prepare(); HomePaint.prepare()
         Task { @MainActor in
-            await wait(4)
+            await wait(3)
             let b = view.bounds, r = CGRect(x: 40, y: b.height - 130, width: 56, height: 56)
-            let i = UIView(frame: r); i.backgroundColor = .white; view.addSubview(i)
             HibiNav.shared.set(on: true, light: false, height: 48, in: view)
-            say("ready=\(MoonOpen.ready) bounds=\(b)")
-            @MainActor func open(_ n: String) async {
-                gaps = []; let t = CACurrentMediaTime(); EdgeApps.orbit.open(vc: self, from: r)
-                say("\(n) call=\(Int((CACurrentMediaTime() - t) * 1000))ms open=\(EdgeApps.orbit.isOpen)")
-                while !EdgeApps.orbit.isOpen, CACurrentMediaTime() - t < 8 { await wait(0.02) }
-                let v = EdgeApps.orbit.surface
-                say("\(n) opened after \(Int((CACurrentMediaTime() - t) * 1000))ms worst=\(gaps.sorted().suffix(4)) frames=\(gaps.count) hidden=\(v?.isHidden ?? true) alpha=\(v?.alpha ?? -1) t=\(v?.transform ?? .identity) subs=\(self.view.subviews.map { String(describing: type(of: $0)) })")
-            }
-            await open("first"); await wait(1.5)
-            EdgeApps.orbit.close(to: r); await wait(1.2); say("closed open=\(EdgeApps.orbit.isOpen)")
-            await open("second"); await wait(1.2)
-            EdgeApps.orbit.close(to: r); await wait(1.2)
-            EdgeApps.orbit.open(vc: self, from: r); await wait(0.7); EdgeApps.orbit.close(to: r); await wait(1.2)
-            say("home during opening: open=\(EdgeApps.orbit.isOpen) hidden=\(EdgeApps.orbit.surface?.isHidden ?? false) subs=\(self.view.subviews.map { String(describing: type(of: $0)) })")
-            EdgeApps.searchInYoi(vc: self, from: r); await wait(4); say("search open=\(EdgeApps.orbit.isOpen)")
+            EdgeApps.orbit.open(vc: self, from: r)
+            for _ in 0..<100 where !EdgeApps.orbit.isOpen { await wait(0.1) }
+            guard let m = EdgeApps.yoi else { say("no model"); say("DONE"); return }
+            say("bounds=\(b) look=\(m.settings.homeLook)")
+            await wait(3); await shot("empty")
+            for (t, u) in [("GitHub", "https://github.com/"), ("Python", "https://www.python.org/"), ("Node.js", "https://nodejs.org/"), ("とても長い名前のページです", "https://pypi.org/")] { m.history.addToSpeedDial(title: t, url: URL(string: u)!) }
+            await wait(8)
+            for l in HomeLook.allCases { m.settings.homeLook = l; await wait(2); await shot(l.rawValue) }
+            m.settings.homeLook = .dial; await wait(1)
+            m.showSettings = true; await wait(4); await shot("settings"); m.showSettings = false; await wait(1.5)
+            m.showDeck = true; await wait(2); await shot("deck"); m.showDeck = false; await wait(1)
+            m.tabs.newTab(in: BrowserSpace.privateID); await wait(2); await shot("private")
+            m.settings.appearance = .light
+            for l in [HomeLook.silk, .dial, .line] { m.settings.homeLook = l; await wait(2); await shot("light-\(l.rawValue)") }
             say("DONE")
         }
     }
