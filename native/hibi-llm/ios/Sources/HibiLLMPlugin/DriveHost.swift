@@ -414,7 +414,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             var tries = [(from, to)]
             if !a.1.isEmpty, !b.1.isEmpty, a.1 != b.1, (from, to) != (a.1, b.1) { tries.append((a.1, b.1)) }
             tries.removeAll { $0.0 == $0.1 }
-            guard !tries.isEmpty else { return self.send("transit", ["id": id, "near": true, "err": "近いので、歩くほうが早そうです。"]) }
+            guard !tries.isEmpty else {
+                let near = CLLocation(latitude: me.latitude, longitude: me.longitude).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) < 1800
+                return self.send("transit", ["id": id, "near": near, "err": near ? "近いので、歩くほうが早そうです。" : "近くの駅が同じなので、電車・バスの経路を出せませんでした。"])
+            }
             var err = "電車・バスの経路が見つかりませんでした。"
             for t in tries {
                 let o = await fetch("api/search", ["from": t.0, "to": t.1, "date": date, "time": time, "type": type])
