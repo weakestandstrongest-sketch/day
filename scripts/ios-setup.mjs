@@ -28,9 +28,9 @@ const keys = {
   CFBundleDisplayName: '<string>Hibi</string>',
   CFBundleURLTypes: `<array><dict><key>CFBundleURLName</key><string>${SCHEME}</string><key>CFBundleURLSchemes</key><array><string>${SCHEME}</string></array></dict></array>`,
   NSFaceIDUsageDescription: '<string>ひび手帳のロックを Face ID で開くために使います。</string>',
-  NSCameraUsageDescription: '<string>日記の写真を撮るときと、「ドライブ」で前の車や人を3Dに出すときに使います（ドライブの映像は保存も送信もしません）。</string>',
+  NSCameraUsageDescription: '<string>日記の写真を撮るときと、「michi」で前の車や人を3Dに出すときに使います（michiの映像は保存も送信もしません）。</string>',
   NSMicrophoneUsageDescription: '<string>カメラで撮影するときと、チューナーで音の高さを測るときに使います（音声は保存しません）。</string>',
-  NSLocationWhenInUseUsageDescription: '<string>日記や「この1週間の動き」に、いる場所と天気を記録するためと、「ドライブ」の道案内に使います。</string>',
+  NSLocationWhenInUseUsageDescription: '<string>日記や「この1週間の動き」に、いる場所と天気を記録するためと、「michi」の道案内に使います。</string>',
   NSPhotoLibraryUsageDescription: '<string>日記に写真を入れるために使います。</string>',
   NSPhotoLibraryAddUsageDescription: '<string>撮った写真を「写真」アプリに保存するために使います。</string>',
   // iPhone の機能（2.43）：場所の記録・歩数・カレンダー・リマインダー・アラーム

@@ -7978,7 +7978,7 @@ const HM_APPS = {
   kou: { n: '候', c: '#7a8f4e' },
   jam: { n: 'Jam', c: '#f08a3c', native: true },
   gyoukai: { n: 'Gyoukai', c: '#4a6fa5', native: true },
-  drive: { n: 'ドライブ', c: '#c4643f', native: true },
+  drive: { n: 'michi', c: '#c4643f', native: true },
   camera: { n: 'カメラ', c: '#5f6570' },
   pdf: { n: '写真をPDFに', c: '#c8503f' },
   hb: { n: '灯', c: '#ee7a3a' },
@@ -7992,7 +7992,7 @@ const HM_APPS = {
 const CUT = 'var(--hc)';
 const hmBurst = f => Array.from({ length: 12 }, (_, i) => f(i, i * 30)).join(''); // Fire の花火：12本の光
 const HM_THEMED = {
-  drive: '<circle cx="50" cy="50" r="28" fill="none" stroke="currentColor" stroke-width="8"/><path d="M25 46q25-10 50 0l-1 8q-13 0-15 7l-3 15H44l-3-15q-2-7-15-7z" opacity=".5"/><circle cx="50" cy="53" r="6.500"/>',
+  drive: '<path d="M50 20q3 0 4.500 3.500l20 46q2.500 7-4.500 5L50 67z"/><path d="M50 20q-3 0-4.500 3.500l-20 46q-2.500 7 4.500 5L50 67z" opacity=".5"/>',
   pay: `<g transform="rotate(-9 50 50)"><rect x="27" y="22" width="52" height="34" rx="7" opacity=".34"/><rect x="19" y="36" width="60" height="39" rx="8"/><path d="M59 47.500a11 11 0 0 1 0 16M65 43.500a17 17 0 0 1 0 24" fill="none" stroke="${CUT}" stroke-width="3.600" stroke-linecap="round"/><rect x="27" y="46" width="12" height="9" rx="2.600" fill="${CUT}"/></g>`,
   keys: '<rect x="18" y="26" width="64" height="48" rx="12" opacity=".3"/><rect x="24.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="24.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="33" y="59.500" width="34" height="8.500" rx="3.500"/>',
   techo: '<g transform="translate(50 50) scale(.72) translate(-50 -50)"><rect x="17" y="14" width="66" height="72" rx="13" opacity=".34"/><path d="M17 36V27q0-13 13-13h40q13 0 13 13v9z"/><g stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="M33 7v13M67 7v13"/></g><circle cx="36" cy="54" r="5.500"/><circle cx="64" cy="54" r="5.500" opacity=".7"/><circle cx="36" cy="71" r="5.500" opacity=".7"/><circle cx="64" cy="71" r="5.500" opacity=".7"/></g>',
@@ -8454,7 +8454,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { drive: 'どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -14243,7 +14243,7 @@ if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' |
 const APP_VER = 'hibi-v334';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.23.0';
-const HIBI_CHANGES = ['ドライブ：地図を見たまま、ミュージックを使えるようにしました。下の「ミュージック」を押すと、地図の上に板が出て、キュー・ライブラリ・検索から選べます。', 'ドライブ：行きかたを選ぶ画面の道の線を、ふちのある細い線にしました。徒歩は点線です。', 'ドライブ：「どこへ行く？」を押したときに、バーがずれるのを直しました。', 'キーボード：何も打っていないときは、上に何も出さないようにしました。よく使う文は、左上のボタンの「定型文」から入れます。', 
+const HIBI_CHANGES = ['「ドライブ」の名前を michi に、アイコンを矢じりにしました。', 'michi：地図を見たまま、ミュージックを使えるようにしました。下の「ミュージック」を押すと、地図の上に板が出て、キュー・ライブラリ・検索から選べます。', 'michi：行きかたを選ぶ画面の道の線を、ふちのある細い線にしました。徒歩は点線です。', 'michi：「どこへ行く？」を押したときに、バーがずれるのを直しました。', 'キーボード：何も打っていないときは、上に何も出さないようにしました。よく使う文は、左上のボタンの「定型文」から入れます。', 
   'ドライブ：前を走る車・バス・トラック・バイク・自転車・人を、背面のカメラで見つけて3Dに出せます。3Dの右上の目のボタンから始めます。調べるのは iPhone の中だけで、映像は保存も送信もしません',
   'アプリの起動をなめらかにしました。どのアプリを初めて開くときも、うしろでドライブの地図を作っていたのをやめ、中身の用意より先に画面が広がるようにしました',
   'ドライブ：開くと、まず地図が画面いっぱいに出ます。検索、駐車場・コンビニ・ガソリン・食事のボタン、地図の上の場所から、行き先を選べます。車の3Dは、右下の車のボタンと、車の道案内のときに出ます',
