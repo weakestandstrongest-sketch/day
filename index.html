@@ -8233,15 +8233,15 @@ function hmZoom(el, r, open) {
 const hmRun = f => (hmWait = hmWait.then(f, f).catch(e => console.warn('home', e))); // 動いている途中に押されたら、終わってから
 const hmAnimEnd = a => Promise.race([a.finished.catch(() => {}), new Promise(r => setTimeout(r, 600))]);
 function hmPush(k) { hmRecent = [k, ...hmRecent.filter(x => x !== k)].slice(0, 10); try { localStorage.setItem('hibi.recent', JSON.stringify(hmRecent)); } catch (e) {} }
-// ドライブの「出発」にわたす予定：この先7日の、時刻のあるもの（授業はのぞく）
+// ドライブの「出発」にわたす予定：この先7日の、時刻のあるもの（授業と、場所のない毎日の決まりごとはのぞく）
 function drEvents() {
   const t = todayISO(), now = Date.now(), out = [];
   for (const o of occurrences(t, addDays(t, 7))) {
-    const ev = o.ev; if (ev.allDay || ev.cls || !ev.start || o.date < t || isDone(ev, o.date)) continue;
+    const ev = o.ev; if (ev.allDay || ev.cls || !ev.start || o.date < t || isDone(ev, o.date) || (!ev.place && (ev.routine || ev.repeat === 'daily'))) continue;
     const at = new Date(`${o.date}T${ev.start}:00`).getTime(); if (!(at > now)) continue;
     const d = new Date(at); out.push({ id: `${ev.id}|${o.date}`, title: ev.title || '予定', place: ev.place || '', start: at, day: o.date === t ? '' : o.date === addDays(t, 1) ? '明日' : `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})` });
   }
-  return out.sort((a, b) => a.start - b.start).slice(0, 12);
+  return out.sort((a, b) => a.start - b.start).slice(0, 14);
 }
 async function hmLaunch(k, o = {}) {
   const a = HM_APPS[k]; if (!a) return; if (PH_BASE[k]) return phLaunch(k); const r = o.rect || hmRect(k);

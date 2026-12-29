@@ -82,7 +82,8 @@ function bell(e, on) { const q = legOf(e); if (on && q && q.sec) { const at = le
 
 /* ---- iPhone から ---- */
 const ON = {
-  init: o => { store = { ...store, ...(o.store || {}) }; for (const k of ['recent']) if (!Array.isArray(store[k])) store[k] = []; for (const k of ['places', 'bells']) if (!store[k] || typeof store[k] !== 'object') store[k] = {}; auth = o.auth || ''; sentBack = null; sentRect = sentBlock = ''; events = o.events || []; if (!events.some(e => e.id === evId)) evId = null; const t = Date.now(); for (const k in store.bells) if (store.bells[k] < t) delete store.bells[k]; draw(); etaAsk(); },
+  init: o => { store = { ...store, ...(o.store || {}) }; for (const k of ['recent']) if (!Array.isArray(store[k])) store[k] = []; for (const k of ['places', 'bells']) if (!store[k] || typeof store[k] !== 'object') store[k] = {}; auth = o.auth || ''; sentBack = null; sentRect = sentBlock = ''; events = o.events || []; events = [...events.filter(e => e.place || placeOf(e)), ...events.filter(e => !e.place && !placeOf(e))].slice(0, 10); // 場所のわかる予定を先に
+    if (!events.some(e => e.id === evId)) evId = null; const t = Date.now(); for (const k in store.bells) if (store.bells[k] < t) delete store.bells[k]; draw(); etaAsk(); },
   auth: o => { auth = o.s; draw(); },
   loc: o => {
     lastLoc = o; if (!F || metres({ lat: F.lat0, lng: F.lng0 }, o) > 6000) { F = frameAt(o.lat, o.lng); world.origin(F); rider.ready = false; rider.fix = null; if (route) setTimeout(lineUp, 0); world.snap(); }
