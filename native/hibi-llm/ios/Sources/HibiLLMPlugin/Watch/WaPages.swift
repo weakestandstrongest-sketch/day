@@ -364,6 +364,7 @@ struct WaStrip: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(MuPress()).accessibilityLabel(s.title.isEmpty ? "ショート" : s.title)
+                    .onAppear { if s.title.isEmpty { model.fillShort(s.id) } }
                 }
             }
             .padding(.horizontal, MuLook.edge)

@@ -28,7 +28,7 @@ final class Base: UIViewController {
     var mocked = false, faked = false
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemIndigo
-        for k in ["wa.genres", "wa.searches", "wa.going", "wa.later", "wa.order", "wa.seen"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
+        for k in ["wa.genres", "wa.searches", "wa.going", "wa.later", "wa.order", "wa.seen", "wa.asFeed"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); EdgeApps.watch.open(vc: self)
             while true {

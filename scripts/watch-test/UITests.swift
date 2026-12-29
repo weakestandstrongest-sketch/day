@@ -104,3 +104,11 @@ extension MuUITests {
         let l = app.links.firstMatch; if l.exists { say("link \(l.label)"); l.tap(); sleep(2); tell("link jumped") } else { say("no time link here") }
     }
 }
+extension MuUITests {
+    func testLook() {
+        start(); sleep(14); tell("deck"); shot("deck"); p(0.86, 0.6).tap(); sleep(3); shot("deck-next"); let y: CGFloat = 0.62; drag((0.85, y), (0.1, y)); sleep(3); shot("deck-swiped")
+        tap("新作"); sleep(4); shot("fresh"); app.swipeUp(); sleep(2); shot("fresh-down"); tap("すべて"); sleep(2)
+        tap("一覧の形にする"); sleep(4); shot("feed"); app.swipeUp(); sleep(3); shot("feed-down"); app.swipeUp(); app.swipeUp(); app.swipeUp(); sleep(4); tell("feed more"); tap("片手の形にする"); sleep(3)
+        tap("見る"); sleep(9); tell("playing"); drag((0.5, 0.18), (0.5, 0.75)); sleep(2); shot("mini"); tap("つづき"); sleep(2); shot("going"); tap("再生履歴"); sleep(3); shot("history"); tell("end")
+    }
+}
