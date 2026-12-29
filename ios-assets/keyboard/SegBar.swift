@@ -84,10 +84,11 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
 /// 下の段：候補
 final class PickBar: UIView {
     var look = Look(dark: true, photo: false) { didSet { draw() } }
-    var tap: ((Int) -> Void)?
+    var tap: ((Int) -> Void)?, hold: ((Int) -> Void)?
     private let scroll = UIScrollView()
     private var items: [String] = [], on = -1
-    override init(frame: CGRect) { super.init(frame: frame); scroll.showsHorizontalScrollIndicator = false; scroll.alwaysBounceHorizontal = true; scroll.delaysContentTouches = true; addSubview(scroll) }
+    override init(frame: CGRect) { super.init(frame: frame); scroll.showsHorizontalScrollIndicator = false; scroll.alwaysBounceHorizontal = true; scroll.delaysContentTouches = true; addSubview(scroll)
+        let l = UILongPressGestureRecognizer(target: self, action: #selector(held)); l.minimumPressDuration = 0.42; scroll.addGestureRecognizer(l) }
     required init?(coder: NSCoder) { fatalError() }
     override func layoutSubviews() { let w = scroll.frame.width; scroll.frame = bounds; if w != bounds.width { draw() } }
     func set(_ t: [String], on: Int = -1) { if t != items { scroll.contentOffset.x = 0 }; items = t; self.on = on; draw() }
@@ -104,6 +105,94 @@ final class PickBar: UIView {
         scroll.contentSize = CGSize(width: x + 6, height: h)
     }
     @objc private func hit(_ b: UIButton) { tap?(b.tag) }
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let b = scroll.subviews.first(where: { $0 is UIButton && $0.frame.contains(g.location(in: scroll)) }) else { return }
+        hold?(b.tag)
+    }
+}
+
+/// 候補の一覧（⌄ で開く）。キーのところまで使って、行に並べる。長押しで、減らす・出さない
+final class PickList: UIView {
+    var look = Look(dark: true, photo: false) { didSet { draw() } }
+    var tap: ((Int) -> Void)?, hold: ((Int) -> Void)?, allow: ((String) -> Void)?
+    private let scroll = UIScrollView()
+    private var items: [String] = [], on = -1, never: [String] = [], showNever = false, width: CGFloat = 0
+    /// 右端の ⌃ のぶん
+    static let edge: CGFloat = 50, row: CGFloat = 46
+    override init(frame: CGRect) {
+        super.init(frame: frame); clipsToBounds = true; scroll.alwaysBounceVertical = true; scroll.showsVerticalScrollIndicator = false; addSubview(scroll); accessibilityIdentifier = "list"
+        let l = UILongPressGestureRecognizer(target: self, action: #selector(held)); l.minimumPressDuration = 0.42; scroll.addGestureRecognizer(l)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { scroll.frame = bounds; if width != bounds.width { width = bounds.width; draw() } }
+    func set(_ t: [String], on: Int, never: [String]) {
+        guard t != items || on != self.on || never != self.never else { return }
+        if t != items { scroll.contentOffset = .zero; showNever = false }; items = t; self.on = on; self.never = never; draw()
+    }
+    func top() { scroll.contentOffset = .zero; showNever = false }
+    private func button(_ s: String, _ f: CGRect, _ c: UIColor) -> UIButton {
+        let b = UIButton(type: .custom); b.setTitle(s.replacingOccurrences(of: "\n", with: " "), for: .normal); b.titleLabel?.font = look.font(19); b.titleLabel?.lineBreakMode = .byTruncatingTail; b.setTitleColor(c, for: .normal); b.setTitleColor(look.dim, for: .highlighted); b.frame = f; scroll.addSubview(b); return b
+    }
+    private func draw() {
+        scroll.subviews.forEach { $0.removeFromSuperview() }; guard !isHidden, bounds.width > 80 else { return }
+        // 6つに割った目に合わせる。長い言葉は、いくつぶんか使う
+        let n = bounds.width > 560 ? 12 : bounds.width < 300 ? 4 : 6, unit = (bounds.width - Self.edge - 4) / CGFloat(n), h = Self.row
+        var x = 0, y: CGFloat = 0
+        func line() { let l = UIView(frame: CGRect(x: 4, y: y - 0.25, width: CGFloat(n) * unit, height: 0.5)); l.backgroundColor = look.ink.withAlphaComponent(0.16); scroll.addSubview(l) }
+        for (i, s) in items.enumerated() {
+            let w = (s as NSString).size(withAttributes: [.font: look.font(19)]).width + 14, k = min(max(Int((w / unit).rounded(.up)), 1), n)
+            if x + k > n { x = 0; y += h; line() }
+            let b = button(s, CGRect(x: 4 + CGFloat(x) * unit, y: y, width: CGFloat(k) * unit, height: h), i == on ? look.cap : look.ink); b.tag = i; b.accessibilityLabel = "一覧 " + s
+            b.addTarget(self, action: #selector(hit), for: .touchUpInside)
+            if i == on { let g = UIView(frame: b.frame.insetBy(dx: 2, dy: 5)); g.backgroundColor = look.key; g.layer.cornerRadius = 10; g.layer.cornerCurve = .continuous; scroll.insertSubview(g, belowSubview: b) }
+            x += k
+        }
+        y += h
+        if !never.isEmpty {
+            line(); let w = CGFloat(n) * unit
+            let b = button(showNever ? "押すと、また出るようになります" : "出さない言葉 \(never.count)", CGRect(x: 14, y: y, width: w - 14, height: h), look.dim); b.titleLabel?.font = look.font(14); b.contentHorizontalAlignment = .leading; b.tag = -1; b.accessibilityLabel = "出さない言葉"
+            b.addAction(UIAction { [weak self] _ in self?.showNever.toggle(); self?.draw() }, for: .touchUpInside); y += h
+            if showNever {
+                for s in never.reversed() { line(); let b = button(s, CGRect(x: 14, y: y, width: w - 14, height: h), look.ink); b.contentHorizontalAlignment = .leading; b.tag = -1; b.accessibilityLabel = "また出す " + s; b.addAction(UIAction { [weak self] _ in self?.allow?(s) }, for: .touchUpInside); y += h }
+            }
+        }
+        scroll.contentSize = CGSize(width: bounds.width, height: y + 8)
+    }
+    @objc private func hit(_ b: UIButton) { tap?(b.tag) }
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let b = scroll.subviews.first(where: { $0 is UIButton && $0.tag >= 0 && $0.frame.contains(g.location(in: scroll)) }) else { return }
+        hold?(b.tag)
+    }
+}
+
+/// 候補を長押ししたときの、選ぶもの
+final class HoldMenu: UIView {
+    private let plate = UIView()
+    private var rows: [UIButton] = [], title = UILabel()
+    override init(frame: CGRect) {
+        super.init(frame: frame); isHidden = true; plate.layer.cornerRadius = 18; plate.layer.cornerCurve = .continuous; plate.clipsToBounds = true; addSubview(plate); title.textAlignment = .center; title.lineBreakMode = .byTruncatingTail
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(away)))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    @objc private func away() { hide() }
+    func hide() { isHidden = true; rows = []; plate.subviews.forEach { $0.removeFromSuperview() } }
+    func show(_ word: String, _ look: Look, dark: Bool, _ list: [(String, String, () -> Void)]) {
+        hide(); isHidden = false; backgroundColor = UIColor.black.withAlphaComponent(dark ? 0.5 : 0.28)
+        plate.backgroundColor = dark ? UIColor(white: 0.17, alpha: 1) : UIColor(white: 1, alpha: 1); let ink: UIColor = dark ? .white : .black
+        title.text = word.replacingOccurrences(of: "\n", with: " "); title.font = look.font(18, .semibold); title.textColor = ink; plate.addSubview(title)
+        for (t, icon, run) in list {
+            var c = UIButton.Configuration.plain(); c.title = t; c.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)); c.imagePadding = 12; c.baseForegroundColor = ink; c.contentInsets = .init(top: 0, leading: 18, bottom: 0, trailing: 18)
+            let b = UIButton(configuration: c); b.contentHorizontalAlignment = .leading; b.accessibilityLabel = t; b.addAction(UIAction { [weak self] _ in self?.hide(); run() }, for: .touchUpInside); plate.addSubview(b); rows.append(b)
+        }
+        setNeedsLayout(); layoutIfNeeded()
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        plate.alpha = 0; plate.transform = CGAffineTransform(scaleX: 0.94, y: 0.94); UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.plate.alpha = 1; self.plate.transform = .identity }
+    }
+    override func layoutSubviews() {
+        let head: CGFloat = 42, h = min(50, (bounds.height - head - 20) / CGFloat(max(rows.count, 1))), w = min(bounds.width - 32, 300), all = head + h * CGFloat(rows.count) + 4
+        plate.bounds = CGRect(x: 0, y: 0, width: w, height: all); plate.center = CGPoint(x: bounds.midX, y: bounds.midY); title.frame = CGRect(x: 14, y: 4, width: w - 28, height: head - 4)
+        for (i, b) in rows.enumerated() { b.frame = CGRect(x: 0, y: head + h * CGFloat(i), width: w, height: h) }
+    }
 }
 
 /// 絵文字・定型文・予定

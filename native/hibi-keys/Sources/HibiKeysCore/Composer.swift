@@ -148,6 +148,11 @@ public final class Composer {
         case .forget: habit.drop(p.text); if let c = p.from { kanji.forget(c) }
         }
         fresh()
+        // もう決まった語として入っているなら、次の候補に替える
+        if at >= 0, at < done.count, !done[at].latin, done[at].text == p.text, habit.avoids(p.text) {
+            let s = done[at], n = habit.sort(kanji.options(s.kana), keep: [s.kana, s.kana.kata]).first { $0.text != p.text && !habit.avoids($0.text) }
+            if let n { done[at].text = n.text; done[at].from = n.from; done[at].picked = false }
+        }
     }
     /// 出さないにした言葉を、また出す
     public func allow(_ t: String) { habit.setNever(t, false); fresh() }
