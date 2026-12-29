@@ -1,7 +1,7 @@
 name: Watch UI test
 on:
   push:
-    branches: [claude/watch-test5]
+    branches: [claude/watch-test6]
 permissions: { contents: read }
 jobs:
   ui:
