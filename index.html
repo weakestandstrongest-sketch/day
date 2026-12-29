@@ -8217,7 +8217,7 @@ const HM_PANES = {
   heya: { make: () => { const e = hyPane(); document.documentElement.classList.add('hy-on'); return e; }, el: () => hyEl, open: () => hyOpenNow(), settle: o => hySettle(o), v: '--hp', prep: () => hyTell() },
   kou: { make: () => asPane(), el: () => asEl, open: () => asOpenNow(), settle: o => asSettle(o), v: '--ap', prep: () => asFit(), back: d => [...d.querySelectorAll('button[aria-label="メニューに戻る"]')] },
 };
-const HM_SHEETS = { settings: () => openSettings(), weather: () => ACT.weather(), asterism: () => openAsterism(), baseball: () => openBaseball(), nagi: () => openNagi(), hb: () => openHabits(), wallet: () => openWallet(), norikae: () => openNorikae(), ai: () => openMainichi(), keys: () => openKeys(), pay: () => openPay() };
+const HM_SHEETS = { settings: () => openSettings(), weather: () => ACT.weather(), asterism: () => openAsterism(), baseball: () => openBaseball(), nagi: () => openNagi(), hb: () => openHabits(), wallet: () => openWallet(), norikae: o => openNorikae(o && o.q), ai: () => openMainichi(), keys: () => openKeys(), pay: () => openPay() };
 const HM_BARE = { settings: 1, wallet: 1, asterism: 1, baseball: 1, nagi: 1, norikae: 1, ai: 1, keys: 1, pay: 1 }; // 上の帯（名前と「閉じる」）を出さない：戻るのは、下の3つのボタン
 const hmSheetApp = () => { const k = stack.length && stack[0].firstElementChild.dataset.hm; return k || null; };
 const hmPaneApp = () => Object.keys(HM_PANES).find(k => HM_PANES[k].open()) || null; // 上に重なっているほう（pdf がカメラより上）から
@@ -8254,14 +8254,14 @@ async function hmLaunch(k, o = {}) {
     haptic('light'); hmPush(k); hmNat = k;
     // yoi：アイコンの月がそのまま空へ浮かぶので、元の絵は空におおわれるまで隠しておく（MoonOpen.swift）
     const mi = k === 'yoi' && hmEl && $('.hm-a[data-k="yoi"]>i', hmEl); if (mi && !matchMedia('(prefers-reduced-motion:reduce)').matches) { mi.style.opacity = 0; setTimeout(() => { mi.style.opacity = ''; }, 800); }
-    try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents() } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
+    try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents(), norikae: nkBase() } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
     hmNavSync(); await new Promise(z => setTimeout(z, 480)); return;
   }
   haptic('light'); hmPush(k); hmMoving++;
   try {
     let el, p = HM_PANES[k];
     if (p) { el = p.make(); el.classList.add('on', 'open', 'drag'); el.style.setProperty(p.v, 1); p.prep(); }
-    else { await HM_SHEETS[k](); el = topSheet(); if (!el) return; el.dataset.hm = k; el.classList.add('hmf', 'hmz'); if (HM_BARE[k]) { el.classList.add('bare'); edgeTell(el); } }
+    else { await HM_SHEETS[k](o); el = topSheet(); if (!el) return; el.dataset.hm = k; el.classList.add('hmf', 'hmz'); if (HM_BARE[k]) { el.classList.add('bare'); edgeTell(el); } }
     nbSync(); hmNavSync();
     const z = hmZoom(el, r, true); await hmAnimEnd(z); el.style.overflow = ''; z.cancel();
     if (p) p.settle(true); else requestAnimationFrame(() => el.classList.remove('hmz'));
@@ -8362,6 +8362,11 @@ if (NATIVE) setTimeout(() => {
   const D = DEVP(); if (!D) return;
   try {
     D.addListener('nav', e => hmNavPress(e.key, e.shot ? 'data:image/jpeg;base64,' + e.shot : ''));
+    // ドライブの「電車・バス」から：乗換案内を開く・経路を予定に入れる
+    D.addListener('drive', e => {
+      if (e.do === 'nk' && e.to) hmRun(async () => { if (hmNat) await hmLeave(); await hmLaunch('norikae', { q: { from: e.from, to: e.to, date: e.date, time: e.time, type: e.type } }); });
+      if (e.do === 'add' && nkRouteOk(e.route)) { const ev = nkRouteEvent(e.route); if (!S.events.some(x => x.route && x.date === ev.date && x.start === ev.start && x.title === ev.title)) { S.events.push(ev); save(); if (!stack.length) render(); } }
+    });
     D.addListener('edge', e => { if (!e || !e.app) return; if (e.open) { hmNat = e.app; if (PH() && HM_APPS[e.app]) hmPush(e.app); } else if (hmNat === e.app) hmNat = null; hmNavSync(); });
   } catch (e) {}
 }, 900);
@@ -14222,10 +14227,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v330';
+const APP_VER = 'hibi-v331';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.19.0';
+const HIBI_VERSION = '3.20.0';
 const HIBI_CHANGES = [
+  'ドライブ：行き先への経路を「車」「徒歩」「電車・バス」から選べます。電車・バスは自分の乗換案内で調べ、乗る駅まで歩く案内、予定に入れる、乗換案内で見る、もできます',
+  'ドライブの「出発」でも、車・徒歩・電車・バスを予定ごとに選べます。電車・バスのときは、乗る駅まで歩く時間もふくめて、ここを出る時刻を出します',
   'キーボード：候補の右端の「⌄」を押すと、変換の一覧がキーのところいっぱいに出ます。「⌃」で戻ります',
   'キーボード：候補を長押しすると「表示を減らす」「出さない」「覚えたことを忘れる」を選べます。出さないにした言葉は、一覧のいちばん下からまた出せます。選ばずにそのまま使った言葉も、3回使うと覚えるようになりました',
   '「ドライブ」を作りました。自分の車が3Dで道を走り、下に本物の地図が出ます。行き先を探して道案内、速度、ミュージックの操作ができます。境目を動かすと、3Dと地図の大きさを変えられます。縦でも横でも使えます',

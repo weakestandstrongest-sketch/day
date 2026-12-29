@@ -7,7 +7,7 @@ import WebKit
 /// ドライブ（ホーム画面の「ドライブ」）。
 /// 画面は drive/index.html（車と道の3D・文字・ボタン）。その下に、Apple の地図を同じ場所に重ねる。
 /// 経路・検索・到着時刻は MapKit、位置は CoreLocation。画面とは JSON でやりとりする（window.__drive ← → messageHandlers.drive）。
-/// 位置は、このアプリの外へは送らない。経路と検索のために Apple へ、道の形のために国土地理院へ、そのあたりの場所を問い合わせるだけ。
+/// 位置は、経路と検索のために Apple へ、電車・バスを調べるときだけ自分の乗換案内へ送る。道の形のために国土地理院へ、そのあたりの場所を問い合わせる。
 @MainActor
 final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, MKMapViewDelegate, CLLocationManagerDelegate {
     static let shared = DriveController()
@@ -36,6 +36,14 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var lastMusic = ""
     /// 予定（ひび手帳から）
     var events: [[String: Any]] = [] { didSet { if ready { sendInit() } } }
+    /// 乗換案内（自分ののりかえ）の場所。設定に入れたもの。電車・バスを調べるときだけ使う
+    var norikae: URL?
+    /// ひび手帳にたのむこと：乗換案内を開く・経路を予定に入れる
+    var toHibi: (([String: Any]) -> Void)?
+    /// 歩いているとき：地図を近くし、自分の印を体の向き（コンパス）に合わせる
+    private var foot = false
+    private var heading: CLLocationDirection?
+    private var riding: Task<Void, Never>?
     /// ミュージックを、この上に開く
     var openMusic: (() -> Void)?
 
@@ -106,7 +114,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             }
         } else {
             manager.stopUpdatingLocation()
+            manager.stopUpdatingHeading()
         }
+        compass()
         send("shown", ["on": v])
     }
 
@@ -142,7 +152,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         guard message.name == "drive", message.frameInfo.isMainFrame, let m = message.body as? [String: Any], let t = m["t"] as? String else { return }
         let n: (String) -> Double = { (m[$0] as? NSNumber)?.doubleValue ?? 0 }
         let flag: (String) -> Bool = { (m[$0] as? NSNumber)?.boolValue ?? false }
-        let place = CLLocationCoordinate2D(latitude: n("lat"), longitude: n("lng"))
+        let place = CLLocationCoordinate2D(latitude: n("lat"), longitude: n("lng")), walk = (m["by"] as? String) == "walk"
         switch t {
         case "ready":
             ready = true
@@ -167,11 +177,17 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "pos": move(to: place, course: n("course"), speed: n("v"))
         case "follow": following = true; place3D(animated: true)
         case "find": find((m["q"] as? String) ?? "", id: Int(n("id")))
-        case "routes": direct(to: place, name: (m["name"] as? String) ?? "", avoid: flag("avoid"), again: flag("re"))
+        case "routes": direct(to: place, name: (m["name"] as? String) ?? "", avoid: flag("avoid"), again: flag("re"), walk: walk, start: flag("go"))
         case "pick": picked = Int(n("i")); drawRoutes(); overview(animated: true)
         case "go": if routes.indices.contains(Int(n("i"))) { begin(routes[Int(n("i"))], again: false) }
         case "stop": stopRoute()
-        case "eta": arrival(to: place, id: Int(n("id")), arrive: n("arrive"))
+        case "eta": arrival(to: place, id: Int(n("id")), arrive: n("arrive"), walk: walk)
+        case "foot": foot = flag("on"); if !foot { heading = nil }; compass(); place3D(animated: true)
+        case "aim": aim(place, (m["name"] as? String) ?? "")
+        case "transit": transit(to: place, id: Int(n("id")), date: (m["date"] as? String) ?? "", time: (m["time"] as? String) ?? "", type: (m["type"] as? String) ?? "dep")
+        case "spot": spot((m["name"] as? String) ?? "", near: place, id: Int(n("id")))
+        case "hibi":
+            if let o = m["data"] as? [String: Any], JSONSerialization.isValidJSONObject(o) { toHibi?(o) }
         case "save":
             if let s = m["store"], JSONSerialization.isValidJSONObject(s), let d = try? JSONSerialization.data(withJSONObject: s) { store.set(d, forKey: Self.storeKey) }
         case "look": paint()
@@ -219,6 +235,16 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         }
     }
 
+    private func compass() {
+        if on, foot, CLLocationManager.headingAvailable() { manager.headingFilter = 4; manager.startUpdatingHeading() } else { manager.stopUpdatingHeading() }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading h: CLHeading) {
+        guard h.headingAccuracy >= 0 else { return }
+        let v = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
+        MainActor.assumeIsolated { heading = v; UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.turnPuck() } }
+    }
+
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         MainActor.assumeIsolated {
             send("auth", ["s": authName()])
@@ -247,32 +273,33 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         guard !first else { puck.coordinate = c; turnPuck(); place3D(animated: false); return }
         UIView.animate(withDuration: 1, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) {
             self.puck.coordinate = c
-            if self.mapOn, self.following, self.routes.isEmpty { self.map.camera = self.camera() }
+            if self.mapOn, self.following, self.routes.isEmpty, !self.aiming { self.map.camera = self.camera() }
             self.turnPuck()
         }
     }
 
     private func camera() -> MKMapCamera {
-        let d: CLLocationDistance = big ? 1100 : 620, r = course * .pi / 180, ahead = d * 0.17, c = puck.coordinate
+        let d: CLLocationDistance = foot ? 430 : big ? 1100 : 620, r = course * .pi / 180, ahead = d * 0.17, c = puck.coordinate
         let k = 111_320.0
         let at = CLLocationCoordinate2D(latitude: c.latitude + cos(r) * ahead / k, longitude: c.longitude + sin(r) * ahead / (k * max(0.2, cos(c.latitude * .pi / 180))))
-        return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: big ? 30 : 48, heading: course)
+        return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: foot ? 0 : big ? 30 : 48, heading: course)
     }
 
     private func place3D(animated: Bool) {
         guard mapOn, puck.placed else { return }
-        if !routes.isEmpty { return overview(animated: animated) }
+        if !routes.isEmpty || aiming { return overview(animated: animated) }
         guard following else { return }
         map.setCamera(camera(), animated: animated)
         turnPuck()
     }
 
-    private func turnPuck() { puckView?.transform = CGAffineTransform(rotationAngle: (course - map.camera.heading) * .pi / 180) }
+    private func turnPuck() { puckView?.transform = CGAffineTransform(rotationAngle: ((foot ? heading ?? course : course) - map.camera.heading) * .pi / 180) }
 
     /// 道を選んでいるあいだ：全体が、下の板に隠れないように入れる
     private func overview(animated: Bool) {
-        guard mapOn, routes.indices.contains(picked) else { return }
-        var r = routes[picked].polyline.boundingMapRect
+        guard mapOn else { return }
+        var r: MKMapRect
+        if routes.indices.contains(picked) { r = routes[picked].polyline.boundingMapRect } else if aiming, let pin { r = MKMapRect(origin: MKMapPoint(pin.coordinate), size: MKMapSize(width: 1, height: 1)) } else { return }
         if puck.placed { r = r.union(MKMapRect(origin: MKMapPoint(puck.coordinate), size: MKMapSize(width: 1, height: 1))) }
         map.setVisibleMapRect(r, edgePadding: UIEdgeInsets(top: 40, left: 40, bottom: 30, right: 40), animated: animated)
     }
@@ -309,7 +336,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     /// 指で地図を動かしたら、追いかけるのをやめる
     func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-        guard following, routes.isEmpty, let g = mapView.subviews.first?.gestureRecognizers, g.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
+        guard following, routes.isEmpty, !aiming, let g = mapView.subviews.first?.gestureRecognizers, g.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
         following = false
         send("free", [:])
     }
@@ -344,29 +371,110 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         }
     }
 
-    private func request(to c: CLLocationCoordinate2D) -> MKDirections.Request? {
+    /// 電車・バスを選んでいるあいだ：道は引かず、行き先といまの場所だけを見せる
+    private var aiming = false
+    private func aim(_ c: CLLocationCoordinate2D, _ name: String) {
+        ask += 1
+        directing?.cancel()
+        routes = []
+        active = nil
+        aiming = true
+        drawRoutes()
+        setPin(c, name)
+        overview(animated: true)
+    }
+
+    // MARK: - 電車・バス（自分の乗換案内にきく）
+
+    private func fetch(_ path: String, _ q: [String: String]) async -> [String: Any]? {
+        guard let base = norikae, var u = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else { return nil }
+        u.queryItems = q.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = u.url else { return nil }
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 20
+        guard let (d, res) = try? await URLSession.shared.data(for: r), res is HTTPURLResponse else { return nil }
+        return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+    }
+
+    /// いまの場所と行き先の、町名と近くの駅を乗換案内にきいてから、経路を調べる。町名で見つからなければ、近くの駅どうしで
+    private func transit(to c: CLLocationCoordinate2D, id: Int, date: String, time: String, type: String) {
+        guard norikae != nil else { return send("transit", ["id": id, "err": "ひび手帳の 設定 → 乗換案内 に、のりかえのURLを入れると使えます。"]) }
+        guard let me = manager.location?.coordinate ?? (puck.placed ? puck.coordinate : nil) else { return send("transit", ["id": id, "err": "いまの場所がわかりません。空の見えるところで、少し待ってください。"]) }
+        riding?.cancel()
+        riding = Task { @MainActor in
+            func q(_ p: CLLocationCoordinate2D) -> [String: String] { ["lat": String(format: "%.6f", p.latitude), "lng": String(format: "%.6f", p.longitude)] }
+            func names(_ o: [String: Any]?) -> (String, String) { ((o?["address"] as? String) ?? "", ((o?["stations"] as? [[String: Any]])?.first?["name"] as? String) ?? "") }
+            let qa = q(me), qb = q(c)
+            async let one = fetch("api/nearest", qa)
+            async let two = fetch("api/nearest", qb)
+            let (a, b) = (names(await one), names(await two))
+            guard !Task.isCancelled else { return }
+            let from = a.0.isEmpty ? a.1 : a.0, to = b.0.isEmpty ? b.1 : b.0
+            guard !from.isEmpty, !to.isEmpty else { return self.send("transit", ["id": id, "err": "乗換案内につながりませんでした。電波の状態を確かめてください。"]) }
+            var tries = [(from, to)]
+            if !a.1.isEmpty, !b.1.isEmpty, a.1 != b.1, (from, to) != (a.1, b.1) { tries.append((a.1, b.1)) }
+            tries.removeAll { $0.0 == $0.1 }
+            guard !tries.isEmpty else { return self.send("transit", ["id": id, "near": true, "err": "近いので、歩くほうが早そうです。"]) }
+            var err = "電車・バスの経路が見つかりませんでした。"
+            for t in tries {
+                let o = await fetch("api/search", ["from": t.0, "to": t.1, "date": date, "time": time, "type": type])
+                guard !Task.isCancelled else { return }
+                if let l = o?["routes"] as? [[String: Any]], !l.isEmpty { return self.send("transit", ["id": id, "from": t.0, "to": t.1, "list": Array(l.prefix(5))]) }
+                if o == nil { err = "乗換案内につながりませんでした。電波の状態を確かめてください。" }
+            }
+            self.send("transit", ["id": id, "err": err])
+        }
+    }
+
+    /// 駅・バス停の場所と、そこまで歩く時間
+    private func spot(_ name: String, near c: CLLocationCoordinate2D, id: Int) {
+        let bus = name.contains("/"), key = String(name.split(separator: "/").first ?? "").replacingOccurrences(of: "[(（〔].*$", with: "", options: .regularExpression)
+        Task { @MainActor in
+            let here = CLLocation(latitude: c.latitude, longitude: c.longitude)
+            func far(_ p: CLLocationCoordinate2D) -> Double { here.distance(from: CLLocation(latitude: p.latitude, longitude: p.longitude)) }
+            var hits: [CLLocationCoordinate2D] = []
+            if !bus, let l = (await fetch("api/station", ["name": key]))?["stations"] as? [[String: Any]] {
+                hits = l.compactMap { s in ((s["lat"] as? NSNumber)?.doubleValue).flatMap { a in ((s["lng"] as? NSNumber)?.doubleValue).map { CLLocationCoordinate2D(latitude: a, longitude: $0) } } }.filter { far($0) < 8000 }
+            }
+            if hits.isEmpty {
+                let r = MKLocalSearch.Request()
+                r.naturalLanguageQuery = bus ? key + " バス停" : key + "駅"
+                r.region = MKCoordinateRegion(center: c, latitudinalMeters: 6000, longitudinalMeters: 6000)
+                hits = ((try? await MKLocalSearch(request: r).start())?.mapItems ?? []).filter { ($0.name ?? "").contains(key) }.map(\.placemark.coordinate).filter { far($0) < 8000 }
+            }
+            guard let p = hits.min(by: { far($0) < far($1) }) else { return self.send("spot", ["id": id, "err": "場所がわかりませんでした"]) }
+            var o: [String: Any] = ["id": id, "lat": p.latitude, "lng": p.longitude]
+            if let r = self.request(to: p, walk: true), let e = try? await MKDirections(request: r).calculateETA() { o["sec"] = e.expectedTravelTime; o["dist"] = e.distance }
+            self.send("spot", o)
+        }
+    }
+
+    private func request(to c: CLLocationCoordinate2D, walk: Bool) -> MKDirections.Request? {
         guard let from = manager.location?.coordinate ?? (puck.placed ? puck.coordinate : nil) else { return nil }
         let r = MKDirections.Request()
         r.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
         r.destination = MKMapItem(placemark: MKPlacemark(coordinate: c))
-        r.transportType = .automobile
+        r.transportType = walk ? .walking : .automobile
         return r
     }
 
-    private static func reason(_ e: Error) -> String {
+    private static func none(_ walk: Bool) -> String { walk ? "歩いて行ける道が見つかりませんでした。" : "車で行ける道が見つかりませんでした。" }
+
+    private static func reason(_ e: Error, _ walk: Bool) -> String {
         let n = e as NSError
         if n.domain == MKErrorDomain, n.code == Int(MKError.Code.loadingThrottled.rawValue) { return "続けて調べすぎました。1分ほど待ってから、もう一度ためしてください。" }
-        if n.domain == MKErrorDomain, n.code == Int(MKError.Code.directionsNotFound.rawValue) { return "車で行ける道が見つかりませんでした。" }
+        if n.domain == MKErrorDomain, n.code == Int(MKError.Code.directionsNotFound.rawValue) { return none(walk) }
         return "道を調べられませんでした。電波の状態を確かめてください。"
     }
 
-    private func direct(to c: CLLocationCoordinate2D, name: String, avoid: Bool, again: Bool) {
+    private func direct(to c: CLLocationCoordinate2D, name: String, avoid: Bool, again: Bool, walk: Bool, start: Bool) {
+        // start：選ばずに、すぐ案内を始める（駅まで歩く など）
         directing?.cancel()
         ask += 1
-        let mine = ask
-        guard let r = request(to: c) else { return send(again ? "route" : "routes", ["err": "いまの場所がわかりません。空の見えるところで、少し待ってください。"]) }
-        r.requestsAlternateRoutes = !again
-        if avoid { r.tollPreference = .avoid }
+        let mine = ask, quick = again || start
+        guard let r = request(to: c, walk: walk) else { return send(quick ? "route" : "routes", ["err": "いまの場所がわかりません。空の見えるところで、少し待ってください。"]) }
+        r.requestsAlternateRoutes = !quick
+        if avoid, !walk { r.tollPreference = .avoid }
         if !again { setPin(c, name) }
         let d = MKDirections(request: r)
         directing = d
@@ -374,8 +482,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             do {
                 let res = try await d.calculate()
                 guard mine == self.ask else { return }
-                guard let best = res.routes.first else { return self.send(again ? "route" : "routes", ["err": "車で行ける道が見つかりませんでした。"]) }
-                if again { return self.begin(best, again: true) }
+                guard let best = res.routes.first else { return self.send(quick ? "route" : "routes", ["err": Self.none(walk)]) }
+                if quick { return self.begin(best, again: again) }
+                self.aiming = false
                 self.routes = Array(res.routes.prefix(3))
                 self.picked = 0
                 self.drawRoutes()
@@ -383,7 +492,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
                 self.send("routes", ["list": self.routes.map { ["sec": $0.expectedTravelTime, "dist": $0.distance, "name": $0.name, "toll": $0.hasTolls] }])
             } catch {
                 guard mine == self.ask else { return }
-                self.send(again ? "route" : "routes", ["err": Self.reason(error)])
+                self.send(quick ? "route" : "routes", ["err": Self.reason(error, walk)])
             }
         }
     }
@@ -400,6 +509,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private func begin(_ r: MKRoute, again: Bool) {
         active = r
         routes = []
+        aiming = false
         following = true
         drawRoutes()
         place3D(animated: true)
@@ -422,24 +532,26 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private func stopRoute() {
         ask += 1
         directing?.cancel()
+        riding?.cancel()
         routes = []
         active = nil
+        aiming = false
         following = true
         drawRoutes()
         if let pin { map.removeAnnotation(pin); self.pin = nil }
         place3D(animated: true)
     }
 
-    /// 出発：その時刻に着くには、車で何分かかるか
-    private func arrival(to c: CLLocationCoordinate2D, id: Int, arrive: Double) {
-        guard let r = request(to: c) else { return send("eta", ["id": id, "err": "いまの場所がわかりません"]) }
+    /// 出発：その時刻に着くには、何分かかるか
+    private func arrival(to c: CLLocationCoordinate2D, id: Int, arrive: Double, walk: Bool) {
+        guard let r = request(to: c, walk: walk) else { return send("eta", ["id": id, "err": "いまの場所がわかりません"]) }
         let at = Date(timeIntervalSince1970: arrive / 1000)
         if at > Date() { r.arrivalDate = at }
         Task { @MainActor in
             do {
                 let e = try await MKDirections(request: r).calculateETA()
                 self.send("eta", ["id": id, "sec": e.expectedTravelTime, "dist": e.distance])
-            } catch { self.send("eta", ["id": id, "err": Self.reason(error)]) }
+            } catch { self.send("eta", ["id": id, "err": Self.reason(error, walk)]) }
         }
     }
 
