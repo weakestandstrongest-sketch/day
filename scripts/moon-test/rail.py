@@ -5,7 +5,7 @@ from urllib.parse import urlparse, parse_qs
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; o = {}
-        if u.path == '/api/nearest': n = float(q['lat']) > 35.705; o = {'address': '東京都墨田区押上1丁目' if n else '東京都千代田区神田', 'stations': [{'name': '押上' if n else '神田(東京都)'}]}
+        if u.path == '/api/nearest': n = float(q['lat']) > 35.708; o = {'address': '東京都墨田区押上1丁目' if n else '東京都千代田区神田', 'stations': [{'name': '押上' if n else '神田(東京都)'}]}
         if u.path == '/api/station': o = {'stations': [{'name': q['name'], 'lat': 35.6938, 'lng': 139.7710}, {'name': q['name'], 'lat': 34.2, 'lng': 135.1}]}
         if u.path == '/api/search':
             T = datetime.strptime(q['date'] + ' ' + q['time'], '%Y-%m-%d %H:%M')

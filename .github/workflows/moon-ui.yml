@@ -30,7 +30,7 @@ jobs:
           for i in $(seq 1 40); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
-          xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D start --speed=9 --interval=1 35.6840,139.7745 35.6905,139.7760 35.6985,139.7730 35.7060,139.7728
+          xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D start --speed=9 --interval=1 35.6840,139.7745 35.6905,139.7760 35.6985,139.7730 35.7020,139.7728
           (python3 scripts/moon-test/rail.py || python3 ../scripts/moon-test/rail.py) > /dev/null 2>&1 & sleep 1; curl -s 'localhost:8123/api/nearest?lat=35.6&lng=139' | sed 's/^/TEST stub /'
           xcrun simctl launch $D test.moon.ui -AppleLanguages "(ja)" -AppleLocale ja_JP -hibi.drive.notiles YES
           for i in $(seq 1 900); do
