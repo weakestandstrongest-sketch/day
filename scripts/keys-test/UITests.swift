@@ -31,6 +31,24 @@ final class KeyUITests: XCTestCase {
         tap("改行"); say("enter text=\(text)")
         tap("絵文字"); sleep(1); shot("04-emoji"); tap("予定"); sleep(1); shot("05-plan"); tap("もどる"); sleep(1); tap("☆123"); sleep(1); shot("06-digits")
     }
+    /// 選んだ語の終わりへカーソル・続けて押す・空白の長押し
+    func testCaret() {
+        func many(_ l: String, _ n: Int) { let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", l)).firstMatch; if e.waitForExistence(timeout: 4) { e.tap(withNumberOfTaps: n, numberOfTouches: 1) } else { say("MISSING \(l)") }; sleep(1) }
+        func chip(_ i: Int) { let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "語 ")).element(boundBy: i); if e.exists { co(CGPoint(x: e.frame.midX, y: e.frame.midY)).tap() }; sleep(1) }
+        for (n, a) in [("61", ["-side", "emoji"]), ("65", ["-real", "-share", "caret"])] {
+            open(a); kana("わたしは"); if n == "61" { tap("🎉") }; kana("あめかすき"); sleep(1); say("\(n) start text=\(text) chips=\(chips())")
+            chip(0); shot("\(n)-chip"); kana("いま"); sleep(1); say("\(n) mid text=\(text) chips=\(chips())"); shot("\(n)-mid"); tap("消す"); tap("消す"); sleep(1); say("\(n) del text=\(text)")
+            chip(0); chip(0); kana("ね"); sleep(1); say("\(n) end text=\(text)")
+            chip(0); let p = picks(); if p.count > 1 { co(at("候補 " + p[1])!).tap(); sleep(1); say("\(n) pick \(p[1]) text=\(text)"); kana("と"); sleep(1); say("\(n) picked text=\(text)") }
+            tap("決める"); sleep(1); many("か", 2); say("\(n) ka2 text=\(text)"); many("た", 3); say("\(n) ta3 text=\(text)"); tap("は"); sleep(1); tap("は"); sleep(1); say("\(n) haha text=\(text)")
+            tap("決める"); if let s = at("空白") {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1.6) { self.shot("\(n)-board") }
+                co(s).press(forDuration: 0.8, thenDragTo: co(CGPoint(x: s.x - 60, y: s.y)), withVelocity: .slow, thenHoldForDuration: 1.2); sleep(1)
+                kana("ん"); sleep(1); say("\(n) space text=\(text)"); shot("\(n)-space")
+                co(s).press(forDuration: 0.8); sleep(1); say("\(n) hold text=\(text)")
+            }
+        }
+    }
     func testBoundary() {
         open([]); for (k, n) in [("か", 4), ("か", 4)] { _ = n; flick(k, 0, 46) }; flick("た", 46, 0); tap("゛゜"); tap("は"); flick("か", -46, 0); flick("ま", 0, 46); flick("な", 0, 46); flick("わ", -46, 0); flick("な", 0, -46); flick("か", 0, -46); tap("゛゜"); sleep(1)
         say("before text=\(text) chips=\(chips())"); shot("11-before")

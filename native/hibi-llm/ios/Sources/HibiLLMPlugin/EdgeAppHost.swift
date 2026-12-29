@@ -1,13 +1,11 @@
 import UIKit
 import SwiftUI
 
-/// ひび手帳の上に、別のアプリを画面いっぱいに重ねる（yoi・ミュージック・動画・Jam・Gyoukai・ごはん）。
+/// ひび手帳の上に、別のアプリを画面いっぱいに重ねる（yoi・ミュージック・動画・Jam・Gyoukai）。
 /// ふだんはホーム画面（index.html の #hmApp）のアイコンから広がって開き、同じところへしまわれる（open(from:)・close(to:)）。
-/// 以下の「端からのスワイプで開く」は、いまは使っていない（閉じるスワイプは使う）。
-/// 右から出るアプリ（Gyoukai）は、左右がすべて逆（右端から左へで開き、左端から右へで戻る）。
+/// 右から出るアプリ（Gyoukai）は、左右がすべて逆（左端から右へで戻る）。
 /// Orbit のコードは Orbit/（リポジトリ browser2 から scripts/sync-orbit.sh で写したもの）、Jam・Gyoukai はウェブアプリ（EdgeWebController）。
 ///
-/// - 左端から右へスワイプすると、指についてアプリが左から出てくる（画面いっぱい。ひび手帳の下のバーも隠れる）
 /// - Orbit のどの画面でも、右端から左へスワイプすると、Orbit が左へ戻ってひび手帳に戻る
 /// - 閉じても Orbit は裏で生きているので、次に開くと同じところから。アプリを閉じたあとも、Orbit が前の
 ///   タブを覚えている。しばらく見ていないタブは Orbit の「自動でしまう」でしまわれ、ホームから始まる
@@ -34,10 +32,6 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     var dark = false
     /// 3つのボタンの「戻る」：アプリの中で1つ戻れたら true
     var back: (@MainActor () -> Bool)?
-
-    /// ほかの重ねるアプリの上に開くとき：下になるアプリと、いま開いてよいか（動画：ミュージックの左端から）
-    var under: EdgeAppHost?
-    var canOpen: (@MainActor () -> Bool)?
 
     /// どちらの端から出てくるか
     let fromRight: Bool
@@ -116,7 +110,6 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         v.alpha = 0 // 隠す（isHidden にすると、指で動かしている途中のスワイプが止まる）
         snap = sv
     }
-    private var openPan: UIScreenEdgePanGestureRecognizer?
     private var closePan: UIScreenEdgePanGestureRecognizer?
     private weak var vc: UIViewController?
     var controller: UIViewController? { vc }
@@ -124,21 +117,6 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     /// 開いた・閉じた（ひび手帳の JS へ知らせる）
     var onChange: ((Bool) -> Void)?
 
-    /// 左端からのスワイプで開けるようにする（「日記」を見ているときだけ on）。
-    func arm(_ on: Bool, vc: UIViewController, webView: UIView?) {
-        self.vc = vc
-        if openPan == nil, let web = webView {
-            let g = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(openPanned(_:)))
-            g.edges = fromRight ? .right : .left
-            g.delegate = self
-            web.addGestureRecognizer(g)
-            openPan = g
-        }
-        openPan?.isEnabled = on && !isOpen
-    }
-
-    /// 中の画面（この上に重ねるアプリの、端のスワイプを付けるところ）
-    var surface: UIView? { host?.view }
 
     /// from：アイコンの場所（あれば、そこから広がる。なければ横から）
     func open(vc: UIViewController, from: CGRect? = nil) {
@@ -203,6 +181,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// 出ているアプリ（いちばん上）
+    static var count: Int { all.filter { $0.isOpen && !$0.closing }.count }
     static var top: EdgeAppHost? { all.last { $0.isOpen && !$0.closing } }
 
     /// 中の画面を捨てる（次に開くときに作り直す。Orbit をバックアップから戻したとき）。出ている・動いているときはしない → false
@@ -273,30 +252,6 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     }
 
     // MARK: Gestures
-
-    @objc private func openPanned(_ g: UIScreenEdgePanGestureRecognizer) {
-        guard let root = vc?.view else { return }
-        let w = max(1, root.bounds.width)
-        let x = g.translation(in: root).x
-        switch g.state {
-        case .began:
-            guard let v = ensure() else { return }
-            icon = nil
-            moving = true
-            prepareToShow(v, in: root)
-            closePan?.isEnabled = true
-        case .changed:
-            // 指が進んだぶんだけ、閉じた位置から出てくる（左からなら右へ、右からなら左へ）
-            let moved = max(0, -sign * x)
-            mover?.transform = CGAffineTransform(translationX: sign * max(0, w - moved), y: 0)
-        case .ended, .cancelled, .failed:
-            let vx = -sign * g.velocity(in: root).x // 開く向きをプラスに
-            let moved = -sign * x
-            // 取り消し（.cancelled）でも、指の位置と勢いで決める（「開く前に戻す」と、がくっと戻って見える）
-            settle(open: vx > 600 || (moved > w * 0.35 && vx > -300), velocity: g.velocity(in: root).x)
-        default: break
-        }
-    }
 
     @objc private func closePanned(_ g: UIScreenEdgePanGestureRecognizer) {
         guard let root = vc?.view, isOpen else { return }
@@ -386,7 +341,6 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         else { real.isHidden = true }
         let changed = self.isOpen != open
         self.isOpen = open
-        self.openPan?.isEnabled = !open
         if open { UIAccessibility.post(notification: .screenChanged, argument: real) }
         if changed { self.onChange?(open) }
         if open {
@@ -399,24 +353,19 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             let under = EdgeAppHost.top
             HibiNav.shared.setCovered(under != nil || EdgeAppHost.anyBusy, dark: under?.dark ?? false)
         }
-        if changed { EdgeAppHost.anyChanged?(self.name, open) }
-        if changed && open { self.onOpened?() }
-    }
-
-    /// 別のアプリが出ている・動いているあいだは、ひび手帳の端のスワイプで開かない
-    /// （ひび手帳の WebView の上に重ねているので、重ねたアプリの上のスワイプも、ひび手帳の WebView に届いてしまう）
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if g === openPan {
-            guard canOpen?() ?? true else { return false }
-            guard let under else { return !EdgeAppHost.anyBusy }
-            return under.isOpen && !under.moving && !EdgeAppHost.all.contains { $0 !== under && ($0.isOpen || $0.moving) }
+        if changed {
+            // 最後に開いたものを、いちばん後ろに（top＝いちばん上に出ているもの）
+            if open { EdgeAppHost.all.removeAll { $0 === self }; EdgeAppHost.all.append(self) }
+            EdgeAppHost.anyChanged?(self.name, open)
+            // 重なっていたものをしまったら、下のアプリがまた「いま出ているアプリ」になる（ドライブの上のミュージック）
+            if !open, let under = EdgeAppHost.top { EdgeAppHost.anyChanged?(under.name, true); under.onChange?(true) }
         }
-        return true
+        if changed && open { self.onOpened?() }
     }
 
     // 画面の端からのスワイプは、ページのスクロールより先にとる
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        g === openPan || g === closePan
+        g === closePan
     }
 }
 
@@ -508,14 +457,21 @@ enum EdgeApps {
         return h
     }()
 
+    /// ドライブ（DriveHost.swift ＋ drive/）
+    static let drive: EdgeAppHost = {
+        let h = EdgeAppHost { DriveController.shared }
+        h.name = "drive"
+        h.back = { DriveController.shared.goBack() }
+        h.onChange = { DriveController.shared.shown($0) }
+        DriveController.shared.openMusic = { [weak h] in if let vc = h?.controller { music.open(vc: vc) } }
+        return h
+    }()
+
     /// Jam（リポジトリ communication のウェブアプリ）
     static let jam = named("jam", withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam), EdgeWebController.jam)
 
     /// Gyoukai（業界研究。リポジトリ gyoukai の GitHub Pages）：日記の右端から
     static let gyoukai = named("gyoukai", withBar(EdgeAppHost(fromRight: true) { EdgeWebController.gyoukai }, EdgeWebController.gyoukai), EdgeWebController.gyoukai)
-
-    /// Dine（ごはん探し）：日記のフォークとナイフのボタンで、右から画面いっぱいに出る。左端から右へで戻る
-    static let dine = named("dine", EdgeAppHost(fromRight: true) { EdgeWebController.dine }, EdgeWebController.dine)
 
     private static func named(_ name: String, _ h: EdgeAppHost, _ web: EdgeWebController) -> EdgeAppHost {
         h.name = name
@@ -530,7 +486,7 @@ enum EdgeApps {
         case "watch": watch
         case "jam": jam
         case "gyoukai": gyoukai
-        case "dine": dine
+        case "drive": drive
         default: nil
         }
     }
@@ -552,7 +508,7 @@ struct OrbitRoot: View {
         BrowserView()
             .environment(model)
             .tint(Theme.accent)
-            .toggleStyle(SwitchToggleStyle(tint: HibiSky.shared.on ? .green : Theme.accent)) // 白いスイッチだと、つまみが見えない
+            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             .preferredColorScheme(model.settings.appearance == .system ? nil : (model.settings.appearance == .dark ? .dark : .light))
             .onChange(of: scenePhase) {
                 if scenePhase == .active { model.becameActive() }

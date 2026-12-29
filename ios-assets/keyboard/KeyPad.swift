@@ -107,9 +107,14 @@ final class KeyPad: UIView {
     private var pinching: (a: UITouch, b: UITouch, base: CGFloat)?
     /// 空白を押したまま動かして、カーソルを動かす
     var slide: ((Int) -> Void)?
+    /// 上下の行へ／空白の長押しで、面ぜんたいがカーソルを動かす板になった・終わった
+    var climb: ((Int) -> Void)?, track: ((Bool) -> Void)?
+    private var tracking = false { didSet { if tracking != oldValue { let on = tracking; UIView.animate(withDuration: 0.18) { for c in self.caps { for v in [c.label, c.sub, c.icon] as [UIView] { v.alpha = on ? 0 : 1 } } }; track?(on) } } }
 
     private var keys: [Key] = [], caps: [Cap] = []
-    private final class Hold { var i: Int; let at: CGPoint; let seq: Int; let began = Date(); weak var touch: UITouch?; var from = CGPoint.zero; var fired = false; var dir = 0; var timer: Timer?; var count = 0; var sliding = false; var moved: CGFloat = 0; init(_ i: Int, _ p: CGPoint, _ n: Int) { self.i = i; at = p; seq = n } }
+    private final class Hold { var i: Int; let at: CGPoint; let seq: Int; var t0 = TimeInterval(0); weak var touch: UITouch?; var from = CGPoint.zero; var fired = false; var dir = 0; var timer: Timer?; var count = 0; var sliding = false; var moved: CGFloat = 0; var rise: CGFloat = 0; var now = CGPoint.zero; init(_ i: Int, _ p: CGPoint, _ n: Int) { self.i = i; at = p; seq = n } }
+    /// 最後に決まったキーの、押した時刻と離した時刻（指の時刻。処理が遅れても、すばやさを正しくはかれる）
+    private(set) var beat = (down: TimeInterval(0), up: TimeInterval(0))
     private var count = 0
     private var holds: [UITouch: Hold] = [:]
     private let bubble = UILabel()
@@ -191,7 +196,7 @@ final class KeyPad: UIView {
         }
     }
     private func build() {
-        for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles()
+        for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); tracking = false
         caps.forEach { $0.removeFromSuperview() }
         keys = layoutKeys(); caps = keys.map { _ in Cap() }; caps.forEach { insertSubview($0, at: 0) }
         relabel(); setNeedsLayout()
@@ -237,17 +242,19 @@ final class KeyPad: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         // 次のキーを押したら、前に押していた字を先に決める（速く打っても順番が入れ替わらない）
         // ほぼ同時に置いた2本は、つまむ動きかもしれないので、どちらかを離すまで待つ（順番は finish が守る）
-        if pinching != nil { return }
+        if pinching != nil || tracking { return }
         let many = holds.count > 1
-        for (t, h) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where !touches.contains(t) && (many || Date().timeIntervalSince(h.began) > Self.together) { if case .char = keys[h.i].act { finish(t, h) } }
+        for (t, h) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where !touches.contains(t) && (many || (touches.first?.timestamp ?? 0) - h.t0 > Self.together) { if case .char = keys[h.i].act { finish(t, h) } }
         let pair = !many && (holds.count + touches.count) == 2
         if pair { for h in holds.values where keys[h.i].act == .del && !h.fired { h.timer?.invalidate(); later(h, 0.25) } }
         for t in touches {
             let p = t.location(in: self); guard let i = find(p) else { continue }
             count += 1
-            let h = Hold(i, p, count); h.touch = t; h.from = t.location(in: nil); holds[t] = h; pressed?(); effect(i)
+            let h = Hold(i, p, count); h.touch = t; h.t0 = t.timestamp; h.from = t.location(in: nil); h.now = p; holds[t] = h; pressed?(); effect(i)
             switch keys[i].act {
             case .del: later(h, pair ? 0.25 : 0.06)
+            case .space:
+                h.timer = Timer.scheduledTimer(withTimeInterval: 0.38, repeats: false) { [weak self, weak h] _ in self?.board(h) }
             case .cursor:
                 h.timer = Timer.scheduledTimer(withTimeInterval: 0.42, repeats: false) { [weak self, weak h] _ in self?.again(h) }
             case .char(let a):
@@ -259,6 +266,17 @@ final class KeyPad: UIView {
         paint()
     }
     private static let together = 0.12
+    /// 空白を長押し：どこへ動かしてもカーソルがついてくる。端まで行ったら、置いているあいだ動き続ける
+    private func board(_ h: Hold?) {
+        guard let h, holds.count == 1, holds.values.contains(where: { $0 === h }) else { return }
+        if !h.sliding { h.sliding = true; h.moved = h.now.x - h.at.x }
+        h.rise = h.now.y - h.at.y; hideBubbles(); tracking = true
+        h.timer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self, weak h] t in
+            guard let self, let h, self.holds.values.contains(where: { $0 === h }) else { t.invalidate(); return }
+            let x = h.now.x, dx = x - h.at.x
+            if x > self.bounds.width - 18, dx > 10 { self.slide?(1) } else if x < 18, dx < -10 { self.slide?(-1) }
+        }
+    }
     /// 消すキーは、ほんの少しだけ待ってから効く（つまもうとして触れただけのとき、字を消さない）
     private func later(_ h: Hold, _ s: Double) {
         h.timer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { [weak self, weak h] _ in
@@ -271,12 +289,12 @@ final class KeyPad: UIView {
     private func startPinch() -> Bool {
         guard pinch != nil, holds.count == 2 else { return false }
         let h = holds.values.sorted { $0.seq < $1.seq }
-        guard let s = h[0].touch, let t = h[1].touch, h[1].began.timeIntervalSince(h[0].began) < Self.together, Date().timeIntervalSince(h[1].began) > 0.15,
+        guard let s = h[0].touch, let t = h[1].touch, h[1].t0 - h[0].t0 < Self.together, max(s.timestamp, t.timestamp) - h[1].t0 > 0.15,
               !h[0].sliding, !h[1].sliding, !h[0].fired, !h[1].fired else { return false }
-        let a = s.location(in: nil), b = t.location(in: nil), x = h[1].from.x - h[0].from.x, y = h[1].from.y - h[0].from.y, base = hypot(x, y)
-        guard base > 40 else { return false }
-        let u = ((a.x - h[0].from.x) * x + (a.y - h[0].from.y) * y) / base, v = -((b.x - h[1].from.x) * x + (b.y - h[1].from.y) * y) / base
-        guard u * v > 0, min(abs(u), abs(v)) > 6, abs(u + v) > 36 else { return false }
+        let a = s.location(in: nil), b = t.location(in: nil), p = h[0].from, q = h[1].from
+        let u = CGPoint(x: a.x - p.x, y: a.y - p.y), v = CGPoint(x: b.x - q.x, y: b.y - q.y)
+        // 2本が逆の向きに動いて、間がはっきり変わったか（始めの指の近さは問わない）
+        guard u.x * v.x + u.y * v.y < 0, min(hypot(u.x, u.y), hypot(v.x, v.y)) > 6, abs(hypot(b.x - a.x, b.y - a.y) - hypot(q.x - p.x, q.y - p.y)) > 36 else { return false }
         for o in h { o.timer?.invalidate() }; holds = [:]; hideBubbles(); paint()
         pinching = (s, t, max(hypot(b.x - a.x, b.y - a.y), 1)); return true
     }
@@ -303,6 +321,8 @@ final class KeyPad: UIView {
                 if dir != h.dir { h.dir = dir; show(h) }
             case .cursor: h.dir = dx > 12 ? 3 : dx < -12 ? 1 : h.dir
             case .space:
+                h.now = p
+                if tracking { let n = Int((dy - h.rise) / 26); if n != 0 { h.rise += CGFloat(n) * 26; climb?(n > 0 ? 1 : -1) } }
                 if !h.sliding, abs(dx) > 14 { h.sliding = true; h.moved = dx }
                 if h.sliding { let n = Int((dx - h.moved) / 9); if n != 0 { h.moved += CGFloat(n) * 9; slide?(n) } }
             default: break
@@ -313,17 +333,17 @@ final class KeyPad: UIView {
         if let p = pinching { if touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; return }
         for t in touches.sorted(by: { holds[$0]?.seq ?? 0 < holds[$1]?.seq ?? 0 }) { if let h = holds[t] { finish(t, h) } }; paint()
     }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; tracking = false; for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
     private func finish(_ t: UITouch, _ h: Hold) {
         // 先に押した字がまだ決まっていなければ、そちらから
         for (u, o) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where o.seq < h.seq { if case .char = keys[o.i].act { finish(u, o) } else if keys[o.i].act == .del { erase(o) } }
-        h.timer?.invalidate(); holds[t] = nil; hideBubbles()
+        h.timer?.invalidate(); holds[t] = nil; hideBubbles(); beat = (h.t0, t.timestamp)
         let k = keys[h.i]
         switch k.act {
         case .char: if let s = value(h) { fire?(k.act, s, 0) }
         case .del: erase(h)
         case .cursor: if h.count == 0 { fire?(.cursor, h.dir == 3 ? "r" : "", 0) }
-        case .space: if !h.sliding { fire?(.space, "", 0) }
+        case .space: tracking = false; if !h.sliding { fire?(.space, "", 0) }
         default: fire?(k.act, "", 0)
         }
     }
@@ -369,5 +389,5 @@ final class KeyPad: UIView {
         }
     }
     private func hideBubbles() { bubble.isHidden = true; cross.forEach { $0.isHidden = true } }
-    func release() { pinched(true); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+    func release() { pinched(true); tracking = false; for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
 }

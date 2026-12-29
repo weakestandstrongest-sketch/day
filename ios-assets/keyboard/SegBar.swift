@@ -6,7 +6,7 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
     var look = Look(dark: true, photo: false) { didSet { draw() } }
     var tap: ((Int) -> Void)?, move: ((Int, Int, Bool) -> Void)?, cut: ((Int, Int) -> Void)?
     private let scroll = UIScrollView()
-    private var segs: [Seg] = [], sel: Int?, chips: [UIView] = [], lines: [(x: CGFloat, i: Int)] = []
+    private var segs: [Seg] = [], sel: Int?, at = -1, chips: [UIView] = [], lines: [(x: CGFloat, i: Int)] = []
     private var drag: (i: Int, n: Int, all: Int, x: CGFloat)?
     private var pan: UIPanGestureRecognizer!
 
@@ -19,10 +19,13 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError() }
     override func layoutSubviews() { scroll.frame = bounds; draw() }
 
-    func set(_ s: [Seg], sel: Int?) { segs = s; self.sel = sel; draw() }
+    /// at：カーソルのすぐ前の語。途中にあるときだけ、そこに棒を出す
+    func set(_ s: [Seg], sel: Int?, at: Int) { segs = s; self.sel = sel; self.at = at; draw() }
     private func draw() {
         chips.forEach { $0.removeFromSuperview() }; chips = []; lines = []
         var x: CGFloat = 8; let h = bounds.height
+        func caret(_ x: CGFloat) { let c = UIView(frame: CGRect(x: x, y: h * 0.26, width: 2.5, height: h * 0.52)); c.backgroundColor = look.accent; c.layer.cornerRadius = 1.25; scroll.addSubview(c); chips.append(c) }
+        if at < 0, !segs.isEmpty { caret(3) }
         for (i, s) in segs.enumerated() {
             let v = UIView(), t = UILabel(), r = UILabel()
             t.text = s.text.replacingOccurrences(of: "\n", with: "⏎"); t.font = look.font(18); t.textColor = i == sel ? look.cap : look.ink; r.text = s.ruby ?? ""; r.font = look.font(9.5); r.textColor = i == sel ? look.capDim : look.dim; r.textAlignment = .center; t.textAlignment = .center
@@ -37,15 +40,16 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
                 let l = UIView(frame: CGRect(x: x + 2.5, y: h * 0.28, width: both ? 2 : 1, height: h * 0.46)); l.backgroundColor = look.ink.withAlphaComponent(both ? 0.42 : 0.14); l.layer.cornerRadius = 1
                 if both { l.isAccessibilityElement = true; l.accessibilityLabel = "区切り \(i)" }
                 scroll.addSubview(l); chips.append(l); if both { lines.append((x + 3.5, i)) }
+                if i == at { l.backgroundColor = .clear; caret(x + 2.25) }
                 x += 7
             }
         }
         scroll.contentSize = CGSize(width: x + 8, height: h)
         guard drag == nil else { return }
-        if let sel, let v = chips.first(where: { $0.accessibilityLabel != nil && $0.frame.minX >= 0 && chipIndex($0) == sel }) { scroll.scrollRectToVisible(v.frame.insetBy(dx: -30, dy: 0), animated: false) }
+        let near = sel ?? at, all = boxes
+        if near < segs.count - 1 || sel != nil, let v = all.indices.contains(near) ? all[near] : all.first { scroll.scrollRectToVisible(v.frame.insetBy(dx: -30, dy: 0), animated: false) }
         else { scroll.contentOffset.x = max(0, scroll.contentSize.width - bounds.width) }
     }
-    private func chipIndex(_ v: UIView) -> Int? { boxes.firstIndex { $0 === v } }
     private var boxes: [UIView] { chips.filter { $0.accessibilityTraits.contains(.button) } }
     private func hit(_ x: CGFloat) -> Int? { boxes.indices.min { abs(boxes[$0].frame.midX - x) - boxes[$0].frame.width / 2 < abs(boxes[$1].frame.midX - x) - boxes[$1].frame.width / 2 } }
     private func line(_ x: CGFloat) -> Int? { lines.min { abs($0.x - x) < abs($1.x - x) }.flatMap { abs($0.x - x) < 15 ? $0.i : nil } }

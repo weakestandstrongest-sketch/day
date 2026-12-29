@@ -1,8 +1,8 @@
 // 「コード」の立体アイコン：three.js で本物の3Dとして描き、画像（PNG）にして返す。
 // 銀色の金属（少しつやのある）に、虹色の薄い膜（iridescence）がのって、ふちに虹色が出る。少し斜めに傾けて置く。
 //   const urls = await render3DIcons(['text', 'url', 'tel', 'mail', 'wifi', 'bar', 'qr'], 192)
-import * as THREE from './three/three.module.min.js';
-import { RoomEnvironment } from './three/RoomEnvironment.js';
+import * as THREE from '../beauty/vendor/three/three.module.min.js';
+import { RoomEnvironment } from '../beauty/vendor/three/addons/RoomEnvironment.js';
 
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 

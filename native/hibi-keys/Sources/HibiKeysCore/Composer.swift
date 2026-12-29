@@ -28,6 +28,8 @@ public final class Composer {
     private var solid: [Atom] = []
     private var raw = ""
     private var liveSegs: [Seg] = []
+    /// カーソルより後ろに残っている語（前の語を選んで、そこにカーソルを移したとき）
+    private var after: [Seg] = []
     private var tail: String = ""
     /// 続きの予測
     public private(set) var guesses: [Pick] = []
@@ -36,14 +38,27 @@ public final class Composer {
 
     public init(memory: URL?) { kanji = Kanji(memory: memory) }
 
-    public var segs: [Seg] { done + liveSegs }
+    public var segs: [Seg] { done + liveSegs + after }
     /// 本文に入っているはずの字
     public var text: String { segs.map(\.text).joined() }
-    public var isEmpty: Bool { done.isEmpty && solid.isEmpty && raw.isEmpty }
+    /// カーソルの前と後ろ
+    public var head: String { (done + liveSegs).map(\.text).joined() }
+    public var rest: String { after.map(\.text).joined() }
+    /// カーソルのすぐ前の語（ないときは -1）
+    public var at: Int { done.count + liveSegs.count - 1 }
+    public var isEmpty: Bool { headEmpty && after.isEmpty }
+    public var headEmpty: Bool { done.isEmpty && solid.isEmpty && raw.isEmpty }
+    /// カーソルを i 番目の語の終わりに移す。そこから打つと、あいだに入る
+    public func go(_ i: Int) {
+        guard segs.indices.contains(i), i != at else { return }
+        if at >= 0 { freeze(upTo: at) }
+        let all = done + after; done = Array(all[...i]); after = Array(all[(i + 1)...])
+    }
 
     // ---- 打つ
     public func typeKana(_ s: String) {
         if !raw.isEmpty { solid = atoms(); raw = "" }
+        if let l = solid.last, ["。", "！", "？"].contains(l.text) { freeze() }
         solid.append(Atom(s)); rebuild(); punct(s)
     }
     public func typeRoman(_ s: String) { raw += s; rebuild(); punct(Mixer.mark[s.first ?? "a"] ?? s) }
@@ -66,6 +81,11 @@ public final class Composer {
         if !raw.isEmpty { solid = atoms(); raw = "" }
         guard var a = solid.last, !a.latin, let c = a.text.last, let d = f(c) else { return }
         a.text = String(a.text.dropLast()) + String(d); a.raw = ""; solid[solid.count - 1] = a; rebuild()
+    }
+    /// 同じキーを続けて押して、直前の1字を入れかえる（か→き）。できないときは false
+    public func turnLast(_ from: String, _ to: String) -> Bool {
+        guard raw.isEmpty, let a = solid.last, !a.latin, a.text.hasSuffix(from), let c = to.first, to.count == 1 else { return false }
+        changeLast { _ in c }; return true
     }
     public func backspace() {
         if !raw.isEmpty || !solid.isEmpty {
@@ -125,7 +145,7 @@ public final class Composer {
         let ex = Extras.dates(s.kana, now: now()) + Extras.plans(s.kana, plans, now: now())
         o.insert(contentsOf: ex.map { Pick($0) }, at: min(1, o.count))
         // ローマ字で打ったもの（英語だったとき）
-        if liveSegs.count == 1, i == segs.count - 1, solid.isEmpty, raw.count >= 2, raw.allSatisfy({ $0.isASCII && $0.isLetter }) { o.append(Pick(raw)) }
+        if liveSegs.count == 1, i == at, solid.isEmpty, raw.count >= 2, raw.allSatisfy({ $0.isASCII && $0.isLetter }) { o.append(Pick(raw)) }
         return o
     }
     private func kana(_ r: String) -> String? {
@@ -139,8 +159,8 @@ public final class Composer {
         return o
     }
     public func pick(_ i: Int, _ p: Pick) {
-        guard segs.indices.contains(i) else { return }
-        let teach = liveSegs.count == 1 && i == segs.count - 1 && p.text == raw && raw.count >= 3 && raw == raw.lowercased() ? raw : nil
+        guard i >= 0, i <= at else { return }
+        let teach = liveSegs.count == 1 && i == at && p.text == raw && raw.count >= 3 && raw == raw.lowercased() ? raw : nil
         let was = segs[i]
         freeze(upTo: i)
         if let teach { mixer.taught.insert(teach) }
@@ -159,7 +179,7 @@ public final class Composer {
     }
     /// i 番目と i+1 番目の区切りを、n 文字目に動かす（0 か全部なら、ひとつにまとめる）
     public func move(_ i: Int, to n: Int) {
-        guard i + 1 < segs.count, !segs[i].latin, !segs[i + 1].latin else { return }
+        guard i >= 0, i + 1 <= at, !segs[i].latin, !segs[i + 1].latin else { return }
         let all = Array(segs[i].kana + segs[i + 1].kana), n = min(max(n, 0), all.count)
         guard n != segs[i].kana.count else { return }
         freeze(upTo: i + 1)
@@ -170,7 +190,7 @@ public final class Composer {
     }
     /// ひとつの語を n 文字目で2つに分ける
     public func cut(_ i: Int, at n: Int) {
-        guard segs.indices.contains(i), !segs[i].latin, n > 0, n < segs[i].kana.count else { return }
+        guard i >= 0, i <= at, !segs[i].latin, n > 0, n < segs[i].kana.count else { return }
         let all = Array(segs[i].kana); freeze(upTo: i)
         done.replaceSubrange(i...i, with: [String(all[..<n]), String(all[n...])].map { k in let p = kanji.options(k).first; return Seg(kana: k, text: p?.text ?? k, latin: false, fixed: true, from: p?.from) })
     }
@@ -200,6 +220,6 @@ public final class Composer {
     private func learn(_ s: some Collection<Seg>) { kanji.learn(s.filter(\.picked).compactMap(\.from)) }
     /// ここまでで一区切り（場所を動かした・送った・閉じた）
     public func settle() {
-        learn(done); done = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
+        learn(done + after); done = []; after = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
     }
 }
