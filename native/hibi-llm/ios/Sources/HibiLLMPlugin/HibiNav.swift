@@ -33,6 +33,8 @@ final class HibiNav {
     }
 
     /// 重ねるアプリが上に出ている：ページがどんな色でも見えるように、うしろをぼかす。dark：いつも暗いアプリ（ミュージック・動画）
+    /// 出ているアプリが自分で明るさを決めるとき（ドライブの昼・夜）
+    var coverStyle: UIUserInterfaceStyle = .unspecified { didSet { if oldValue != coverStyle { paint(animated: false) } } }
     func setCovered(_ v: Bool, dark: Bool) { covered = v; coveredDark = dark; paint(animated: true) }
 
     /// いちばん手前へ（重ねるアプリが手前に出てくるたびに呼ぶ）
@@ -43,7 +45,7 @@ final class HibiNav {
 
     private func paint(animated: Bool) {
         guard let bar else { return }
-        bar.overrideUserInterfaceStyle = covered ? (coveredDark ? .dark : .unspecified) : (light ? .light : .dark)
+        bar.overrideUserInterfaceStyle = covered ? (coveredDark ? .dark : coverStyle) : (light ? .light : .dark)
         let work = { bar.back.alpha = self.covered ? 1 : 0 }
         if animated { UIView.animate(withDuration: 0.25, animations: work) } else { work() }
     }
