@@ -181,6 +181,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// 出ているアプリ（いちばん上）
+    static var count: Int { all.filter { $0.isOpen && !$0.closing }.count }
     static var top: EdgeAppHost? { all.last { $0.isOpen && !$0.closing } }
 
     /// 中の画面を捨てる（次に開くときに作り直す。Orbit をバックアップから戻したとき）。出ている・動いているときはしない → false
@@ -352,7 +353,13 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             let under = EdgeAppHost.top
             HibiNav.shared.setCovered(under != nil || EdgeAppHost.anyBusy, dark: under?.dark ?? false)
         }
-        if changed { EdgeAppHost.anyChanged?(self.name, open) }
+        if changed {
+            // 最後に開いたものを、いちばん後ろに（top＝いちばん上に出ているもの）
+            if open { EdgeAppHost.all.removeAll { $0 === self }; EdgeAppHost.all.append(self) }
+            EdgeAppHost.anyChanged?(self.name, open)
+            // 重なっていたものをしまったら、下のアプリがまた「いま出ているアプリ」になる（ドライブの上のミュージック）
+            if !open, let under = EdgeAppHost.top { EdgeAppHost.anyChanged?(under.name, true); under.onChange?(true) }
+        }
         if changed && open { self.onOpened?() }
     }
 
@@ -450,6 +457,16 @@ enum EdgeApps {
         return h
     }()
 
+    /// ドライブ（DriveHost.swift ＋ drive/）
+    static let drive: EdgeAppHost = {
+        let h = EdgeAppHost { DriveController.shared }
+        h.name = "drive"
+        h.back = { DriveController.shared.goBack() }
+        h.onChange = { DriveController.shared.shown($0) }
+        DriveController.shared.openMusic = { [weak h] in if let vc = h?.controller { music.open(vc: vc) } }
+        return h
+    }()
+
     /// Jam（リポジトリ communication のウェブアプリ）
     static let jam = named("jam", withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam), EdgeWebController.jam)
 
@@ -469,6 +486,7 @@ enum EdgeApps {
         case "watch": watch
         case "jam": jam
         case "gyoukai": gyoukai
+        case "drive": drive
         default: nil
         }
     }

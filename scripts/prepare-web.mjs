@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
 const files = ['index.html', 'manifest.webmanifest', 'sw.js', 'privacy.html'];
-const dirs = ['icons', 'sounds', 'one', 'camera', 'tuner', 'keisanki', 'beauty', 'heya', 'record', 'pdf', 'vendor']; // one/ = iti。startup/（起動の絵）は、Safari からホーム画面に足したときだけ使うので入れない
+const dirs = ['icons', 'sounds', 'one', 'camera', 'tuner', 'keisanki', 'beauty', 'heya', 'record', 'pdf', 'drive', 'vendor']; // one/ = iti。startup/（起動の絵）は、Safari からホーム画面に足したときだけ使うので入れない
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });

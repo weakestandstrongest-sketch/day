@@ -7976,6 +7976,7 @@ const HM_APPS = {
   kou: { n: '候', c: '#7a8f4e' },
   jam: { n: 'Jam', c: '#f08a3c', native: true },
   gyoukai: { n: 'Gyoukai', c: '#4a6fa5', native: true },
+  drive: { n: 'ドライブ', c: '#c4643f', native: true },
   camera: { n: 'カメラ', c: '#5f6570' },
   pdf: { n: '写真をPDFに', c: '#c8503f' },
   hb: { n: '灯', c: '#ee7a3a' },
@@ -7989,6 +7990,7 @@ const HM_APPS = {
 const CUT = 'var(--hc)';
 const hmBurst = f => Array.from({ length: 12 }, (_, i) => f(i, i * 30)).join(''); // Fire の花火：12本の光
 const HM_THEMED = {
+  drive: '<circle cx="50" cy="50" r="28" fill="none" stroke="currentColor" stroke-width="8"/><path d="M25 46q25-10 50 0l-1 8q-13 0-15 7l-3 15H44l-3-15q-2-7-15-7z" opacity=".5"/><circle cx="50" cy="53" r="6.500"/>',
   pay: `<g transform="rotate(-9 50 50)"><rect x="27" y="22" width="52" height="34" rx="7" opacity=".34"/><rect x="19" y="36" width="60" height="39" rx="8"/><path d="M59 47.500a11 11 0 0 1 0 16M65 43.500a17 17 0 0 1 0 24" fill="none" stroke="${CUT}" stroke-width="3.600" stroke-linecap="round"/><rect x="27" y="46" width="12" height="9" rx="2.600" fill="${CUT}"/></g>`,
   keys: '<rect x="18" y="26" width="64" height="48" rx="12" opacity=".3"/><rect x="24.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="24.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="33" y="59.500" width="34" height="8.500" rx="3.500"/>',
   techo: '<g transform="translate(50 50) scale(.72) translate(-50 -50)"><rect x="17" y="14" width="66" height="72" rx="13" opacity=".34"/><path d="M17 36V27q0-13 13-13h40q13 0 13 13v9z"/><g stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="M33 7v13M67 7v13"/></g><circle cx="36" cy="54" r="5.500"/><circle cx="64" cy="54" r="5.500" opacity=".7"/><circle cx="36" cy="71" r="5.500" opacity=".7"/><circle cx="64" cy="71" r="5.500" opacity=".7"/></g>',
@@ -8020,7 +8022,7 @@ let hmTn = 0;
 const hmNone = () => hmTile() === 'none';
 const hmT = k => { if (hmNone()) { const id = 'hmk' + ++hmTn; return `<svg class="hm-t" viewBox="5 5 90 90" aria-hidden="true"><defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset=".15" stop-color="currentColor"/><stop offset=".95" stop-color="currentColor" stop-opacity=".84"/></linearGradient><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g fill="#fff" color="#fff">${HM_THEMED[k].replaceAll(CUT, '#000')}</g></mask></defs><rect width="100" height="100" fill="url(#${id}g)" mask="url(#${id})"/></svg>`; } return hmTx(k); };
 const hmTx = k => `<svg class="hm-t" viewBox="5 5 90 90" fill="currentColor" aria-hidden="true">${HM_THEMED[k]}</svg>`;
-const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'ai', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
+const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'drive', 'ai', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
 const PH = () => S.settings.phone !== false; // スマホのように使う
 const hmGrid = () => PH() ? ['techo', 'settings', ...HM_GRID] : HM_GRID;
 let phApp = '';
@@ -8051,7 +8053,7 @@ const hmNavOn = () => document.documentElement.classList.contains('hm-nav');
 // ---- 絵
 const hmIcon = k => `<button class="hm-a${BW_GREY.has(k) ? ' g' : ''}" data-act="hmApp" data-k="${k}" style="--c:${HM_APPS[k].c}" aria-label="${HM_APPS[k].n}を開く"><i>${hmT(k)}</i><span>${HM_APPS[k].n}</span></button>`;
 // ---- ホーム画面の絵：白と黒とグレーだけ。大きな日付に筆記体、線で描いた時計、余白
-const BW_GREY = new Set(['settings', 'watch', 'baseball', 'mathspace', 'kou', 'pdf', 'music', 'camera', 'norikae', 'calc', 'one']); // 「白とグレー」のとき、グレーの板にするもの
+const BW_GREY = new Set(['settings', 'watch', 'baseball', 'mathspace', 'kou', 'pdf', 'music', 'camera', 'norikae', 'drive', 'calc', 'one']); // 「白とグレー」のとき、グレーの板にするもの
 const BW_WALL = { city: '霧の街', mist: '濃淡', plain: '無地' };
 const bwRnd = r => () => (r = (r * 16807) % 2147483647) / 2147483647;
 const BW_CITY = [[31, 452, 120, 9, 20], [4409, 515, 175, 11, 25], [977, 600, 165, 13, 30], [5051, 700, 170, 18, 40]].map(([seed, y, h, a, b]) => { // 奥から手前へ、ビルの並び（すき間はあけない）
@@ -8231,6 +8233,16 @@ function hmZoom(el, r, open) {
 const hmRun = f => (hmWait = hmWait.then(f, f).catch(e => console.warn('home', e))); // 動いている途中に押されたら、終わってから
 const hmAnimEnd = a => Promise.race([a.finished.catch(() => {}), new Promise(r => setTimeout(r, 600))]);
 function hmPush(k) { hmRecent = [k, ...hmRecent.filter(x => x !== k)].slice(0, 10); try { localStorage.setItem('hibi.recent', JSON.stringify(hmRecent)); } catch (e) {} }
+// ドライブの「出発」にわたす予定：この先7日の、時刻のあるもの（授業はのぞく）
+function drEvents() {
+  const t = todayISO(), now = Date.now(), out = [];
+  for (const o of occurrences(t, addDays(t, 7))) {
+    const ev = o.ev; if (ev.allDay || ev.cls || !ev.start || o.date < t || isDone(ev, o.date)) continue;
+    const at = new Date(`${o.date}T${ev.start}:00`).getTime(); if (!(at > now)) continue;
+    const d = new Date(at); out.push({ id: `${ev.id}|${o.date}`, title: ev.title || '予定', place: ev.place || '', start: at, day: o.date === t ? '' : o.date === addDays(t, 1) ? '明日' : `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})` });
+  }
+  return out.sort((a, b) => a.start - b.start).slice(0, 12);
+}
 async function hmLaunch(k, o = {}) {
   const a = HM_APPS[k]; if (!a) return; if (PH_BASE[k]) return phLaunch(k); const r = o.rect || hmRect(k);
   if (a.native) {
@@ -8242,7 +8254,7 @@ async function hmLaunch(k, o = {}) {
     haptic('light'); hmPush(k); hmNat = k;
     // yoi：アイコンの月がそのまま空へ浮かぶので、元の絵は空におおわれるまで隠しておく（MoonOpen.swift）
     const mi = k === 'yoi' && hmEl && $('.hm-a[data-k="yoi"]>i', hmEl); if (mi && !matchMedia('(prefers-reduced-motion:reduce)').matches) { mi.style.opacity = 0; setTimeout(() => { mi.style.opacity = ''; }, 800); }
-    try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
+    try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents() } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
     hmNavSync(); await new Promise(z => setTimeout(z, 480)); return;
   }
   haptic('light'); hmPush(k); hmMoving++;
@@ -8262,7 +8274,7 @@ async function hmLeave(all, rect) {
   if (hmNat) {
     const D = DEVP(), n = hmNat; hmNat = null;
     if (all) { while (stack.length) closeSheet(); for (const q of Object.keys(HM_PANES)) if (HM_PANES[q].open()) hmQuiet(q); }
-    try { await D.edgeOpen({ app: '', rect: all || !hmTop() ? r : undefined }); } catch (e) {}
+    try { await D.edgeOpen({ app: '', one: !all, rect: all || !hmTop() ? r : undefined }); } catch (e) {}
     hmNavSync(); await new Promise(z => setTimeout(z, 340)); return n;
   }
   hmMoving++;
@@ -8424,7 +8436,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { drive: 'どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -14210,10 +14222,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v328';
+const APP_VER = 'hibi-v329';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.17.2';
+const HIBI_VERSION = '3.18.0';
 const HIBI_CHANGES = [
+  '「ドライブ」を作りました。自分の車が3Dで道を走り、下に本物の地図が出ます。行き先を探して道案内、速度、ミュージックの操作ができます。境目を動かすと、3Dと地図の大きさを変えられます。縦でも横でも使えます',
+  'ドライブの「出発」：予定の場所と時刻から、家を出る時刻を計算します。出る時刻に通知もできます',
   'アプリの大きさを約40MB軽くしました。アプリでは使っていなかった部品（ブラウザ用のAIなど）と、前に消した機能（ごはん・光の見た目など）の残りを取りのぞきました。タイマーが終わったあとにお知らせを押すと起きるエラーも直しました',
   'カメラ：フィルムのカメラを選ぶと、撮る前の画面が、撮った写真より暗く見えていたのを直しました',
   'Asterism：右下の「＋」が黒くつぶれて見えないのを直しました。黒いメモの一覧では、下のバーも黒に合う色になります',

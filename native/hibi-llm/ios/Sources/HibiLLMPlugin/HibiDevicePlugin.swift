@@ -374,12 +374,13 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
     }
 
-    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
+    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "drive" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
     /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
     /// url：yoi ではそのページを開く。Jam では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
     @objc func edgeOpen(_ call: CAPPluginCall) {
-        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false, one = call.getBool("one") ?? false
+        let events = (call.getArray("events") ?? []).compactMap { $0 as? [String: Any] }
         let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         var rect: CGRect?
         if let r = call.getObject("rect") {
@@ -392,7 +393,9 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
                 if app == "jam" { EdgeWebController.jam.setURL(page) }
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai] where h !== target { h.close(to: target == nil ? rect : nil) }
+                if app == "drive" { DriveController.shared.events = events }
+                if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target { h.close(to: target == nil ? rect : nil) }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
