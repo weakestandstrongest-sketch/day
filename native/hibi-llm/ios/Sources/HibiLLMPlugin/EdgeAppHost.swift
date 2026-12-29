@@ -122,6 +122,8 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     func open(vc: UIViewController, from: CGRect? = nil) {
         self.vc = vc
         if isOpen, !closing { return }
+        if plate != nil { return } // 初めて開いている途中
+        if host == nil, let from, !moonrise, let root = vc.view { return first(from, in: root) }
         guard let v = ensure(), let root = vc.view else { return }
         if !moving { icon = from }
         prepareToShow(v, in: root)
@@ -136,6 +138,52 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             m.clipsToBounds = true
         }
         settle(open: true, velocity: 0)
+    }
+
+    /// 初めて開くとき：画面を作るのに時間がかかる（作り終わるまで動きが止まって見えた）ので、
+    /// 先に同じ色の板をアイコンから広げはじめ、そのうしろで画面を作って、広がりきったら入れかえる
+    private var plate: UIView?
+    /// 自分で昼・夜を決めるアプリ（ドライブ）：いま暗いか
+    var ground: (@MainActor () -> Bool)?
+    private func first(_ from: CGRect, in root: UIView) {
+        let p = UIView(frame: root.bounds)
+        p.backgroundColor = (ground?() ?? dark) ? UIColor(white: 0.03, alpha: 1) : ground != nil ? UIColor(white: 0.94, alpha: 1) : UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.05, alpha: 1) : UIColor(white: 0.96, alpha: 1) }
+        p.layer.cornerCurve = .continuous
+        p.layer.cornerRadius = root.bounds.width / 2
+        p.clipsToBounds = true
+        p.alpha = 0
+        p.transform = EdgeAppHost.shrunk(to: from, in: root)
+        plate = p
+        moving = true
+        closing = false
+        turn += 1
+        root.endEditing(true)
+        root.addSubview(p)
+        EdgeAppHost.coverChanged?(true)
+        HibiNav.shared.front()
+        HibiNav.shared.setCovered(true, dark: dark)
+        let start = CACurrentMediaTime()
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.curveLinear]) { p.alpha = 1 }
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.curveEaseOut]) { p.transform = .identity; p.layer.cornerRadius = 40 }
+        CATransaction.flush() // 動きを先に iPhone へわたす（このあと画面を作っているあいだも、止まらずに動く）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, let v = self.ensure() else { self?.plate = nil; self?.moving = false; p.removeFromSuperview(); return }
+            self.prepareToShow(v, in: root)
+            self.closePan?.isEnabled = HibiNav.shared.extra == 0
+            v.transform = .identity
+            v.layer.shadowOpacity = 0
+            root.bringSubviewToFront(p)
+            HibiNav.shared.front()
+            v.layoutIfNeeded()
+            let wait = max(0.03, 0.42 - (CACurrentMediaTime() - start))
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                self.arrive(v, v, open: true)
+                root.insertSubview(p, aboveSubview: v)
+                HibiNav.shared.front()
+                self.plate = nil
+                UIView.animate(withDuration: 0.2) { p.alpha = 0 } completion: { _ in p.removeFromSuperview() }
+            }
+        }
     }
 
     /// 夜明けの空の下で、小さくした画面（写真か本物）を用意しておき、月の窓がひらくのに合わせて元の大きさにする
@@ -459,11 +507,17 @@ enum EdgeApps {
 
     /// ドライブ（DriveHost.swift ＋ drive/）
     static let drive: EdgeAppHost = {
-        let h = EdgeAppHost { DriveController.shared }
+        weak var me: EdgeAppHost?
+        let h = EdgeAppHost {
+            // 地図は作るのに時間がかかるので、ドライブを初めて開くときまで、さわらない
+            DriveController.shared.openMusic = { if let vc = me?.controller { music.open(vc: vc) } }
+            return DriveController.shared
+        }
+        me = h
+        h.ground = { DriveController.night }
         h.name = "drive"
         h.back = { DriveController.shared.goBack() }
         h.onChange = { DriveController.shared.shown($0) }
-        DriveController.shared.openMusic = { [weak h] in if let vc = h?.controller { music.open(vc: vc) } }
         return h
     }()
 

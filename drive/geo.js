@@ -21,7 +21,7 @@ export function turnKind(text, path, s) {
   const m = t.match(/(左|右)折/); if (m) return (/斜め|やや/.test(t) ? 's' : '') + (m[1] === '左' ? 'l' : 'r'); // 「左車線を使って右折」など
   const e = t.match(/\b(?:turn|keep|bear|slight) (left|right)/i); if (e) return (/keep|bear|slight/i.test(e[0]) ? 's' : '') + (e[1][0].toLowerCase());
   const l = t.indexOf('左'), r = t.indexOf('右'); if (l >= 0 || r >= 0) { const left = r < 0 || l >= 0 && l < r; return (/斜め|やや|側の|車線|方向/.test(t) ? 's' : '') + (left ? 'l' : 'r'); }
-  if (/直進|道なり/.test(t)) return 'go'; const a = wrapA(path.yaw(s + 16, 5) - path.yaw(s - 16, 5)); return Math.abs(a) < .35 ? 'go' : (Math.abs(a) < .9 ? 's' : '') + (a > 0 ? 'l' : 'r');
+  if (/直進|道なり|通過|渡る|横断/.test(t)) return 'go'; const a = wrapA(path.yaw(s + 16, 5) - path.yaw(s - 16, 5)); return Math.abs(a) < .35 ? 'go' : (Math.abs(a) < .9 ? 's' : '') + (a > 0 ? 'l' : 'r');
 }
 /** 経路の区切りを、道すじの上の距離に直す（前から順に） */
 export function placeSteps(path, steps, F) { let s = 0; return steps.map((q, i) => { if (i) { const p = F.to(q.lat, q.lng), n = path.near(p, Math.max(0, s - 1), s + (steps[i - 1].dist || 0) * 1.6 + 120); s = n.d < 60 ? Math.max(s, n.s) : Math.min(path.len, s + (steps[i - 1].dist || 0)); } return { s, text: q.text || '', kind: i ? turnKind(q.text, path, s) : 'go' }; }).filter((q, i) => i && q.text); }

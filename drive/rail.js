@@ -9,7 +9,7 @@ export function parseRoute(r, when) {
   const legs = []; let t = dep, from = null, open = null;
   for (const x of st) {
     if (x.kind === 'station') { const a = near(x.arr || x.dep, t); if (open) { open.to = x.name; open.arr = a ?? t; legs.push(open); open = null; } if (a !== null) t = a; const b = near(x.dep || x.arr, t); if (b !== null) t = b; from = { name: x.name, dep: b ?? t }; }
-    else if (x.kind === 'access' && from) open = { walk: !!x.walk, min: x.walkMinutes ?? null, line: x.line || '', dest: x.destination || '', color: /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '', platform: x.platform || '', stops: x.stops || '', alert: x.alertText || '', bus: /バス/.test(x.line || '') || /\//.test(from.name), from: from.name, dep: from.dep };
+    else if (x.kind === 'access' && from) open = { walk: !!x.walk, min: x.walkMinutes ?? null, line: x.line || '', dest: x.destination || '', color: /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '', platform: x.platform || '', stops: x.stops || '', alert: x.alertText || (x.alert ? '運行情報あり' : ''), stopList: x.stopList || [], bus: /バス/.test(x.line || '') || /\//.test(from.name), from: from.name, dep: from.dep };
   }
   const ride = legs.filter(l => !l.walk); return { dep, arr, sec: (arr - dep) / 1000, trans: s.transfers ?? Math.max(0, ride.length - 1), fare: s.fare ?? null, legs, board: ride[0] || null, last: ride[ride.length - 1] || null, raw: r };
 }
