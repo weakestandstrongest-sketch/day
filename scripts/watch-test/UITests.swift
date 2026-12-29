@@ -97,6 +97,16 @@ extension MuUITests {
         start(); sleep(8); play("rfscVS0vtbw"); sleep(9); play("aRIFzzr_Mi0"); sleep(9); drag((0.5, 0.18), (0.5, 0.75)); sleep(2); shot("front"); tap("再生履歴"); sleep(5); tell("history"); shot("history")
         app.textFields.firstMatch.tap(); app.textFields.firstMatch.typeText("zzz\n"); sleep(3); shot("none"); tap("消す"); sleep(1); any("メニュー：").tap(); sleep(1); shot("menu"); app.buttons["履歴から消す"].tap(); sleep(2); tell("removed"); shot("removed")
     }
+    func testJump() {
+        start(); sleep(8); play("rfscVS0vtbw"); sleep(26); tell("ended"); tap("チャプター"); sleep(3)
+        let c = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Introduction' AND label CONTAINS '0:00'")).firstMatch
+        if c.waitForExistence(timeout: 4) { c.tap(); usleep(700_000); say("chapter 0:00 :: \(state())"); shot("chapter0") } else { say("MISSING chapter0"); say(app.buttons.allElementsBoundByIndex.prefix(30).map(\.label).joined(separator: "|")) }
+        sleep(18); drag((0.5, 0.36), (0.5, 0.98)); sleep(2); tell("ended again"); tap("もっと見る"); sleep(2); shot("more")
+        let l = app.links.matching(NSPredicate(format: "label == '0:00'")).firstMatch
+        for _ in 0..<4 where !(l.exists && l.isHittable) { p(0.5, 0.8).press(forDuration: 0.05, thenDragTo: p(0.5, 0.55)); sleep(1) }
+        shot("links"); if l.exists && l.isHittable { l.tap(); usleep(700_000); say("link 0:00 :: \(state())"); shot("link0") } else { say("link not hittable \(l.exists)") }
+    }
+
     func testTalk2() {
         start(); sleep(8); play("rfscVS0vtbw"); sleep(14); tell("playing"); shot("player"); tap("チャプター"); sleep(3); shot("chapters"); app.swipeUp(); sleep(1); shot("chapters-moved"); tap("動画に合わせる"); sleep(1); p(0.5, 0.62).tap(); sleep(2); tell("jumped"); shot("jumped")
         drag((0.5, 0.36), (0.5, 0.98)); sleep(2); tap("コメント"); sleep(8); shot("talk"); let r = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "返信")).firstMatch
