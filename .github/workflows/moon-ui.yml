@@ -31,8 +31,8 @@ jobs:
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
           xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D start --speed=9 --interval=1 35.6840,139.7745 35.6905,139.7760 35.6985,139.7730 35.7060,139.7728
-          xcrun simctl launch $D test.moon.ui -hibi.drive.notiles YES
-          for i in $(seq 1 600); do
+          xcrun simctl launch $D test.moon.ui -AppleLanguages "(ja)" -AppleLocale ja_JP -hibi.drive.notiles YES
+          for i in $(seq 1 900); do
             sleep 0.5; grep -q DONE /tmp/moon/log.txt 2>/dev/null && break
             if [ -f /tmp/moon/want ]; then f=$(cat /tmp/moon/want); xcrun simctl io $D screenshot --type=png /tmp/moon/$f.png > /dev/null 2>&1; sips -Z 1100 -s format jpeg -s formatOptions 75 /tmp/moon/$f.png --out /tmp/moon/$f.jpg > /dev/null; rm /tmp/moon/want; fi
           done

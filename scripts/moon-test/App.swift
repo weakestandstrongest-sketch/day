@@ -20,7 +20,7 @@ final class Base: UIViewController {
     func shot(_ name: String) async {
         n += 1
         try? "\(n)-\(name)".write(toFile: "/tmp/moon/want", atomically: true, encoding: .utf8)
-        for _ in 0..<200 where FileManager.default.fileExists(atPath: "/tmp/moon/want") { await wait(0.1) }
+        for _ in 0..<900 where FileManager.default.fileExists(atPath: "/tmp/moon/want") { await wait(0.1) }
     }
     func webIn(_ v: UIView) -> WKWebView? { if let w = v as? WKWebView { return w }; for s in v.subviews { if let w = webIn(s) { return w } }; return nil }
     override func viewDidLoad() {
