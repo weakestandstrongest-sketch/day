@@ -28,6 +28,8 @@ final class DriveSight: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var lastPicture: CFTimeInterval = 0
     private var hot = false
     private var line: Double?
+    private var failed = 0
+    private var note = ""
     private var watch: [NSObjectProtocol] = []
 
     // MARK: - 始める・止める
@@ -167,7 +169,19 @@ final class DriveSight: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         guard let pool else { return }
         let part = image.cropped(to: CGRect(x: left, y: h - top - ch, width: cw, height: ch)).transformed(by: CGAffineTransform(translationX: -left, y: -(h - top - ch))).transformed(by: CGAffineTransform(scaleX: k, y: k))
         context.render(part, to: pool, bounds: CGRect(x: 0, y: 0, width: Self.W, height: Self.H), colorSpace: nil)
-        guard let input = try? MLDictionaryFeatureProvider(dictionary: ["image": MLFeatureValue(pixelBuffer: pool)]), let out = try? model.prediction(from: input).featureValue(for: "boxes")?.multiArrayValue else { return }
+        let out: MLMultiArray
+        do {
+            let input = try MLDictionaryFeatureProvider(dictionary: ["image": MLFeatureValue(pixelBuffer: pool)])
+            guard let a = try model.prediction(from: input).featureValue(for: "boxes")?.multiArrayValue else { return }
+            out = a
+            failed = 0
+        } catch {
+            failed += 1
+            note = "\(error)"
+            print("HIBI SIGHT", error)
+            if failed == 10 { tell("seest", ["s": "err"]) }
+            return
+        }
         var o: [String: Any] = ["list": Self.pick(out), "w": Self.W, "h": Self.H, "f": focal * k, "cx": Double(Self.W) / 2, "cy": (h / 2 - top) * k, "pitch": pitch, "roll": roll, "age": age + (CACurrentMediaTime() - last)]
         if preview, CACurrentMediaTime() - lastPicture > 0.24 {
             lastPicture = CACurrentMediaTime()
@@ -234,12 +248,13 @@ final class DriveSight: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     }
 
     /// 試験用：写真を、カメラのかわりに調べる（シミュレーターにはカメラがない）
-    func test(_ url: URL, focal: Double) {
+    func test(_ url: URL, focal: Double, done: @escaping @Sendable (String) -> Void) {
         queue.async {
-            do { if self.model == nil { self.model = try Self.load() } } catch { print("TEST see model error", error); return }
-            guard let i = CIImage(contentsOf: url) else { print("TEST see no image"); return }
-            self.preview = true; self.last = CACurrentMediaTime(); self.lastPicture = 0; self.line = nil
+            do { if self.model == nil { self.model = try Self.load() } } catch { return done("model \(error)") }
+            guard let i = CIImage(contentsOf: url) else { return done("no image") }
+            self.preview = true; self.last = CACurrentMediaTime(); self.lastPicture = 0; self.line = nil; self.note = "ok"
             self.look(i, i.extent.width, i.extent.height, focal, 0, 0, 0)
+            done("\(self.note) \(Int((CACurrentMediaTime() - self.last) * 1000))ms")
         }
     }
 }
