@@ -31,6 +31,22 @@ final class KeyUITests: XCTestCase {
         tap("改行"); say("enter text=\(text)")
         tap("絵文字"); sleep(1); shot("04-emoji"); tap("予定"); sleep(1); shot("05-plan"); tap("もどる"); sleep(1); tap("☆123"); sleep(1); shot("06-digits")
     }
+    /// ⌄ で一覧、長押しで減らす・出さない・忘れる
+    func testList() {
+        func hold(_ l: String) { cache[l] = nil; if let p = at(l) { co(p).press(forDuration: 0.8) }; sleep(1) }
+        func names() -> [String] { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "一覧 ")).allElementsBoundByIndex.prefix(14).map { String($0.label.dropFirst(3)) } }
+        for (n, a) in [("91", ["-side", "num", "-left"]), ("92", ["-photo", "-light"]), ("93", ["-real", "-share", "list"])] {
+            open(a); kana("はし"); sleep(1); say("\(n) text=\(text) picks=\(picks())"); shot("\(n)-bar")
+            tap("候補をぜんぶ見る"); sleep(1); let l = names(); say("\(n) list=\(l)"); shot("\(n)-list")
+            guard l.count > 3 else { continue }
+            let w = l.first { $0 == "橋" || $0 == "端" } ?? l[1]
+            hold("一覧 " + w); shot("\(n)-menu"); cache = [:]; tap("表示を減らす"); sleep(1); say("\(n) less \(w) text=\(text) list=\(names())"); shot("\(n)-less")
+            let v = names()[0]; hold("一覧 " + v); cache = [:]; tap("出さない"); sleep(1); say("\(n) never \(v) text=\(text) list=\(names())")
+            cache = [:]; app.descendants(matching: .any)["list"].firstMatch.swipeUp(); sleep(1); tap("出さない言葉"); sleep(1); app.descendants(matching: .any)["list"].firstMatch.swipeUp(); sleep(1); shot("\(n)-never"); cache = [:]; tap("また出す " + v); sleep(1); say("\(n) again text=\(text) list=\(names())")
+            cache = [:]; app.descendants(matching: .any)["list"].firstMatch.swipeDown(); sleep(1); let q = names(); if q.count > 3 { cache = [:]; tap("一覧 " + q[2]); sleep(1); say("\(n) chose \(q[2]) text=\(text)") }; shot("\(n)-chose")
+            cache = [:]; kana("あめ"); sleep(1); hold("候補 " + (picks().first ?? "雨")); shot("\(n)-barmenu")
+        }
+    }
     /// 選んだ語の終わりへカーソル・続けて押す・空白の長押し
     func testCaret() {
         func many(_ l: String, _ n: Int) { let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", l)).firstMatch; if e.waitForExistence(timeout: 4) { e.tap(withNumberOfTaps: n, numberOfTouches: 1) } else { say("MISSING \(l)") }; sleep(1) }
