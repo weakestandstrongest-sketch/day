@@ -1,6 +1,7 @@
 // ドライブの3D：自分の車と、まわりの本物の道・建物（国土地理院ベクトルタイル）
 import * as THREE from 'three';
 import { studio } from './env.js';
+import { makeOthers } from './others.js';
 import { clamp, lerp, readTile, tileOf, tileLL, footPath, roadWidth, buildingHeight } from './geo.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 export function makeWorld(canvas, roads, getTile) {
@@ -14,7 +15,7 @@ const MAT = {}, C = {}; for (const k in PAL) { C[k] = PAL[k].map(c => new THREE.
 // カメラと車のあいだに入った建物は、そこだけ描かない（車が建物のかげに隠れないように）
 const see = { a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() } };
 MAT.bld.onBeforeCompile = s => { s.uniforms.seeA = see.a; s.uniforms.seeB = see.b; s.vertexShader = 'varying vec3 vSee;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSee = (modelMatrix * vec4(position, 1.)).xyz;'); s.fragmentShader = 'varying vec3 vSee; uniform vec3 seeA, seeB;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nvec2 d = seeB.xz - seeA.xz, q = vSee.xz - seeA.xz; float t = clamp(dot(q, d) / max(dot(d, d), .01), 0., 1.); if (length(q - d * t) < 4.6) discard;'); };
-let day = 0; const tint = v => { day = v; for (const k in PAL) MAT[k].color.copy(C[k][0]).lerp(C[k][1], day); sun.intensity = lerp(1.7, 2.5, day); hemi.intensity = lerp(.55, 1.5, day); shade.material.opacity = lerp(.55, .2, day); beam.material.opacity = lerp(.2, 0, day); };
+let day = 0; const tint = v => { day = v; others.tint(v); for (const k in PAL) MAT[k].color.copy(C[k][0]).lerp(C[k][1], day); sun.intensity = lerp(1.7, 2.5, day); hemi.intensity = lerp(.55, 1.5, day); shade.material.opacity = lerp(.55, .2, day); beam.material.opacity = lerp(.2, 0, day); };
 function bytes(s, T) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); }
 function loadCar(D) {
   const paint = D.mats.map(m => {
@@ -66,11 +67,12 @@ MAT.lot.transparent = true; MAT.lot.opacity = .9; const lot = new THREE.Mesh(new
 let car = null, mirror, cp = V(), cl = V(), snap = true; const seen = V();
 function setCar(D) { car = loadCar(D); mirror = car.clone(true); mirror.scale.y = -1; mirror.traverse(o => { o.castShadow = false; }); scene.add(mirror);
   car.br = [-1, 1].map(s => glow('#ff2414', 1, s * .60, .87, -1.90, car)); car.hd = [-1, 1].map(s => glow('#fff4e2', .85, s * .63, .83, 1.60, car)); car.bl = [glow('#ff9a1f', .95, .62, .88, -1.90, car), glow('#ff9a1f', .95, -.62, .88, -1.90, car), glow('#ff9a1f', .7, .62, .79, 1.68, car), glow('#ff9a1f', .7, -.62, .79, 1.68, car)]; car.add(beam); scene.add(car); }
+const others = makeOthers(scene); // 前のカメラで見つけた車や人
 scene.traverse(o => o.layers.enable(0));
 /** o：{ mode:'run'|'stage', rider, rect:[x,y,w,h]|null, W, H, land, wide, spin, tilt, held, turn:{kind,d}|null, dt, now, foot } */
 function draw(o) {
   const { W, H, land, rider, dt } = o, run = o.mode === 'run', y0 = r => H - r[1] - r[3]; R.setViewport(0, 0, W, H); R.setScissor(0, 0, W, H); R.setClearColor(MAT.bg.color, 1); R.clear(); if (o.hole) { const h = o.hole; R.setScissor(h[0], y0(h), h[2], h[3]); R.setClearColor(0, 0); R.clear(); } if (!car || !o.rect || o.rect[2] < 2 || o.rect[3] < 2) return;
-  city.visible = run; lot.visible = mirror.visible = !run; beam.visible = true; let p, l, f;
+  others.show(run && o.others || [], rider); city.visible = run; lot.visible = mirror.visible = !run; beam.visible = true; let p, l, f;
   if (run) {
     ground.position.x = rider.x; ground.position.z = rider.z; car.position.set(rider.x, 0, rider.z); car.rotation.y = rider.yaw; ribbon(rider); const t = o.turn, nr = t && rider.on ? Math.max(0, 1 - Math.abs(t.d - 4) / 30) : 0, a = rider.yaw + PI + o.spin, D = lerp(8.1, 7.3, o.wide) + nr * .8, h = clamp(lerp(3.1, 5.1, nr) + o.tilt * 5 - (rider.v < .5 ? .4 : 0), .9, 9);
     p = V(rider.x + Math.sin(a) * D, h, rider.z + Math.cos(a) * D); const fw = Math.abs(o.spin) > .02 ? clamp(1 - Math.abs(o.spin) * 1.1, 0, 1) : 1, k = lerp(5.4, 2.6, nr) * fw; l = V(rider.x + Math.sin(rider.yaw) * k, land ? .9 : lerp(2.3, 2.5, o.wide), rider.z + Math.cos(rider.yaw) * k); f = land ? 46 : lerp(44, 54, o.wide); fog.near = 34; fog.far = 135;

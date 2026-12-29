@@ -14239,10 +14239,11 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v332';
+const APP_VER = 'hibi-v333';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.21.0';
+const HIBI_VERSION = '3.22.0';
 const HIBI_CHANGES = [
+  'ドライブ：前を走る車・バス・トラック・バイク・自転車・人を、背面のカメラで見つけて3Dに出せます。3Dの右上の目のボタンから始めます。調べるのは iPhone の中だけで、映像は保存も送信もしません',
   'アプリの起動をなめらかにしました。どのアプリを初めて開くときも、うしろでドライブの地図を作っていたのをやめ、中身の用意より先に画面が広がるようにしました',
   'ドライブ：開くと、まず地図が画面いっぱいに出ます。検索、駐車場・コンビニ・ガソリン・食事のボタン、地図の上の場所から、行き先を選べます。車の3Dは、右下の車のボタンと、車の道案内のときに出ます',
   'ドライブ：下のバーと、地図の上のボタンや板を Liquid Glass にしました。板は、上のつまみで高さを変えられます',
