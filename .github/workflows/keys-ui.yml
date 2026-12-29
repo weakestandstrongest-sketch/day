@@ -34,12 +34,12 @@ jobs:
           cd K; xcrun simctl bootstatus $D -b > /dev/null; ok=0
           for i in $(seq 1 30); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
           go() { xcodebuild test-without-building -project KeyUI.xcodeproj -scheme KeyUI -destination "id=$D" -derivedDataPath dd $(for t in $*; do echo -only-testing:KeyUITests/KeyUITests/$t; done) >> test.log 2>&1 || true; }
-          go testSpread
+          go testFlick testBoundary
           # 本物のキーボードとして：入っているキーボードを、これだけにする
           xcrun simctl spawn $D defaults write -g AppleKeyboards -array test.key.ui.keys
           xcrun simctl spawn $D defaults write -g AppleKeyboardsExpanded -int 1
           ( for i in $(seq 1 60); do sleep 3; for q in $(pgrep -f HibiKeys.appex); do footprint -p $q 2>/dev/null | grep -iE "footprint" | head -2 | sed "s/^/ext $i /"; ps -o rss= -p $q | sed "s/^/ext $i rss /"; done; done ) > /tmp/ext.txt 2>&1 &
-          go testCaret testShared
+          go testReal testList
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/key/log.txt || true
           sort -u /tmp/ext.txt | head -60 | sed 's/^/TEST /' || true
