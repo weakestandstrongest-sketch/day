@@ -149,13 +149,14 @@ function openSheet(ev) { findFor = ev || null; findQ = ev ? ev.place || '' : '';
 function closeSheet() { if (!sheet) return; if (document.activeElement) document.activeElement.blur(); sheet.remove(); sheet = null; editing = null; findN++; world.snap(); draw(); }
 let findT = 0; function search(ms = 420) { clearTimeout(findT); const id = ++findN; found = null; if (findQ.trim()) findT = setTimeout(() => tell('find', { q: findQ.trim(), id }), ms); $('#fl').innerHTML = sheetBody(); }
 
+const grew = new ResizeObserver(() => tellMap()); // 案内の文字が変わって大きさが変わったら、ガラスも合わせる
 const scr = o => land() ? o : $('.bd', o), tall = o => [...o.children].reduce((a, e) => a + (e.className === 'bd' ? (e.childElementCount || e.textContent ? e.scrollHeight : 0) : e.offsetHeight), 0);
 function draw() {
   const o = $('.opt'), top = o && scr(o).scrollTop, key = o && o.dataset.key, a = document.activeElement; if (a && a.id === 'memo') return; // 入力しているあいだは描き直さない
   $('#ui').innerHTML = UI[view]() + DOCK(); const ph = $('#ph'); ph.dataset.v = view; ph.dataset.p = phase; ph.classList.toggle('land', land()); ph.classList.toggle('light', !!store.light); ph.classList.toggle('full', full()); ph.style.setProperty('--ft', FOOT() + 'px'); ph.style.setProperty('--tp', (full() ? ins.t + 6 : land() ? ins.t + 10 : 12) + 'px'); ph.style.setProperty('--sl', Math.max(12, ins.l) + 'px'); ph.style.setProperty('--sr', Math.max(12, ins.r) + 'px');
   { const m = $('#map'), r = rects().m; if (m) m.style.cssText = box({ left: r[0], top: r[1], width: r[2], height: r[3] }); }
   const n = $('.opt'); if (n) { oN = tall(n); if (n.dataset.key !== oKey) { const first = !oKey; oKey = n.dataset.key; oM = 1; oT = stops()[1]; if (first || !key) oH = oT; } else { oT = stops()[Math.min(oM, stops().length - 1)]; if (key === oKey) scr(n).scrollTop = top; } } else oKey = '';
-  if (view === 'go' || !full()) need3(); fit(); if (n && key === oKey) scr(n).scrollTop = top; hud(); idle = 0;
+  if (view === 'go' || !full()) need3(); fit(); if (n && key === oKey) scr(n).scrollTop = top; hud(); grew.disconnect(); document.querySelectorAll('.nav,.eta').forEach(e => grew.observe(e)); idle = 0;
 }
 /** 板の高さの止まるところ：低い・ふつう・いっぱい */
 const stops = () => { const most = H - ins.t - 14 - FOOT(), lo = land() ? most : Math.min(oN, 176), mid = Math.min(oN, land() ? most : Math.round(H * (by === 'rail' && phase === 'pick' ? .6 : .5))); return [Math.min(lo, mid), mid, Math.min(oN, most)]; };

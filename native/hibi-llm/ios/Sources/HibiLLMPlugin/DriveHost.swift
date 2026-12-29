@@ -427,7 +427,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             v.markerTintColor = p.kind == .car ? UIColor(red: 0.16, green: 0.42, blue: 0.86, alpha: 1) : UIColor(red: 0.85, green: 0.40, blue: 0.22, alpha: 1)
             v.glyphImage = UIImage(systemName: p.kind == .car ? "car.fill" : "mappin")
             v.displayPriority = p.kind == .car ? .required : MKFeatureDisplayPriority(rawValue: Float(max(700, 990 - p.index * 10)))
-            v.titleVisibility = .visible
+            v.titleVisibility = p.kind == .car ? .visible : .adaptive
             v.canShowCallout = false
             return v
         }
