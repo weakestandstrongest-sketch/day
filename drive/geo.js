@@ -43,7 +43,8 @@ export function readTile(buf, want) {
   return out;
 }
 const W4 = [2.8, 4.4, 8.4, 15, 21], WTXT = [['3m未満', 0], ['3m-5.5m', 1], ['5.5m-13m', 2], ['13m-19.5m', 3], ['19.5m', 4]];
-export function roadWidth(pr) { const v = pr.rnkWidth ?? pr.vt_rnkwidth ?? pr.vt_width; if (typeof v === 'number') return W4[v] || 4.4; if (typeof v === 'string') { const h = WTXT.find(q => v.startsWith(q[0])); if (h) return W4[h[1]]; if (/^\d$/.test(v)) return W4[+v] || 4.4; } return 4.4; }
+export const footPath = pr => /^(222|271|272|273)/.test(String(pr.ftCode ?? pr.vt_code ?? '')); // 庭園路・徒歩道・石段：車は通らない
+export function roadWidth(pr) { if (pr.Width >= 13) return Math.min(pr.Width, 30); const v = pr.rnkWidth ?? pr.vt_rnkwidth ?? pr.vt_width; if (typeof v === 'number') return W4[v] || 4.4; if (typeof v === 'string') { const h = WTXT.find(q => v.startsWith(q[0])); if (h) return W4[h[1]]; if (/^\d$/.test(v)) return W4[+v] || 4.4; } return 4.4; }
 export const buildingHeight = (pr, k) => { const c = String(pr.ftCode ?? pr.vt_code ?? ''); return c === '3103' ? 26 + k * 22 : c === '3102' ? 9 + k * 6 : c === '3111' || c === '3112' ? 4 : 5 + k * 2.6; };
 
 /** 道の線分を、場所からすぐ引けるようにしまう */
