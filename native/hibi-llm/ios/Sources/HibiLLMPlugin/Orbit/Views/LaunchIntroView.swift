@@ -22,7 +22,7 @@ struct LaunchIntroView: View {
         ZStack {
             cover
                 .overlay {
-                    RadialGradient(colors: [HibiSky.shared.on ? .white.opacity(0.12) : Theme.dawn[1].opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 260).opacity(glow)
+                    RadialGradient(colors: [Theme.dawn[1].opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 260).opacity(glow)
                 }
                 .opacity(coverOpacity)
             logo
@@ -36,10 +36,8 @@ struct LaunchIntroView: View {
         .onChange(of: app.introGo) { if app.introGo { play() } }
     }
 
-    /// 幕の地。ひび手帳の「光」では、いまの時刻の夜の空
-    @ViewBuilder private var cover: some View {
-        if HibiSky.shared.on { HibiSkyView() } else { Theme.night }
-    }
+    /// 幕の地
+    private var cover: some View { Theme.night }
 
     private var logo: some View {
         VStack(spacing: 12) {

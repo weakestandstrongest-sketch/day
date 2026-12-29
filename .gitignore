@@ -9,3 +9,6 @@ Payload/
 
 # llama.cpp を iOS 用にビルドしたもの（GitHub Actions が作る）
 native/hibi-llm/ios/llama.xcframework/
+
+# 画面の確認で撮った絵（場所を決めずに動かすと、ここに入ってしまう）
+/undefined/

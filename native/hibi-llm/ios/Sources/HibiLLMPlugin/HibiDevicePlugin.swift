@@ -61,25 +61,15 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickPhoto", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ctxArm", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "orbitArm", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "orbitOpen", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "orbitClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "edgeLook", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "navSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "assistSet", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "musicArm", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "jamArm", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "jamClose", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "gyoukaiArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveMedia", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "gyoukaiClose", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitData", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "dineOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "kbdLock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "scanDoc", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "scanCode", returnType: CAPPluginReturnPromise),
@@ -178,19 +168,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func camSet(_ call: CAPPluginCall) {
-        let look = (call.getArray("look") as? [NSNumber])?.map(\.doubleValue)
+        let film = call.getObject("film").map { Film($0) }
         let f = call.getObject("focus"), p = f.flatMap { o -> CGPoint? in
             guard let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue else { return nil }
             return CGPoint(x: x, y: y)
         }
-        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), look: look, focus: p, ev: call.getDouble("ev"))
+        SilentCamera.shared.set(zoom: call.getDouble("zoom"), torch: call.getBool("torch"), film: film, focus: p, ev: call.getDouble("ev"))
         DispatchQueue.main.async { self.camPlace(call); call.resolve() }
     }
 
     /// 映像の枠（ページの中の位置）
     private func camPlace(_ call: CAPPluginCall) {
         guard let o = call.getObject("rect"), let x = (o["x"] as? NSNumber)?.doubleValue, let y = (o["y"] as? NSNumber)?.doubleValue, let w = (o["w"] as? NSNumber)?.doubleValue, let h = (o["h"] as? NSNumber)?.doubleValue else { return }
-        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0)
+        SilentCamera.shared.view?.place(CGRect(x: x, y: y, width: w, height: h), radius: (o["r"] as? NSNumber)?.doubleValue ?? 0, dur: call.getDouble("dur") ?? 0)
     }
 
     @objc func camStill(_ call: CAPPluginCall) {
@@ -354,33 +344,6 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - Orbit（ブラウザ）を ひび手帳 の上に重ねて開く
 
-    /// { on }：「日記」を見ているあいだだけ、左端からのスワイプで Orbit を開けるようにする。開いた・閉じたは "orbit" {open} で知らせる
-    @objc func orbitArm(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
-            let web = self.bridge?.webView
-            let open: Bool = MainActor.assumeIsolated {
-                let o = EdgeApps.orbit
-                self.watchEdge()
-                o.arm(call.getBool("on") ?? false, vc: vc, webView: web)
-                return o.isOpen
-            }
-            call.resolve(["ok": true, "open": open])
-        }
-    }
-
-    @objc func orbitOpen(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
-            MainActor.assumeIsolated {
-                let o = EdgeApps.orbit
-                self.watchEdge()
-                o.open(vc: vc)
-            }
-            call.resolve(["ok": true])
-        }
-    }
-
     /// Orbit に保存してあるもの（お気に入り・タブ・スペース・設定など。API キーは Keychain なので入らない）を、
     /// ひび手帳のバックアップ・Googleドライブに入れるために渡す → { data: base64（plist）} / { data: "" }
     @objc func orbitData(_ call: CAPPluginCall) {
@@ -403,10 +366,6 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc func orbitClose(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { EdgeApps.orbit.close() }; call.resolve(["ok": true]) }
-    }
-
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
     @MainActor private func watchEdge() {
         if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
@@ -415,31 +374,13 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
     }
 
-    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "dine" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
+    /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "drive" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
     /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
-    /// url：yoi ではそのページを開く。Jam・ごはん では開く先。search：yoi の検索の入力欄を出す。
+    /// url：yoi ではそのページを開く。Jam では開く先。search：yoi の検索の入力欄を出す。
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
-    /// ひび手帳の「光」の見た目を、アプリ版だけの画面（ミュージック・yoi・Jam・Gyoukai）に渡す。空の色は時刻で変わるので、変わるたびに呼ばれる
-    @objc func edgeLook(_ call: CAPPluginCall) {
-        let on = call.getBool("on") ?? false, dark = call.getBool("dark") ?? true
-        let day = call.getArray("day", String.self) ?? [], night = call.getArray("night", String.self) ?? []
-        let x = call.getDouble("x") ?? 0.8, y = call.getDouble("y") ?? 0.14
-        let css = (call.getObject("css") ?? [:]).compactMapValues { $0 as? String }
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                HibiSky.shared.set(on: on, dark: dark, day: HibiSky.sky(day), night: HibiSky.sky(night), sun: UnitPoint(x: x, y: y))
-                var vars: [String: String] = [:]
-                if day.count == 4 { vars = ["--hs1": day[0], "--hs2": day[1], "--hs3": day[2], "--hsl": day[3], "--hsx": "\(x * 100)%", "--hsy": "\(y * 100)%"] }
-                for (web, key) in [(EdgeWebController.jam, "jam"), (EdgeWebController.gyoukai, "gyoukai")] {
-                    web.setLook(on ? .init(css: css[key] ?? "", dark: dark, vars: vars) : .init())
-                }
-            }
-            call.resolve()
-        }
-    }
-
     @objc func edgeOpen(_ call: CAPPluginCall) {
-        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false
+        let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false, one = call.getBool("one") ?? false
+        let events = (call.getArray("events") ?? []).compactMap { $0 as? [String: Any] }
         let page = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         var rect: CGRect?
         if let r = call.getObject("rect") {
@@ -451,8 +392,10 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
-                if app == "jam" { EdgeWebController.jam.setURL(page) } else if app == "dine" { EdgeWebController.dine.setURL(page) }
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.dine] where h !== target { h.close(to: target == nil ? rect : nil) }
+                if app == "jam" { EdgeWebController.jam.setURL(page) }
+                if app == "drive" { DriveController.shared.events = events }
+                if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target { h.close(to: target == nil ? rect : nil) }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
@@ -548,38 +491,6 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// { on }：「ふりかえり」を見ているあいだだけ、左端からのスワイプでミュージックを開けるようにする
-    @objc func musicArm(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
-            let web = self.bridge?.webView
-            let open: Bool = MainActor.assumeIsolated {
-                let m = EdgeApps.music
-                self.watchEdge()
-                m.arm(call.getBool("on") ?? false, vc: vc, webView: web)
-                return m.isOpen
-            }
-            call.resolve(["ok": true, "open": open])
-        }
-    }
-
-    /// { on, url }：one（カレンダーの左端から）を開いているあいだだけ、もう一度左端からのスワイプで Jam（communication）を開けるようにする
-    @objc func jamArm(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
-            let web = self.bridge?.webView
-            let url = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.scheme == nil ? nil : $0 }
-            let open: Bool = MainActor.assumeIsolated {
-                let j = EdgeApps.jam
-                if j.onChange == nil { j.onChange = { [weak self] open in self?.notifyListeners("jam", data: ["open": open]) } }
-                EdgeWebController.jam.setURL(url)
-                j.arm(call.getBool("on") ?? false, vc: vc, webView: web)
-                return j.isOpen
-            }
-            call.resolve(["ok": true, "open": open])
-        }
-    }
-
     /// { data (base64), mime }：写真・ビデオを iPhone の「写真」に入れる（無音カメラで撮ったもの）。
     /// 「写真を追加のみ」の許可で足りる。→ { ok } / { ok: false, denied: true }
     @objc func saveMedia(_ call: CAPPluginCall) {
@@ -604,26 +515,6 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// { on }：「日記」を見ているあいだだけ、右端からのスワイプで Gyoukai（業界研究）を開けるようにする
-    @objc func gyoukaiArm(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
-            let web = self.bridge?.webView
-            let open: Bool = MainActor.assumeIsolated {
-                let g = EdgeApps.gyoukai
-                if g.onChange == nil { g.onChange = { [weak self] open in self?.notifyListeners("gyoukai", data: ["open": open]) } }
-                g.arm(call.getBool("on") ?? false, vc: vc, webView: web)
-                return g.isOpen
-            }
-            call.resolve(["ok": true, "open": open])
-        }
-    }
-
-    @objc func gyoukaiClose(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { EdgeApps.gyoukai.close() }; call.resolve(["ok": true]) }
-    }
-
-    /// { url }：Dine（ごはん探し）を右から画面いっぱいに開く。閉じたら "dine" {open:false}
     /// one に書いているあいだ：iPhone がキーボードに合わせて画面（WKWebView）を上へずらすのを止める。
     /// 入力欄の場所はページが決めて固定する（ずらされると、見出しと入力欄が画面の上へ消えた）
     private var kbdObs: NSKeyValueObservation?
@@ -685,24 +576,6 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             else if let b = self.savedBrightness { screen.brightness = b; self.savedBrightness = nil }
             call.resolve()
         }
-    }
-
-    @objc func dineOpen(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, let vc = self.bridge?.viewController else { return call.reject("no view") }
-            let url = call.getString("url").flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.scheme == nil ? nil : $0 }
-            MainActor.assumeIsolated {
-                let d = EdgeApps.dine
-                if d.onChange == nil { d.onChange = { [weak self] open in self?.notifyListeners("dine", data: ["open": open]) } }
-                EdgeWebController.dine.setURL(url)
-                d.open(vc: vc)
-            }
-            call.resolve(["ok": true])
-        }
-    }
-
-    @objc func jamClose(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { EdgeApps.jam.close() }; call.resolve(["ok": true]) }
     }
 
     // MARK: - the iPhone's own bottom bar (Liquid Glass) over ひび手帳's page
@@ -943,7 +816,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.dine.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }

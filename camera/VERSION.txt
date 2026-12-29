@@ -1,1 +1,1 @@
-9c9742171888d5955a39146e3829265d85c3ba26 Native camera: the corner marks keep all four corners
+260c9164d7015a1cd99389dae2a38a3a3bd3134a Camera: hide the focus mark while choosing a camera

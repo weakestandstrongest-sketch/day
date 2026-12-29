@@ -34,6 +34,20 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     private let lock = NSLock()
     private var appleTask: Any? // Task<Void, Never> (kept untyped so the class needs no iOS 26 availability)
 
+    /// 入れ替えて選べなくなったモデル（LLM-jp-4.1）のファイルを片づける。約5.5GBあり、置いたままだと画面から消せない
+    public override func load() {
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+            guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
+            for dir in ["hibi-models", "orbit-models"] {
+                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part"] {
+                    let file = base.appendingPathComponent(dir, isDirectory: true).appendingPathComponent(name)
+                    if fm.fileExists(atPath: file.path) { try? fm.removeItem(at: file) }
+                }
+            }
+        }
+    }
+
     // MARK: - files
 
     private static func modelsDir() throws -> URL {

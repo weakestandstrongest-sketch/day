@@ -21,7 +21,7 @@ final class SilentCamera: NSObject {
     private var front = false, run = 0, latest: CVPixelBuffer?
     private var waiting: ((Result<Info, Trouble>) -> Void)?
     private var burst: (want: Int, got: [CVPixelBuffer], done: ([CVPixelBuffer]) -> Void)?
-    private var look: [CGFloat] = [], ghost: AVCaptureVideoPreviewLayer?
+    private var film = Film(), ghost: AVCaptureVideoPreviewLayer?
     private(set) var view: CameraView?
     private var shots: [URL] = []
     /// 何回はじめたか（画面の側）。止める片づけが、そのあとに始めた映像を消さないように
@@ -131,9 +131,9 @@ final class SilentCamera: NSObject {
 
     // MARK: - 設定
 
-    func set(zoom: Double?, torch: Bool?, look: [Double]?, focus: CGPoint?, ev: Double?) {
+    func set(zoom: Double?, torch: Bool?, film: Film?, focus: CGPoint?, ev: Double?) {
         q.async {
-            if let look { self.look = look.map { CGFloat($0) } }
+            if let film { self.film = film }
             guard let d = self.device, zoom != nil || torch != nil || focus != nil || ev != nil, (try? d.lockForConfiguration()) != nil else { return }
             defer { d.unlockForConfiguration() }
             if let zoom { d.videoZoomFactor = min(max(CGFloat(zoom), d.minAvailableVideoZoomFactor), d.maxAvailableVideoZoomFactor) }
@@ -158,8 +158,7 @@ final class SilentCamera: NSObject {
             if b.got.count >= b.want { burst = nil; b.done(b.got) } else { burst = b }
         }
         let img = Self.trim(CIImage(cvPixelBuffer: pb, options: [.colorSpace: Self.space]))
-        let v = view, mirror = front, look = look
-        v?.show(img, mirror: mirror, look: look)
+        view?.show(img, mirror: front, film: film)
         guard waiting != nil else { return }
         var i = Info(); i.w = Int(img.extent.width); i.h = Int(img.extent.height); i.front = front
         if let d = device { i.zoomMin = Double(d.minAvailableVideoZoomFactor); i.zoomMax = Double(d.maxAvailableVideoZoomFactor); i.torch = d.hasTorch }
@@ -243,7 +242,7 @@ final class SilentCamera: NSObject {
         q.async {
             guard let pb = self.latest else { return DispatchQueue.main.async { done(nil) } }
             let img = Self.trim(CIImage(cvPixelBuffer: pb, options: [.colorSpace: Self.space])), k = 720 / img.extent.width
-            let small = CameraView.paint(img.transformed(by: CGAffineTransform(scaleX: k, y: k)), look: self.look, mirror: self.front)
+            let small = CameraView.paint(img.transformed(by: CGAffineTransform(scaleX: k, y: k)), film: self.film, mirror: self.front)
             let d = self.ci.jpegRepresentation(of: small, colorSpace: Self.space, options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.7])
             DispatchQueue.main.async { done(d) }
         }
@@ -367,13 +366,13 @@ enum Stack {
 final class CameraView: UIView, MTKViewDelegate {
     private let mtk: MTKView, ci: CIContext, cmd: MTLCommandQueue?
     private let lock = NSLock()
-    private var img: CIImage?, mirror = false, look: [CGFloat] = [], fresh = false
+    private var img: CIImage?, mirror = false, film = Film(), fresh = false
 
     init(context: CIContext) {
         let d = MTLCreateSystemDefaultDevice()
         ci = context; cmd = d?.makeCommandQueue(); mtk = MTKView(frame: .zero, device: d)
         super.init(frame: .zero)
-        backgroundColor = UIColor(red: 6 / 255, green: 5 / 255, blue: 9 / 255, alpha: 1); isUserInteractionEnabled = false
+        backgroundColor = .black; isUserInteractionEnabled = false
         mtk.framebufferOnly = false; mtk.enableSetNeedsDisplay = true; mtk.isPaused = true; mtk.delegate = self
         mtk.colorPixelFormat = .bgra8Unorm; (mtk.layer as? CAMetalLayer)?.colorspace = SilentCamera.space
         mtk.clipsToBounds = true; mtk.layer.cornerCurve = .continuous; mtk.backgroundColor = .clear
@@ -381,39 +380,129 @@ final class CameraView: UIView, MTKViewDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func place(_ r: CGRect, radius: CGFloat) { mtk.frame = r; mtk.layer.cornerRadius = radius }
+    /// 枠を動かす。dur があれば、ページの側と同じ動きで
+    func place(_ r: CGRect, radius: CGFloat, dur: Double = 0) {
+        mtk.layer.cornerRadius = radius
+        guard mtk.frame != r else { return }
+        guard dur > 0, mtk.frame.width > 1 else { mtk.frame = r; return }
+        let was = mtk.frame
+        mtk.frame = r
+        mtk.transform = CGAffineTransform(translationX: was.midX - r.midX, y: was.midY - r.midY).scaledBy(x: was.width / r.width, y: was.height / r.height)
+        let a = UIViewPropertyAnimator(duration: dur, controlPoint1: CGPoint(x: 0.32, y: 0.72), controlPoint2: CGPoint(x: 0, y: 1)) { self.mtk.transform = .identity }
+        a.startAnimation()
+    }
 
     func blank() { lock.lock(); img = nil; fresh = false; lock.unlock(); mtk.alpha = 0 }
 
-    func show(_ i: CIImage, mirror: Bool, look: [CGFloat]) {
-        lock.lock(); img = i; self.mirror = mirror; self.look = look; let first = !fresh; fresh = true; lock.unlock()
+    func show(_ i: CIImage, mirror: Bool, film: Film) {
+        lock.lock(); img = i; self.mirror = mirror; self.film = film; let first = !fresh; fresh = true; lock.unlock()
         DispatchQueue.main.async {
             self.mtk.setNeedsDisplay()
             if first { UIView.animate(withDuration: 0.25) { self.mtk.alpha = 1 } }
         }
     }
 
-    static func paint(_ i: CIImage, look: [CGFloat], mirror: Bool) -> CIImage {
-        var o = i
-        if look.count == 12 {
-            let m = CIFilter.colorMatrix(); m.inputImage = o
-            m.rVector = CIVector(x: look[0], y: look[1], z: look[2], w: 0); m.gVector = CIVector(x: look[4], y: look[5], z: look[6], w: 0); m.bVector = CIVector(x: look[8], y: look[9], z: look[10], w: 0)
-            m.biasVector = CIVector(x: look[3], y: look[7], z: look[11], w: 0)
-            o = m.outputImage ?? o
-        }
+    static func paint(_ i: CIImage, film: Film, mirror: Bool) -> CIImage {
+        var o = film.develop(i)
         if mirror { let e = o.extent; o = o.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: e.minX + e.maxX, ty: 0)) }
         return o
     }
 
     func mtkView(_ v: MTKView, drawableSizeWillChange size: CGSize) {}
     func draw(in v: MTKView) {
-        lock.lock(); let i = img, m = mirror, l = look; lock.unlock()
+        lock.lock(); let i = img, m = mirror, l = film; lock.unlock()
         guard let i, let d = v.currentDrawable, let b = cmd?.makeCommandBuffer() else { return }
         let s = v.drawableSize, k = max(s.width / i.extent.width, s.height / i.extent.height)
         guard s.width > 0, k.isFinite else { return }
-        let o = Self.paint(i.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true), look: l, mirror: m)
+        let o = Self.paint(i.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true), film: l, mirror: m)
         let c = o.transformed(by: CGAffineTransform(translationX: (s.width - o.extent.width) / 2 - o.extent.minX, y: (s.height - o.extent.height) / 2 - o.extent.minY))
         ci.render(c, to: d.texture, commandBuffer: b, bounds: CGRect(origin: .zero, size: s), colorSpace: SilentCamera.space)
         b.present(d); b.commit()
     }
+}
+
+/// 機種ごとの写り（camera/film.js と同じ数字）。映像につける。撮った写真は、ページが同じ計算で仕上げる
+struct Film {
+    var n = 0, cube = Data(), haze: CGFloat = 0, halo: CGFloat = 0, vig: CGFloat = 0, grain: CGFloat = 0
+
+    init() {}
+    /// ページから来る：cube は n×n×n の色の対応表（RGBA・1色1バイト）を base64 にしたもの
+    init(_ o: [String: Any]) {
+        func num(_ k: String) -> CGFloat { CGFloat((o[k] as? NSNumber)?.doubleValue ?? 0) }
+        let size = Int(num("n"))
+        if (2...64).contains(size), let b = o["cube"] as? String, let d = Data(base64Encoded: b), d.count == size * size * size * 4 {
+            n = size; cube = d.map { Float($0) / 255 }.withUnsafeBufferPointer { Data(buffer: $0) }
+        }
+        haze = num("haze"); halo = num("halo"); vig = num("vig"); grain = num("grain")
+    }
+
+    func develop(_ i: CIImage) -> CIImage {
+        guard n > 0 else { return i }
+        let e = i.extent
+        guard e.width > 1, e.height > 1, !e.isInfinite else { return i }
+        var o = i, bright: CIImage?
+        if haze > 0 || halo > 0 {
+            // 小さくしてからぼかす（毎秒30こまでも軽いように）
+            let k = 240 / max(e.width, e.height), back = CGAffineTransform(scaleX: 1 / k, y: 1 / k)
+            let small = i.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true), box = small.extent
+            if haze > 0 {
+                let w = Self.scaled(small.clampedToExtent().applyingGaussianBlur(sigma: 7).cropped(to: box), haze).clampedToExtent().transformed(by: back).cropped(to: e)
+                o = Self.screen(w, o)
+                // 全体が白っぽくなりすぎないよう、少し締める
+                let c = haze * 0.10, g = 1 / (1 - c), m = CIFilter.colorMatrix(); m.inputImage = o
+                m.rVector = CIVector(x: g, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: g, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: g, w: 0); m.biasVector = CIVector(x: -c * g, y: -c * g, z: -c * g, w: 0)
+                o = Self.clamp(m.outputImage ?? o)
+            }
+            if halo > 0 {
+                let m = CIFilter.colorMatrix(); m.inputImage = small; let g: CGFloat = 1 / 0.28 / 3
+                func v(_ t: CGFloat) -> CIVector { CIVector(x: g * t, y: g * t, z: g * t, w: 0) }
+                m.rVector = v(1); m.gVector = v(1); m.bVector = v(1); m.biasVector = CIVector(x: -0.72 / 0.28, y: -0.72 / 0.28, z: -0.72 / 0.28, w: 0)
+                let b = Self.clamp(m.outputImage ?? small).clampedToExtent().applyingGaussianBlur(sigma: 2.4).cropped(to: box)
+                let t = CIFilter.colorMatrix(); t.inputImage = b
+                t.rVector = CIVector(x: halo * 0.75, y: 0, z: 0, w: 0); t.gVector = CIVector(x: 0, y: halo * 0.27, z: 0, w: 0); t.bVector = CIVector(x: 0, y: 0, z: halo * 0.1, w: 0)
+                bright = t.outputImage?.clampedToExtent().transformed(by: back).cropped(to: e)
+            }
+        }
+        let c = CIFilter.colorCube(); c.inputImage = o; c.cubeDimension = Float(n); c.cubeData = cube
+        o = c.outputImage ?? o
+        if let bright { o = Self.screen(bright, o) }
+        if vig > 0 {
+            let g = CIFilter.radialGradient(); g.center = .zero; g.radius0 = 0.38 * 500; g.radius1 = 500
+            g.color0 = .white; g.color1 = CIColor(red: 1 - vig, green: 1 - vig, blue: 1 - vig)
+            let r = CGAffineTransform(translationX: e.midX, y: e.midY).scaledBy(x: e.width / 2 * 1.41421 / 500, y: e.height / 2 * 1.41421 / 500)
+            let m = CIFilter.multiplyCompositing(); m.inputImage = g.outputImage?.transformed(by: r).cropped(to: e); m.backgroundImage = o
+            o = m.outputImage ?? o
+        }
+        if grain > 0 {
+            // 灰色を中心にした粒を足し引きする（リニアライト：下 + 2×上 − 1）。
+            // 足し算の合成だと透明度まで足されて 2 になり、画面が半分の明るさになっていた
+            let t = Self.noise.transformed(by: CGAffineTransform(translationX: e.minX - .random(in: 0..<512).rounded(), y: e.minY - .random(in: 0..<512).rounded())).cropped(to: e)
+            let a = grain * 0.55 / 2, m = CIFilter.colorMatrix(); m.inputImage = t
+            m.rVector = CIVector(x: a, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: a, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: a, w: 0); m.biasVector = CIVector(x: 0.5 - a / 2, y: 0.5 - a / 2, z: 0.5 - a / 2, w: 0)
+            let p = CIFilter.linearLightBlendMode(); p.inputImage = m.outputImage; p.backgroundImage = o
+            o = Self.clamp(p.outputImage ?? o)
+        }
+        return o.cropped(to: e)
+    }
+
+    private static func screen(_ a: CIImage, _ b: CIImage) -> CIImage { let f = CIFilter.screenBlendMode(); f.inputImage = a; f.backgroundImage = b; return f.outputImage ?? b }
+    private static func clamp(_ i: CIImage) -> CIImage { let f = CIFilter.colorClamp(); f.inputImage = i; return f.outputImage ?? i }
+    private static func scaled(_ i: CIImage, _ k: CGFloat) -> CIImage {
+        let m = CIFilter.colorMatrix(); m.inputImage = i
+        m.rVector = CIVector(x: k, y: 0, z: 0, w: 0); m.gVector = CIVector(x: 0, y: k, z: 0, w: 0); m.bVector = CIVector(x: 0, y: 0, z: k, w: 0)
+        return m.outputImage ?? i
+    }
+    /// 灰色の粒（512×512 を敷きつめる）
+    private static let noise: CIImage = {
+        let w = 512; var g = SystemRandomNumberGenerator(), a = [Float](repeating: 0, count: w * w), d = [UInt8](repeating: 255, count: w * w * 4)
+        for i in a.indices { let v = g.next(); a[i] = (Float(v & 255) + Float((v >> 8) & 255) + Float((v >> 16) & 255)) / 255 - 1.5 }
+        for y in 0..<w { for x in 0..<w {
+            let side = a[y * w + (x + 1) % w] + a[y * w + (x + w - 1) % w] + a[((y + 1) % w) * w + x] + a[((y + w - 1) % w) * w + x]
+            let v = UInt8(max(0, min(255, 127.5 + (a[y * w + x] * 0.62 + side * 0.24) * 118)))
+            for c in 0..<3 { d[(y * w + x) * 4 + c] = v }
+        } }
+        let i = CIImage(bitmapData: Data(d), bytesPerRow: w * 4, size: CGSize(width: w, height: w), format: .RGBA8, colorSpace: SilentCamera.space)
+        let t = CIFilter.affineTile(); t.inputImage = i; t.transform = .identity
+        return t.outputImage ?? i
+    }()
 }
