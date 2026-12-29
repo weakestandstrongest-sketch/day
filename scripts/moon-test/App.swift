@@ -33,8 +33,16 @@ final class Base: UIViewController {
             let at = Date().addingTimeInterval(7200).timeIntervalSince1970 * 1000
             DriveController.shared.events = [["id": "a", "title": "待ち合わせ", "place": "上野駅", "day": "", "start": at]]
             DriveController.shared.norikae = URL(string: "http://localhost:8123"); DriveController.shared.toHibi = { say("hibi \($0["do"] ?? "") \(($0["route"] as? [String: Any])?.count ?? 0) \($0["from"] ?? "")") }
-            EdgeApps.drive.open(vc: self, from: r)
-            for _ in 0..<100 where !EdgeApps.drive.isOpen { await wait(0.1) }
+            // 初めて開くとき：板が先に広がり、そのうしろで画面を作る
+            func opening(_ h: EdgeAppHost, _ name: String) async {
+                let t = CACurrentMediaTime(); h.open(vc: self, from: r); let back = CACurrentMediaTime() - t
+                await wait(0.02)
+                for _ in 0..<200 where !h.isOpen { await wait(0.05) }
+                say("\(name) returned \(Int(back * 1000))ms open \(h.isOpen) \(Int((CACurrentMediaTime() - t) * 1000))ms")
+            }
+            await opening(EdgeApps.music, "music"); await wait(1); await shot("mu"); EdgeApps.music.close(to: r); await wait(1.2)
+            await opening(EdgeApps.music, "music2"); await wait(0.6); EdgeApps.music.close(to: r); await wait(1.2); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)")
+            await opening(EdgeApps.drive, "drive")
             guard let web = webIn(DriveController.shared.view) else { say("no web"); say("DONE"); return }
             @MainActor func js(_ s: String) async -> String {
                 do { return String(describing: try await web.callAsyncJavaScript(s, arguments: [:], in: nil, contentWorld: .page) ?? "nil") } catch { return "\(error)" }
@@ -43,28 +51,35 @@ final class Base: UIViewController {
             await wait(5)
             say("state " + (await js("return JSON.stringify(__s())"))); say("ins " + (await js("var c=getComputedStyle(document.querySelector('#ins'));return [c.paddingTop,c.paddingBottom,innerWidth,innerHeight].join()")))
             await shot("free")
-            say("click " + (await js("document.querySelector('[data-do=find]').click();var q=document.querySelector('#q');q.value='東京スカイツリー';q.dispatchEvent(new Event('input',{bubbles:true}));return 1"))); await wait(5)
-            say("found " + (await js("return document.querySelector('#fl').innerText.slice(0,300)"))); await shot("find")
-            _ = await js("document.querySelector('[data-hit=\"0\"]').click()"); await wait(7)
-            say("pick " + (await js("return document.querySelector('.opt').innerText"))); await shot("pick")
-            _ = await js("document.querySelector('[data-do=start]').click()"); await wait(5)
-            say("nav " + (await js("return JSON.stringify(__s())+document.querySelector('.nav').innerText"))); await shot("nav")
-            _ = await js("document.querySelector('[data-do=end]').click()"); await wait(2)
-            func again(_ by: String) async { _ = await js("document.querySelector('[data-do=find]').click();document.querySelector('[data-rec=\"0\"]').click()"); await wait(4); _ = await js("document.querySelector('[data-by=\(by)]').click()"); await wait(7); say("\(by) " + (await js("return JSON.stringify(__s())+document.querySelector('.opt').innerText"))); await shot(by) }
-            await again("walk"); _ = await js("document.querySelector('[data-do=start]').click()"); await wait(5); say("walking " + (await js("return JSON.stringify(__s())+document.querySelector('.nav').innerText+' / '+document.querySelector('.eta').innerText"))); await shot("walking"); await wait(4); await shot("walking2")
-            _ = await js("document.querySelector('[data-do=end]').click()"); await wait(2)
-            await again("rail"); _ = await js("document.querySelector('[data-opt=\"1\"]').click()"); await wait(5); say("bus " + (await js("return document.querySelector('.opt').innerText"))); _ = await js("document.querySelector('[data-opt=\"0\"]').click()"); await wait(1)
-            _ = await js("document.querySelector('[data-do=addplan]').click();document.querySelector('[data-do=norikae]').click()"); await wait(1)
-            _ = await js("document.querySelector('[data-do=tostop]').click()"); await wait(6); say("tostop " + (await js("return JSON.stringify(__s())+document.querySelector('.nav')?.innerText+' / '+document.querySelector('.eta')?.innerText"))); await shot("tostop")
-            say("back0 " + (await js("document.querySelector('[data-do=end]').click();return JSON.stringify(__s())"))); await wait(2); _ = await js("document.querySelector('[data-do=cancel]').click()"); await wait(2)
-            _ = await js("document.querySelector('[data-view=go]').click()"); await wait(8); say("go " + (await js("return document.querySelector('.hero').innerText+' | '+document.querySelector('.pan').innerText"))); await shot("go")
-            _ = await js("document.querySelector('[data-mean=rail]').click()"); await wait(7); say("gorail " + (await js("return document.querySelector('.hero').innerText+' | '+document.querySelector('.pan').innerText"))); await shot("gorail")
-            say("back1 \(DriveController.shared.goBack())"); await wait(1.5); say("back2 \(DriveController.shared.goBack())")
-            _ = await js("document.querySelector('[data-mus=open]').click()"); await wait(4); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); await shot("music")
-            EdgeAppHost.top?.close(); await wait(2); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); await shot("after")
-            _ = await js("document.querySelector('[data-do=day]').click()"); await wait(3); await shot("day")
+            let S = "JSON.stringify(__s())"
+            func tap(_ q: String) async { let r = await js("var e=document.querySelector('\(q)');e&&e.click();return e?1:0"); if r != "1" { say("MISSING \(q)") } }
+            func opt() async -> String { await js("return document.querySelector('.opt')?.innerText.slice(0,500)") }
+            await tap("[data-cat=\"0\"]"); await wait(6); say("cat " + (await opt())); await shot("cat")
+            await tap("[data-pin]"); await wait(5); say("place " + (await opt())); await shot("place")
+            say("b1 \(DriveController.shared.goBack())"); await wait(2.5); say(await js("return \(S)")); say("b2 \(DriveController.shared.goBack())"); await wait(2.5); say(await js("return \(S)"))
+            _ = await js("document.querySelector('[data-do=find]').click();var q=document.querySelector('#q');q.value='東京スカイツリー';q.dispatchEvent(new Event('input',{bubbles:true}));return 1"); await wait(5)
+            say("found " + (await js("return document.querySelector('#fl').innerText.slice(0,200)"))); await shot("find")
+            await tap("[data-hit=\"0\"]"); await wait(4); await tap("[data-do=route]"); await wait(7)
+            say("pick " + (await opt())); await shot("pick")
+            await tap("[data-do=start]"); await wait(9)
+            say("nav " + (await js("return \(S)+document.querySelector('.nav')?.innerText"))); await shot("nav"); await tap("[data-do=grow]"); await wait(3); await shot("navbig")
+            await tap("[data-do=end]"); await wait(2)
+            func again(_ by: String) async { await tap("[data-do=find]"); await tap("[data-rec=\"0\"]"); await wait(3); await tap("[data-do=route]"); await wait(3); await tap("[data-by=\(by)]"); await wait(7); say("\(by) " + (await js("return \(S)")) + (await opt())); await shot(by) }
+            await again("walk"); await tap("[data-do=start]"); await wait(6); say("walking " + (await js("return \(S)+document.querySelector('.nav')?.innerText+' / '+document.querySelector('.eta')?.innerText"))); await shot("walking")
+            await tap("[data-do=end]"); await wait(2)
+            await again("rail"); _ = await js("document.querySelector('.bd').scrollTop=330"); await wait(1); await shot("rail2")
+            await tap("[data-do=addplan]"); await tap("[data-do=norikae]"); await wait(1)
+            await tap("[data-do=tostop],[data-do=tolast]"); await wait(6); say("tostop " + (await js("return \(S)")))
+            await tap("[data-do=end]"); await wait(2); await tap("[data-do=cancel]"); await wait(2)
+            _ = await js("__drive(['view',{k:'park'}])"); await wait(1.5); await shot("park0"); await tap("[data-do=parkhere]"); await wait(6); say("park " + (await opt())); await tap("[data-do=rate]"); await wait(1); await tap("[data-rs=night]"); await tap("[data-cap=h]"); await shot("rate")
+            await tap("[data-do=ratesave]"); await wait(1); await tap("[data-lv=\"15\"]"); await wait(2); say("fee " + (await opt())); await shot("park")
+            _ = await js("__drive(['view',{k:'run'}])"); await wait(2); await tap("[data-do=d3]"); await wait(5); await shot("d3"); await tap("[data-do=d3]"); await wait(2)
+            _ = await js("__drive(['view',{k:'go'}])"); await wait(8); say("go " + (await js("return document.querySelector('.hero')?.innerText+' | '+document.querySelector('.pan')?.innerText"))); await shot("go")
+            say("back1 \(DriveController.shared.goBack())"); await wait(2.5); say("back2 \(DriveController.shared.goBack())")
+            DriveController.shared.openMusic?(); await wait(3); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); EdgeAppHost.top?.close(); await wait(2); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)")
+            await tap("[data-do=day]"); await wait(3); await shot("day")
             if let s = view.window?.windowScene { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { say("rot \($0)") } }
-            await wait(4); await shot("land"); say("land " + (await js("return [innerWidth,innerHeight,JSON.stringify(__s())].join()")))
+            await wait(4); await tap("[data-cat=\"0\"]"); await wait(5); await shot("land"); say("land " + (await js("return [innerWidth,innerHeight,\(S)].join()")))
             say("DONE")
         }
     }
