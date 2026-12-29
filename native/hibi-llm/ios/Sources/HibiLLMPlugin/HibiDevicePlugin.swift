@@ -393,7 +393,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
                 if app == "jam" { EdgeWebController.jam.setURL(page) }
-                if app == "drive" { DriveController.shared.events = events }
+                if app == "drive" {
+                    let d = DriveController.shared
+                    d.norikae = call.getString("norikae").flatMap { URL(string: $0) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+                    if d.toHibi == nil { d.toHibi = { [weak self] o in self?.notifyListeners("drive", data: o) } }
+                    d.events = events
+                }
                 if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
                 for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target { h.close(to: target == nil ? rect : nil) }
                 guard let t = target else { return false }

@@ -22,6 +22,11 @@ public struct Seg: Equatable {
 public final class Composer {
     public let kanji: Kanji
     public let mixer = Mixer()
+    /// 候補の好み。変わったら habitChanged
+    public var habit = Habit() { didSet { if habit != oldValue { habitChanged = true } } }
+    public var habitChanged = false
+    /// 覚えてよいか（設定）
+    private let learns: Bool
     /// 直せる語の数（これより前は忘れる）
     private let keep = 14
     private var done: [Seg] = []
@@ -36,7 +41,7 @@ public final class Composer {
     public var plans: [KeysConfig.Plan] = []
     public var now: () -> Date = { Date() }
 
-    public init(memory: URL?) { kanji = Kanji(memory: memory) }
+    public init(memory: URL?) { learns = memory != nil; kanji = Kanji(memory: memory) }
 
     public var segs: [Seg] { done + liveSegs + after }
     /// 本文に入っているはずの字
@@ -114,8 +119,8 @@ public final class Composer {
             if last { while let c = k.last, c.isASCII, c.isLetter { rest = String(c) + rest; k.removeLast() } }
             if !k.isEmpty {
                 let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ")
-                out += r.clauses.map { Seg(kana: $0.kana, text: $0.text, latin: false, from: $0.from) }
-                if last, rest.isEmpty { guesses = r.more.filter { $0.text != r.clauses.map(\.text).joined() }; tail = k }
+                out += r.clauses.map { liked($0) }
+                if last, rest.isEmpty { guesses = habit.sort(r.more.filter { $0.text != r.clauses.map(\.text).joined() }); tail = k }
                 if out.last?.latin == false { out[out.count - 1].raw = runRaw }
             }
             if !rest.isEmpty { out.append(Seg(kana: rest, text: rest, latin: true)) }
@@ -128,6 +133,33 @@ public final class Composer {
         liveSegs = out
     }
 
+    /// 打っているあいだに出す字。減らす・出さないにした言葉なら、次の候補にする
+    private func liked(_ c: Kanji.Clause) -> Seg {
+        if c.text != c.kana, habit.avoids(c.text), let p = kanji.options(c.kana).first(where: { !habit.avoids($0.text) }) { return Seg(kana: c.kana, text: p.text, latin: false, from: p.from) }
+        return Seg(kana: c.kana, text: c.text, latin: false, from: c.from)
+    }
+    /// 候補を長押しして選ぶこと
+    public enum Wish { case less, more, never, forget }
+    public func wish(_ w: Wish, _ p: Pick) {
+        switch w {
+        case .less: habit.setLess(p.text, true)
+        case .more: habit.setLess(p.text, false)
+        case .never: habit.setNever(p.text, true); if let c = p.from { kanji.forget(c) }
+        case .forget: habit.drop(p.text); if let c = p.from { kanji.forget(c) }
+        }
+        fresh()
+        // もう決まった語として入っているなら、次の候補に替える
+        if at >= 0, at < done.count, !done[at].latin, done[at].text == p.text, habit.avoids(p.text) {
+            let s = done[at], n = habit.sort(kanji.options(s.kana), keep: [s.kana, s.kana.kata]).first { $0.text != p.text && !habit.avoids($0.text) }
+            if let n { done[at].text = n.text; done[at].from = n.from; done[at].picked = false }
+        }
+    }
+    /// 出さないにした言葉を、また出す
+    public func allow(_ t: String) { habit.setNever(t, false); fresh() }
+    /// 覚えたことをすべて消す（「出さない」は残す）
+    public func forgetAll() { kanji.forget(); mixer.taught = []; habit.clear(); fresh() }
+    private func fresh() { if !solid.isEmpty || !raw.isEmpty { rebuild() } }
+
     // ---- 直す
     /// i 番目の語の候補
     public func options(_ i: Int) -> [Pick] {
@@ -136,11 +168,11 @@ public final class Composer {
         if s.latin {
             var o = [Pick(s.text)]; let r = s.raw.isEmpty ? s.kana : s.raw
             guard r.allSatisfy({ $0.isASCII && $0.isLetter }) else { return o }
-            if let k = kana(r) { o += kanji.options(k).prefix(12) }
+            if let k = kana(r) { o += habit.sort(kanji.options(k), keep: [k, k.kata]).prefix(12) }
             for t in [r, r.capitalized, r.uppercased()] where !o.contains(Pick(t)) { o.append(Pick(t)) }
             return o
         }
-        var o = kanji.options(s.kana)
+        var o = habit.sort(kanji.options(s.kana), keep: [s.kana, s.kana.kata])
         if !o.contains(Pick(s.text)) { o.insert(Pick(s.text, s.from), at: 0) }
         let ex = Extras.dates(s.kana, now: now()) + Extras.plans(s.kana, plans, now: now())
         o.insert(contentsOf: ex.map { Pick($0) }, at: min(1, o.count))
@@ -161,7 +193,7 @@ public final class Composer {
     public func pick(_ i: Int, _ p: Pick) {
         guard i >= 0, i <= at else { return }
         let teach = liveSegs.count == 1 && i == at && p.text == raw && raw.count >= 3 && raw == raw.lowercased() ? raw : nil
-        let was = segs[i]
+        let was = segs[i]; habit.chose(p.text)
         freeze(upTo: i)
         if let teach { mixer.taught.insert(teach) }
         var s = done[i]; s.text = p.text; s.from = p.from; s.fixed = true; s.picked = p.from != nil
@@ -171,7 +203,7 @@ public final class Composer {
     /// 続きの予測を選ぶ
     public func guess(_ p: Pick) {
         guard !tail.isEmpty else { return }
-        let cl = kanji.split(p); var cut = tail.count
+        habit.chose(p.text); let cl = kanji.split(p); var cut = tail.count
         while cut > 0, let l = liveSegs.last { cut -= l.kana.count; liveSegs.removeLast() }
         done += liveSegs.map { var s = $0; s.fixed = true; return s }
         done += cl.map { Seg(kana: $0.kana, text: $0.text, latin: false, fixed: true, from: $0.from, picked: true) }
@@ -184,7 +216,7 @@ public final class Composer {
         guard n != segs[i].kana.count else { return }
         freeze(upTo: i + 1)
         let two = [String(all[..<n]), String(all[n...])].filter { !$0.isEmpty }.map { k -> Seg in
-            let p = kanji.options(k).first; return Seg(kana: k, text: p?.text ?? k, latin: false, fixed: true, from: p?.from)
+            let p = habit.sort(kanji.options(k), keep: [k, k.kata]).first; return Seg(kana: k, text: p?.text ?? k, latin: false, fixed: true, from: p?.from)
         }
         done.replaceSubrange(i...(i + 1), with: two)
     }
@@ -192,7 +224,7 @@ public final class Composer {
     public func cut(_ i: Int, at n: Int) {
         guard i >= 0, i <= at, !segs[i].latin, n > 0, n < segs[i].kana.count else { return }
         let all = Array(segs[i].kana); freeze(upTo: i)
-        done.replaceSubrange(i...i, with: [String(all[..<n]), String(all[n...])].map { k in let p = kanji.options(k).first; return Seg(kana: k, text: p?.text ?? k, latin: false, fixed: true, from: p?.from) })
+        done.replaceSubrange(i...i, with: [String(all[..<n]), String(all[n...])].map { k in let p = habit.sort(kanji.options(k), keep: [k, k.kata]).first; return Seg(kana: k, text: p?.text ?? k, latin: false, fixed: true, from: p?.from) })
     }
 
     /// i 番目までを動かないようにする。そのあとは、続けて打てるように残す
@@ -217,9 +249,16 @@ public final class Composer {
     private var dropped = ""
     /// 直せなくなった（前のほうの）字
     public func takeDropped() -> String { defer { dropped = "" }; return dropped }
-    private func learn(_ s: some Collection<Seg>) { kanji.learn(s.filter(\.picked).compactMap(\.from)) }
+    /// 自分で選んだ言葉は、すぐ覚える。そのまま使った漢字は、3回使ったら覚える
+    private func learn(_ s: some Collection<Seg>) {
+        guard learns else { return }
+        kanji.learn(s.filter { x in
+            if x.picked { return true }
+            return x.from != nil && !x.latin && x.ruby != nil && !habit.avoids(x.text) && habit.use(x.text)
+        }.compactMap(\.from))
+    }
     /// ここまでで一区切り（場所を動かした・送った・閉じた）
     public func settle() {
-        learn(done + after); done = []; after = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
+        learn(done + liveSegs + after); done = []; after = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
     }
 }

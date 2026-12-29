@@ -15,7 +15,7 @@ final class KeyboardController: UIInputViewController {
     private static weak var last: KeyboardController?
     private var maker: Composer? { Self.made?.c }
     private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); Self.made = (c, config.learn != false); return c }
-    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
+    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), list = PickList(), menu = HoldMenu(), more = UIButton(type: .system), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
     private var tall: NSLayoutConstraint!
     /// いま本文に入っている（とこちらが思っている）字
     private var shown = ""
@@ -37,18 +37,21 @@ final class KeyboardController: UIInputViewController {
     private var alone = UserDefaults.standard.bool(forKey: "alone"), used = false
     private let swap = UIButton(type: .system)
     private var canSwap: Bool { pad.home == .kana && (pad.page == .kana || pad.page == .digits) && Shape(config).w < 0.99 }
+    /// 候補の一覧を出しているか
+    private var listing = false
     private static let least: CGFloat = 0.62, most: CGFloat = 0.88
     override func loadView() { let v = ClickView(frame: CGRect(x: 0, y: 0, width: 390, height: 312), inputViewStyle: .default); v.allowsSelfSizing = false; view = v }
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
         ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; card.layer.addSublayer(ground); box.addSubview(card)
-        for v in [photo, shade, pad, segBar, pickBar, panel, ok] as [UIView] { card.addSubview(v) }
+        for v in [photo, shade, pad, segBar, pickBar, panel, list, more, ok] as [UIView] { card.addSubview(v) }
         let own = UserDefaults.standard; if let s = own.object(forKey: "scale") as? Double, s < 1 { scale = min(max(CGFloat(s), Self.least), Self.most) }; right = own.object(forKey: "right") as? Bool ?? true
         for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
         move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
         grow.addAction(UIAction { [weak self] _ in self?.resize(1) }, for: .touchUpInside)
-        pad.accessibilityIdentifier = "pad"; swap.isHidden = true; card.addSubview(swap)
+        pad.accessibilityIdentifier = "pad"; swap.isHidden = true; card.addSubview(swap); card.addSubview(menu); list.isHidden = true; more.isHidden = true
+        more.addAction(UIAction { [weak self] _ in guard let self else { return }; self.open(list: !self.listing) }, for: .touchUpInside)
         swap.addAction(UIAction { [weak self] _ in guard let self else { return }; self.show(alone: !self.alone) }, for: .touchUpInside)
         pad.pinch = { [weak self] r, end in
             guard let self else { return }
@@ -79,7 +82,9 @@ final class KeyboardController: UIInputViewController {
             self.redraw() }
         segBar.move = { [weak self] i, n, _ in guard let self, self.intact() else { return }; if i + 1 > self.composer.at { self.seek(i + 1) }; self.composer.move(i, to: n); self.sel = nil; self.apply() }
         segBar.cut = { [weak self] i, n in guard let self, self.intact() else { return }; if i > self.composer.at { self.seek(i) }; self.composer.cut(i, at: n); self.sel = nil; self.apply() }
-        pickBar.tap = { [weak self] in self?.choose($0) }
+        pickBar.tap = { [weak self] in self?.choose($0) }; pickBar.hold = { [weak self] in self?.hold($0) }
+        list.tap = { [weak self] in self?.choose($0) }; list.hold = { [weak self] in self?.hold($0) }
+        list.allow = { [weak self] s in guard let self else { return }; self.guardText(); self.composer.allow(s); self.keepHabit(); self.apply() }
         panel.close = { [weak self] in self?.panel.isHidden = true; self?.pad.isHidden = false }
         panel.del = { [weak self] in self?.key(.del, "", 0) }
         panel.put = { [weak self] s in guard let self else { return }; self.guardText(); self.composer.typePlain(s); self.apply() }
@@ -89,8 +94,30 @@ final class KeyboardController: UIInputViewController {
         let lib = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?.appendingPathComponent("keys-memory", isDirectory: true)
         let c = Composer(memory: config.learn == false ? nil : lib); c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? []
         c.mixer.taught = Set(UserDefaults.standard.stringArray(forKey: "taught") ?? [])
+        if let d = UserDefaults.standard.data(forKey: "habit"), let h = try? JSONDecoder().decode(Habit.self, from: d) { c.habit = h; c.habitChanged = false }
         return c
     }
+    private func keepHabit() {
+        guard let c = maker, c.habitChanged else { return }; c.habitChanged = false
+        if let d = try? JSONEncoder().encode(c.habit) { UserDefaults.standard.set(d, forKey: "habit") }
+    }
+    private func open(list on: Bool) {
+        guard on != listing else { return }; listing = on; if on { list.top() }
+        list.isHidden = !on; pad.isHidden = on || !panel.isHidden; redraw(); arrange()
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        (on ? list : pad).alpha = 0; UIView.animate(withDuration: 0.16, delay: 0, options: [.allowUserInteraction]) { self.list.alpha = 1; self.pad.alpha = 1 }
+    }
+    /// 候補の長押し：減らす・出さない・忘れる
+    private func hold(_ n: Int) {
+        guard maker?.isEmpty == false, n < offered.count else { return }
+        let p = offered[n], c = composer, low = c.habit.isLess(p.text), i = sel ?? c.at, plain = c.segs.indices.contains(i) && c.segs[i].kana == p.text
+        func go(_ w: Composer.Wish) -> () -> Void { { [weak self] in guard let self else { return }; self.guardText(); self.composer.wish(w, p); self.keepHabit(); self.apply() } }
+        var a: [(String, String, () -> Void)] = [(low ? "減らすのをやめる" : "表示を減らす", low ? "arrow.up" : "arrow.down", go(low ? .more : .less))]
+        if !plain { a.append(("出さない", "eye.slash", go(.never))) } // よみのままの字は、なくなると困るので出さない
+        if config.learn != false { a.append(("覚えたことを忘れる", "arrow.counterclockwise", go(.forget))) }
+        hap?.impactOccurred(); menu.show(p.text, pad.look, dark: overlay, a)
+    }
+    private var overlay: Bool { config.look == "dark" ? true : config.look == "light" ? false : textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark }
 
     // ---- 設定（ひび手帳が App Group に書いたもの。読めないときは前に読めたもの）
     private func load() {
@@ -98,7 +125,7 @@ final class KeyboardController: UIInputViewController {
         fetch(own)
         let was = config
         if let d = own.data(forKey: "config"), let c = try? JSONDecoder().decode(KeysConfig.self, from: d) { config = c }
-        if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); if config.forget != nil { composer.kanji.forget(); composer.mixer.taught = [] } }
+        if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); composer.forgetAll(); keepHabit() }
         if let m = Self.made, was != config { let c = m.c; if m.learn != (config.learn != false) { settle(); Self.made = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
         photo.image = config.photo == true ? picture() : nil
         pad.home = config.layout == "qwerty" ? .roman : .kana; fit()
@@ -142,7 +169,7 @@ final class KeyboardController: UIInputViewController {
         let g = l.ground; CATransaction.begin(); CATransaction.setDisableActions(true); ground.isHidden = g.isEmpty
         if let a = g.first { ground.colors = (g.count > 1 ? g : [a, a]).map(\.cgColor); let t = (config.skin?.ang ?? 0) * .pi / 180, x = -sin(t) / 2, y = cos(t) / 2; ground.startPoint = CGPoint(x: 0.5 - x, y: 0.5 - y); ground.endPoint = CGPoint(x: 0.5 + x, y: 0.5 + y) }
         CATransaction.commit()
-        pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l
+        pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l; list.look = l; more.tintColor = l.ink; list.backgroundColor = photo.image == nil ? .clear : ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(0.62)
         photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
         move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
         // 小さくしたときの余白は、うしろが透けるように、色はキーのある面だけに塗る
@@ -156,7 +183,7 @@ final class KeyboardController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
     override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
-    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); if Self.last === self || Self.last == nil { settle() } }
+    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); menu.hide(); open(list: false); if Self.last === self || Self.last == nil { settle() } }
     override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); photo.image = nil }
     private func start() {
         switch textDocumentProxy.keyboardType ?? .default {
@@ -188,8 +215,11 @@ final class KeyboardController: UIInputViewController {
         if !live { let small = 1 - (1 - scale) * 0.5; tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) * small + 4 }
         photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
-        let on = canSwap, left = config.left == true, e: CGFloat = on ? 44 : 0
-        pickBar.frame = CGRect(x: left ? e : 0, y: top + barH, width: b.width - e, height: pickH)
+        // 右端：打っているあいだは ⌄（候補の一覧）。横の欄のボタンが右のときは、同じ場所を打っていないあいだに使う
+        let left = config.left == true, full = !more.isHidden, on = canSwap && !listing && (left || !full), l: CGFloat = on && left ? 44 : 0, r0: CGFloat = full || (on && !left) ? 44 : 0
+        pickBar.isHidden = listing; pickBar.frame = CGRect(x: l, y: top + barH, width: b.width - l - r0, height: pickH)
+        more.frame = CGRect(x: b.width - 46, y: top + barH - 3, width: 44, height: 44); more.setImage(Self.sign(listing ? "chevron.up" : "chevron.down"), for: .normal); more.accessibilityLabel = listing ? "候補をたたむ" : "候補をぜんぶ見る"
+        list.frame = CGRect(x: 0, y: top + barH - 4, width: b.width, height: max(b.height - top - barH + 4, 0)); menu.frame = b
         swap.isHidden = !on; swap.frame = CGRect(x: left ? 0 : b.width - 44, y: top + barH - 3, width: 44, height: 44)
         if on { swap.setImage(Self.sign(left ? "sidebar.left" : "sidebar.right"), for: .normal); swap.accessibilityLabel = alone ? "横の欄を出す" : "横の欄をしまう" }
         let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r
@@ -216,7 +246,7 @@ final class KeyboardController: UIInputViewController {
         if n > 0, down.count > 1 { textDocumentProxy.adjustTextPosition(byCharacterOffset: down[0].utf16.count + 1 + min(col, down[1].utf16.count)) }
     }
     private func guardText() { if Date().timeIntervalSince(edited) > 0.4, !intact() { settle() } }
-    private func settle() { maker?.settle(); shown = ""; rest = ""; sel = nil; cyc = nil }
+    private func settle() { maker?.settle(); keepHabit(); shown = ""; rest = ""; sel = nil; cyc = nil }
     private func apply() {
         let gone = composer.takeDropped(), text = composer.head, want = gone + text
         let a = Array(shown), b = Array(want); var i = 0
@@ -236,18 +266,21 @@ final class KeyboardController: UIInputViewController {
         let c = maker, s = c?.segs ?? []
         if let i = sel, i >= s.count { sel = nil }
         segBar.set(s, sel: sel, at: c?.at ?? -1); ok.isHidden = s.isEmpty
-        if s.isEmpty { offered = []; guessCount = 0; let p = Array((config.phrases ?? []).prefix(8)); pickBar.set(p); pad.picks = p; return }
-        let i = sel ?? c?.at ?? -1; guard i >= 0 else { offered = []; guessCount = 0; pickBar.set([]); pad.picks = []; return }
+        if s.isEmpty { offered = []; showMore(false); guessCount = 0; let p = Array((config.phrases ?? []).prefix(8)); pickBar.set(p); pad.picks = p; return }
+        let i = sel ?? c?.at ?? -1; guard i >= 0 else { offered = []; showMore(false); guessCount = 0; pickBar.set([]); pad.picks = []; return }
         let g = sel == nil ? Array((c?.guesses ?? []).prefix(6)) : [], o = c?.options(i) ?? []
         guessCount = g.count; offered = g + o; pad.picks = Array(offered.prefix(4).map(\.text))
-        pickBar.set(offered.map(\.text), on: g.count + (o.firstIndex { $0.text == s[i].text } ?? -99))
+        let names = offered.map(\.text), on = g.count + (o.firstIndex { $0.text == s[i].text } ?? -99)
+        showMore(true); pickBar.set(Array(names.prefix(40)), on: on); if listing { list.set(names, on: on, never: c?.habit.never ?? []) }
     }
+    /// ⌄ を出す・しまう
+    private func showMore(_ on: Bool) { menu.hide(); if !on { open(list: false) }; if more.isHidden == on { more.isHidden = !on; arrange() } }
     private func choose(_ n: Int) {
         guard intact() || Date().timeIntervalSince(edited) < 0.4 else { settle(); redraw(); return }
         if composer.isEmpty { if let p = config.phrases, n < p.count { composer.typePlain(p[n]); apply() }; return }
         guard n < offered.count else { return }
         if n < guessCount { composer.guess(offered[n]) } else { composer.pick(sel ?? composer.at, offered[n]); UserDefaults.standard.set(Array(composer.mixer.taught), forKey: "taught") }
-        sel = nil; apply()
+        sel = nil; keepHabit(); open(list: false); apply()
     }
 
     // ---- キー
@@ -291,7 +324,7 @@ final class KeyboardController: UIInputViewController {
         case .edit(let i): edit(i)
         case .page(let p): pad.shift = 0; pad.page = p; box.setNeedsLayout()
         case .panel:
-            let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; panel.isHidden = false; pad.isHidden = true; panel.draw()
+            let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; open(list: false); panel.isHidden = false; pad.isHidden = true; panel.draw()
         }
     }
     private static let rounds: [String: [String]] = ["あ": "あいうえおぁぃぅぇぉ", "た": "たちつてとっ", "や": "やゆよゃゅょ", "わ": "わをんゎー〜"].mapValues { $0.map { String($0) } }
