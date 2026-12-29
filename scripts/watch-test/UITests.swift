@@ -17,6 +17,28 @@ final class MuUITests: XCTestCase {
     func start() { continueAfterFailure = true; app.launch(); sleep(6); tell("music"); if state().contains("watch=true") { return }; for n in 1...3 { drag((0.0, 0.45), (0.85, 0.45)); sleep(3); if ((try? String(contentsOfFile: "/tmp/mu/state.txt", encoding: .utf8)) ?? "").contains("watch=true") { if n > 1 { say("EDGE took \(n)") }; break } }; tell("opened by edge") }
     override func tearDown() { say("\(name) alive=\(app.state == .runningForeground)"); app.terminate() }
 
+    func testCopy() {
+        continueAfterFailure = true; app.launchArguments = ["-yoi"]; app.launch(); sleep(14); shot("page")
+        let glass = app.buttons.matching(NSPredicate(format: "label CONTAINS '検索'")).firstMatch
+        for b in app.buttons.allElementsBoundByIndex.prefix(30) { say("btn \(b.label) \(b.frame)") }
+        if glass.exists { glass.tap() } else { p(0.6, 0.92).tap() }
+        sleep(4); shot("open")
+        let f = app.textFields.firstMatch
+        func value() -> String { "\(f.value ?? "")" }
+        func menu() -> String { app.menuItems.allElementsBoundByIndex.map(\.label).joined(separator: "/") }
+        guard f.waitForExistence(timeout: 5) else { say("NO FIELD"); return }
+        say("value \(value()) menu=\(menu())")
+        f.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(2); shot("tap1"); say("tap1 menu=\(menu())")
+        let copy = app.menuItems.matching(NSPredicate(format: "label == 'コピー' OR label == 'Copy'")).firstMatch
+        if copy.exists { copy.tap(); sleep(1); say("menu copy ok") }
+        f.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(2); shot("tap2"); say("tap2 menu=\(menu())")
+        f.typeText("X"); sleep(1); say("caret: \(value())"); shot("typed")
+        let c = app.buttons["yoi.copy"]; say("copy button \(c.exists) \(c.frame)"); if c.exists { c.tap(); usleep(500_000); shot("copied"); tell("copied") }
+        app.buttons["消去"].tap(); sleep(1); say("cleared: \(value())"); shot("cleared")
+        let q = app.descendants(matching: .any)["yoi.paste"]; say("paste button \(q.exists) \(q.frame)"); if q.exists { q.tap(); sleep(2); say("pasted: \(value())"); shot("pasted"); say("alerts \(app.alerts.count)") }
+        XCUIDevice.shared.appearance = .light; sleep(2); shot("light")
+    }
+
     func testVideo() {
         start(); sleep(12); tell("front"); shot("front"); app.swipeUp(); sleep(4); shot("front-down"); app.swipeUp(); app.swipeUp(); sleep(4); shot("front-more"); tell("rows")
         p(0.5, 0.0).tap(); tap("野球"); sleep(5); shot("genre"); app.swipeUp(); sleep(2); shot("genre-down"); app.swipeUp(); app.swipeUp(); app.swipeUp(); sleep(4); tell("genre more"); tap("音楽"); sleep(4)

@@ -30,7 +30,7 @@ final class Base: UIViewController {
         super.viewDidLoad(); view.backgroundColor = .systemIndigo
         for k in ["wa.genres", "wa.searches", "wa.going", "wa.later", "wa.order", "wa.seen", "wa.asFeed"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); EdgeApps.watch.open(vc: self)
+            try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); if ProcessInfo.processInfo.arguments.contains("-yoi") { OrbitEmbed.embedded = true; EdgeApps.openInYoi(URL(string: "http://localhost:8777/item/?number=131010114454&from=list_online_details_page")!, vc: self); while true { try? await Task.sleep(for: .milliseconds(200)); try? "clip=\(UIPasteboard.general.changeCount) has=\(UIPasteboard.general.hasStrings)".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8) } }; EdgeApps.watch.open(vc: self)
             while true {
                 try? await Task.sleep(for: .milliseconds(200))
                 if !mocked, let m = WaHost.model { mocked = true; m.film.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }

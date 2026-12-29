@@ -1,11 +1,11 @@
-name: Watch UI test
+name: Yoi UI test
 on:
   push:
-    branches: [claude/watch-test]
+    branches: [claude/yoi-test]
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testLook","testChannel","testHistory","testTalk2"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testCopy"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -32,6 +32,7 @@ jobs:
           for i in $(seq 1 40); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
           ( sleep 45; for i in $(seq 1 14); do sleep 14; echo "-- $(date +%T)"; ps -Ao %cpu,rss,comm -r | grep -v "Broken\|ps \|%CPU" | head -5 | awk '{n=split($3,a,"/"); print "cpu",$1,"mb",int($2/1024),a[n]}'; done ) > /tmp/cpu.txt 2>&1 &
           ( sleep 80; for i in 1 2 3 4; do Q=$(pgrep -x MuUI | head -1); [ -n "$Q" ] && sample $Q 2 -file /tmp/smp$i.txt >/dev/null 2>&1; sleep 25; done ) &
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false; mkdir -p /tmp/www/item; echo '<!doctype html><meta name=viewport content="width=device-width"><body style="font:20px sans-serif;background:#b66"><h1>sample page</h1>' > /tmp/www/item/index.html; (cd /tmp/www && python3 -m http.server 8777 >/dev/null 2>&1) &
           xcodebuild test-without-building -project MuUI.xcodeproj -scheme MuUI -destination "id=$D" -derivedDataPath dd $(for t in ${{ matrix.tests }}; do echo -only-testing:MuUITests/MuUITests/$t; done) > test.log 2>&1 || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/mu/log.txt || true
