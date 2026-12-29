@@ -266,7 +266,7 @@ final class KeyboardController: UIInputViewController {
         let c = maker, s = c?.segs ?? []
         if let i = sel, i >= s.count { sel = nil }
         segBar.set(s, sel: sel, at: c?.at ?? -1); ok.isHidden = s.isEmpty
-        if s.isEmpty { offered = []; showMore(false); guessCount = 0; let p = Array((config.phrases ?? []).prefix(8)); pickBar.set(p); pad.picks = p; return }
+        if s.isEmpty { offered = []; showMore(false); guessCount = 0; pickBar.set([]); pad.picks = []; return } // 何も打っていないときは、何も出さない
         let i = sel ?? c?.at ?? -1; guard i >= 0 else { offered = []; showMore(false); guessCount = 0; pickBar.set([]); pad.picks = []; return }
         let g = sel == nil ? Array((c?.guesses ?? []).prefix(6)) : [], o = c?.options(i) ?? []
         guessCount = g.count; offered = g + o; pad.picks = Array(offered.prefix(4).map(\.text))
@@ -277,7 +277,7 @@ final class KeyboardController: UIInputViewController {
     private func showMore(_ on: Bool) { menu.hide(); if !on { open(list: false) }; if more.isHidden == on { more.isHidden = !on; arrange() } }
     private func choose(_ n: Int) {
         guard intact() || Date().timeIntervalSince(edited) < 0.4 else { settle(); redraw(); return }
-        if composer.isEmpty { if let p = config.phrases, n < p.count { composer.typePlain(p[n]); apply() }; return }
+        if composer.isEmpty { return }
         guard n < offered.count else { return }
         if n < guessCount { composer.guess(offered[n]) } else { composer.pick(sel ?? composer.at, offered[n]); UserDefaults.standard.set(Array(composer.mixer.taught), forKey: "taught") }
         sel = nil; keepHabit(); open(list: false); apply()

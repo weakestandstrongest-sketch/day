@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import WebKit
 
 func say(_ t: String) {
@@ -40,8 +41,11 @@ final class Base: UIViewController {
                 for _ in 0..<200 where !h.isOpen { await wait(0.05) }
                 say("\(name) returned \(Int(back * 1000))ms open \(h.isOpen) \(Int((CACurrentMediaTime() - t) * 1000))ms")
             }
-            await opening(EdgeApps.music, "music"); await wait(1); await shot("mu"); EdgeApps.music.close(to: r); await wait(1.2)
-            await opening(EdgeApps.music, "music2"); await wait(0.6); EdgeApps.music.close(to: r); await wait(1.2); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)")
+            // 曲の並びを先に入れておく（YouTube にはつながない）
+            OrbitEmbed.embedded = true
+            let songs = (0..<14).map { n in var i = MuItem(); i.id = "test\(n)"; i.title = ["夜明けの環状線", "海沿いのサービスエリア", "Slow Exit", "雨上がりの料金所"][n % 4] + " \(n + 1)"; i.artists = [.init(name: "見本の歌手", id: "")]; i.dur = 214; return i }
+            OrbitEmbed.defaults.set(try? JSONEncoder().encode(songs), forKey: "mu.queue"); OrbitEmbed.defaults.set(2, forKey: "mu.index")
+            OrbitEmbed.defaults.set(["ドライブ 洋楽", "作業用"], forKey: "mu.searches")
             await opening(EdgeApps.drive, "drive")
             guard let web = webIn(DriveController.shared.view) else { say("no web"); say("DONE"); return }
             @MainActor func js(_ s: String) async -> String {
@@ -50,45 +54,26 @@ final class Base: UIViewController {
             for _ in 0..<60 { if await js("return window.__ok?1:0") == "1" { break }; await wait(0.5) }
             await wait(5)
             say("state " + (await js("return JSON.stringify(__s())"))); say("ins " + (await js("var c=getComputedStyle(document.querySelector('#ins'));return [c.paddingTop,c.paddingBottom,innerWidth,innerHeight].join()")))
-            await shot("free")
-            let S = "JSON.stringify(__s())"
             @MainActor func tap(_ q: String) async { let r = await js("var e=document.querySelector('\(q)');e&&e.click();return e?1:0"); if r != "1" { say("MISSING \(q)") } }
-            @MainActor func opt() async -> String { await js("return document.querySelector('.opt')?.innerText.slice(0,500)") }
-            await tap("[data-cat=\"0\"]"); await wait(6); say("cat " + (await opt())); await shot("cat")
-            await tap("[data-pin]"); await wait(5); say("place " + (await opt())); await shot("place")
-            say("b1 \(DriveController.shared.goBack())"); await wait(2.5); say(await js("return \(S)")); say("b2 \(DriveController.shared.goBack())"); await wait(2.5); say(await js("return \(S)"))
-            _ = await js("document.querySelector('[data-do=find]').click();var q=document.querySelector('#q');q.value='東京スカイツリー';q.dispatchEvent(new Event('input',{bubbles:true}));return 1"); await wait(5)
-            say("found " + (await js("return document.querySelector('#fl').innerText.slice(0,200)"))); await shot("find")
-            await tap("[data-hit=\"0\"]"); await wait(4); await tap("[data-do=route]"); await wait(7)
-            say("pick " + (await opt())); await shot("pick")
-            await tap("[data-do=start]"); await wait(9)
-            say("nav " + (await js("return \(S)+document.querySelector('.nav')?.innerText"))); await shot("nav"); await tap("[data-do=grow]"); await wait(3); await shot("navbig")
-            await tap("[data-do=end]"); await wait(2)
-            @MainActor func again(_ by: String) async { await tap("[data-do=find]"); await tap("[data-rec=\"0\"]"); await wait(3); await tap("[data-do=route]"); await wait(3); await tap("[data-by=\(by)]"); await wait(7); say("\(by) " + (await js("return \(S)")) + (await opt())); await shot(by) }
-            await again("walk"); await tap("[data-do=start]"); await wait(6); say("walking " + (await js("return \(S)+document.querySelector('.nav')?.innerText+' / '+document.querySelector('.eta')?.innerText"))); await shot("walking")
-            await tap("[data-do=end]"); await wait(2)
-            await again("rail"); _ = await js("document.querySelector('.bd').scrollTop=330"); await wait(1); await shot("rail2")
-            await tap("[data-do=addplan]"); await tap("[data-do=norikae]"); await wait(1)
-            await tap("[data-do=tostop],[data-do=tolast]"); await wait(6); say("tostop " + (await js("return \(S)")))
-            await tap("[data-do=end]"); await wait(2); await tap("[data-do=cancel]"); await wait(2)
-            _ = await js("__drive(['view',{k:'park'}])"); await wait(1.5); await shot("park0"); await tap("[data-do=parkhere]"); await wait(6); say("park " + (await opt())); await tap("[data-do=rate]"); await wait(1); await tap("[data-rs=night]"); await tap("[data-cap=h]"); await shot("rate")
-            await tap("[data-do=ratesave]"); await wait(1); await tap("[data-lv=\"15\"]"); await wait(2); say("fee " + (await opt())); await shot("park")
-            _ = await js("__drive(['view',{k:'run'}])"); await wait(2); await tap("[data-do=d3]"); await wait(5); await shot("d3"); await tap("[data-do=see]"); await wait(1)
-            if let u = Bundle.main.url(forResource: "see", withExtension: "jpg", subdirectory: "public") { let t = CACurrentMediaTime(); DriveController.shared.sight.test(u, focal: 760) { say("see one \($0)") }; for _ in 0..<60 { await wait(0.5); if (await js("return !!document.querySelector('#seest') && /[0-9]/.test(document.querySelector('#seest').innerText)")) == "1" { break } }; say("see first \(Int((CACurrentMediaTime() - t) * 1000))ms"); await wait(1); say("see " + (await js("return document.querySelector('#seest').innerText"))); await shot("seeset")
-                _ = await js("if(document.querySelector('[data-do=seeon]').getAttribute('aria-checked')!=='true')document.querySelector('[data-do=seeon]').click();window.__raw=[];const d=window.__drive;window.__drive=a=>{if(a[0]==='see')window.__raw=a[1];d(a)}"); await tap("[data-do=close]"); await wait(1)
-                let v = Bundle.main.url(forResource: "see2", withExtension: "jpg", subdirectory: "public") ?? u
-                for _ in 0..<12 { await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in DriveController.shared.sight.test(v, focal: 760) { say("see more \($0)"); c.resume() } }; await wait(0.1) }
-                say("see raw " + (await js("return JSON.stringify({...window.__raw,img:0})"))); say("see 3d " + (await js("return JSON.stringify(window.__s().see)")))
-                let keep = Task { @MainActor in while !Task.isCancelled { DriveController.shared.sight.test(v, focal: 760) { _ in }; await wait(0.4) } }
-                await wait(4); await shot("seeon"); keep.cancel(); await wait(1)
-            } else { say("see no picture") }
- await tap("[data-do=d3]"); await wait(2)
-            _ = await js("__drive(['view',{k:'go'}])"); await wait(8); say("go " + (await js("return document.querySelector('.hero')?.innerText+' | '+document.querySelector('.pan')?.innerText"))); await shot("go")
-            say("back1 \(DriveController.shared.goBack())"); await wait(2.5); say("back2 \(DriveController.shared.goBack())")
-            DriveController.shared.openMusic?(); await wait(3); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); EdgeAppHost.top?.close(); await wait(2); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)")
-            await tap("[data-do=day]"); await wait(3); await shot("day")
+            @MainActor func opt() async -> String { await js("return document.querySelector('.opt')?.innerText.slice(0,300)") }
+            let d = DriveController.shared, S = "JSON.stringify(__s())"
+            await tap("[data-do=day]"); await wait(2); await shot("free")
+            _ = await js("document.querySelector('[data-do=find]').click();return 1"); await wait(0.15); await shot("finding"); await wait(2); await shot("find")
+            _ = await js("var q=document.querySelector('#q');q.value='東京スカイツリー';q.dispatchEvent(new Event('input',{bubbles:true}));return 1"); await wait(5)
+            await tap("[data-hit=\"0\"]"); await wait(4); await tap("[data-do=route]"); await wait(8)
+            say("pick " + (await opt())); await shot("car")
+            await tap("[data-by=walk]"); await wait(8); await shot("walk")
+            if let m = d.testMap { m.setCamera(MKMapCamera(lookingAtCenter: m.centerCoordinate, fromDistance: 2500, pitch: 0, heading: 0), animated: true); await wait(4); await shot("walknear") }
+            await tap("[data-by=car]"); await wait(6); if let m = d.testMap { m.setCamera(MKMapCamera(lookingAtCenter: m.centerCoordinate, fromDistance: 2500, pitch: 0, heading: 0), animated: true); await wait(4); await shot("carnear") }
+            await tap("[data-do=day]"); await wait(3); await shot("carnight"); await tap("[data-do=cancel]"); await wait(3)
+            d.testTune("open"); await wait(2.5); await shot("tune"); say("tune " + (await js("return \(S)")) + " \(d.testHits())")
+            for t in ["queue", "library", "search"] { d.testTune(t); await wait(2); await shot("tune-" + t) }
+            say("back \(d.goBack())"); await wait(1.5); await shot("tune2"); say("back \(d.goBack())"); await wait(2); await shot("tuneoff"); say("back \(d.goBack())")
+            await tap("[data-do=find]"); await tap("[data-rec=\"0\"]"); await wait(3); await tap("[data-do=route]"); await wait(6); await tap("[data-do=start]"); await wait(8)
+            d.testTune("open"); await wait(3); await shot("navtune"); d.testTune("queue"); await wait(3); await shot("navqueue")
             if let s = view.window?.windowScene { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { say("rot \($0)") } }
-            await wait(4); await tap("[data-cat=\"0\"]"); await wait(5); await shot("land"); say("land " + (await js("return [innerWidth,innerHeight,\(S)].join()")))
+            await wait(4); await shot("landqueue"); d.goBack(); await wait(2); await shot("landtune")
+            d.testTune("full"); await wait(3); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); await shot("full")
             say("DONE")
         }
     }

@@ -13,8 +13,8 @@ jobs:
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
-          python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; sed -i '' 's/private static weak var yoi/static weak var yoi/' W/src/EdgeAppHost.swift
+          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
+          python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; sed -i '' 's/private static weak var yoi/static weak var yoi/' W/src/EdgeAppHost.swift; cat scripts/moon-test/hooks.swift >> W/src/DriveHost.swift; sed -i '' -E 's/private (let map |let tune |func openTune|var tuneBox)/\1/' W/src/DriveHost.swift
           cp scripts/moon-test/App.swift W/src/; cp scripts/moon-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
