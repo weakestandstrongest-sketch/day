@@ -34,7 +34,7 @@ final class Base: UIViewController {
             DriveController.shared.events = [["id": "a", "title": "待ち合わせ", "place": "上野駅", "day": "", "start": at]]
             DriveController.shared.norikae = URL(string: "http://localhost:8123"); DriveController.shared.toHibi = { say("hibi \($0["do"] ?? "") \(($0["route"] as? [String: Any])?.count ?? 0) \($0["from"] ?? "")") }
             // 初めて開くとき：板が先に広がり、そのうしろで画面を作る
-            func opening(_ h: EdgeAppHost, _ name: String) async {
+            @MainActor func opening(_ h: EdgeAppHost, _ name: String) async {
                 let t = CACurrentMediaTime(); h.open(vc: self, from: r); let back = CACurrentMediaTime() - t
                 await wait(0.02)
                 for _ in 0..<200 where !h.isOpen { await wait(0.05) }
@@ -52,8 +52,8 @@ final class Base: UIViewController {
             say("state " + (await js("return JSON.stringify(__s())"))); say("ins " + (await js("var c=getComputedStyle(document.querySelector('#ins'));return [c.paddingTop,c.paddingBottom,innerWidth,innerHeight].join()")))
             await shot("free")
             let S = "JSON.stringify(__s())"
-            func tap(_ q: String) async { let r = await js("var e=document.querySelector('\(q)');e&&e.click();return e?1:0"); if r != "1" { say("MISSING \(q)") } }
-            func opt() async -> String { await js("return document.querySelector('.opt')?.innerText.slice(0,500)") }
+            @MainActor func tap(_ q: String) async { let r = await js("var e=document.querySelector('\(q)');e&&e.click();return e?1:0"); if r != "1" { say("MISSING \(q)") } }
+            @MainActor func opt() async -> String { await js("return document.querySelector('.opt')?.innerText.slice(0,500)") }
             await tap("[data-cat=\"0\"]"); await wait(6); say("cat " + (await opt())); await shot("cat")
             await tap("[data-pin]"); await wait(5); say("place " + (await opt())); await shot("place")
             say("b1 \(DriveController.shared.goBack())"); await wait(2.5); say(await js("return \(S)")); say("b2 \(DriveController.shared.goBack())"); await wait(2.5); say(await js("return \(S)"))
@@ -64,7 +64,7 @@ final class Base: UIViewController {
             await tap("[data-do=start]"); await wait(9)
             say("nav " + (await js("return \(S)+document.querySelector('.nav')?.innerText"))); await shot("nav"); await tap("[data-do=grow]"); await wait(3); await shot("navbig")
             await tap("[data-do=end]"); await wait(2)
-            func again(_ by: String) async { await tap("[data-do=find]"); await tap("[data-rec=\"0\"]"); await wait(3); await tap("[data-do=route]"); await wait(3); await tap("[data-by=\(by)]"); await wait(7); say("\(by) " + (await js("return \(S)")) + (await opt())); await shot(by) }
+            @MainActor func again(_ by: String) async { await tap("[data-do=find]"); await tap("[data-rec=\"0\"]"); await wait(3); await tap("[data-do=route]"); await wait(3); await tap("[data-by=\(by)]"); await wait(7); say("\(by) " + (await js("return \(S)")) + (await opt())); await shot(by) }
             await again("walk"); await tap("[data-do=start]"); await wait(6); say("walking " + (await js("return \(S)+document.querySelector('.nav')?.innerText+' / '+document.querySelector('.eta')?.innerText"))); await shot("walking")
             await tap("[data-do=end]"); await wait(2)
             await again("rail"); _ = await js("document.querySelector('.bd').scrollTop=330"); await wait(1); await shot("rail2")
