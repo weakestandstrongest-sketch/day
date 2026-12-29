@@ -454,7 +454,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     private func camera() -> MKMapCamera {
         if flat { return MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: foot ? 700 : 2200, pitch: 0, heading: headUp ? way : 0) }
-        let d: CLLocationDistance = foot ? 430 : big ? 1100 : 620, r = course * .pi / 180, ahead = d * 0.17, c = puck.coordinate
+        let d: CLLocationDistance = foot ? 430 : big ? 1100 : 620, r = course * .pi / 180, c = puck.coordinate
+        // 自分の印は、見えているところのまんなかより下。ミュージックの板で見えるところが狭いときは、かくれないようにまんなかへ寄せる
+        let tall = Double(map.bounds.height), seen = tall - Double(map.layoutMargins.top + map.layoutMargins.bottom)
+        let ahead = d * 0.17 * (tall > 0 ? max(0, min(1, (seen / 2 - 34) / (tall * 0.22))) : 1)
         let k = 111_320.0
         let at = CLLocationCoordinate2D(latitude: c.latitude + cos(r) * ahead / k, longitude: c.longitude + sin(r) * ahead / (k * max(0.2, cos(c.latitude * .pi / 180))))
         return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: foot ? 0 : big ? 30 : 48, heading: course)
@@ -511,7 +514,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private static func smooth(_ line: MKPolyline, _ grain: Int) -> [MKMapPoint] {
         let n = line.pointCount
         guard n > 2 else { return Array(UnsafeBufferPointer(start: line.points(), count: n)) }
-        let p = Array(UnsafeBufferPointer(start: line.points(), count: n)), far = pow(2, Double(grain)) * 1.6
+        let p = Array(UnsafeBufferPointer(start: line.points(), count: n)), far = pow(2, Double(grain)) * 1.1
         var keep = [Bool](repeating: false, count: n), todo = [(0, n - 1)]
         keep[0] = true; keep[n - 1] = true
         while let (a, b) = todo.popLast() {
@@ -527,9 +530,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             if most > far { keep[at] = true; todo.append((a, at)); todo.append((at, b)) }
         }
         var q = p.indices.filter { keep[$0] }.map { p[$0] }
-        // 角を丸める。丸めは、画面の 5pt ぶんまで（近くで見たとき、道からはみ出さない）
-        let most = pow(2, Double(grain)) * 5
-        for _ in 0..<2 where q.count > 2 {
+        // 角を丸める。丸めは、画面の 8pt ぶんまで（近くで見たとき、道からはみ出さない）
+        let most = pow(2, Double(grain)) * 8
+        for _ in 0..<3 where q.count > 2 {
             var out = [q[0]]
             for i in 1..<(q.count - 1) {
                 let a = q[i - 1], b = q[i], c = q[i + 1]
