@@ -52,10 +52,10 @@ struct LocalModel: Identifiable, Hashable {
                    kind: .gguf, file: "Ternary-Bonsai-2-9B-Q2_0.gguf",
                    url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/main/Ternary-Bonsai-2-9B-Q2_0.gguf",
                    bytes: 2_560_000_000, template: .qwen35, output: .think, goodForAgent: true),
-        LocalModel(id: "llm-jp-4.1-8B", name: "LLM-jp-4.1 8B", provider: "LLM-jp",
+        LocalModel(id: "llm-jp-4.2-8B", name: "LLM-jp-4.2 8B", provider: "LLM-jp",
                    summary: "日本語を最優先に作られたモデル。重い（メモリ 8GB 以上の iPhone 向け）。",
-                   kind: .gguf, file: "llm-jp-4.1-8b-thinking-Q4_K_M.gguf",
-                   url: "https://huggingface.co/llm-jp/llm-jp-4.1-8b-thinking-gguf/resolve/main/llm-jp-4.1-8b-thinking-Q4_K_M.gguf",
+                   kind: .gguf, file: "llm-jp-4.2-8b-thinking-Q4_K_M.gguf",
+                   url: "https://huggingface.co/llm-jp/llm-jp-4.2-8b-thinking-GGUF/resolve/main/llm-jp-4.2-8b-thinking-Q4_K_M.gguf",
                    bytes: 5_500_000_000, template: .llmjp41, output: .harmony),
     ]
 

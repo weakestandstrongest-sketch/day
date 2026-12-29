@@ -79,6 +79,11 @@ struct WaVideos: View {
                 .frame(height: 70).ignoresSafeArea(edges: .top).allowsHitTesting(false)
         }
         .overlay(alignment: .top) { chips }
+        // 履歴：親指の届く、検索のボタンのすぐ上
+        .overlay(alignment: .bottomTrailing) {
+            MuCircle(symbol: "clock.arrow.circlepath", label: "再生履歴", size: 60) { model.go(WaPath(kind: .history)) }
+                .padding(.trailing, 18).padding(.bottom, model.current == nil ? 72 : 146)
+        }
         .scrollIndicators(.hidden)
         .task { await model.loadHome() }
         .alert("ジャンルを足す", isPresented: $asking) {
@@ -247,7 +252,7 @@ private struct WaFront: View {
             WaTrouble(text: model.homeState) { Task { await model.loadHome(force: true) } }
         } else {
             WaHero(item: lead)
-            if !model.going.isEmpty { WaRow(title: "続きを見る", items: model.going.map(\.item), going: true) }
+            if !model.going.isEmpty { WaRow(title: "続きを見る", items: model.going.map(\.item), going: true) { model.go(WaPath(kind: .history)) } }
             if feed.count > 1 { WaRow(title: "あなたへ", items: Array(feed.dropFirst().prefix(12))) }
             if !model.later.isEmpty { WaRow(title: "あとで見る", items: model.later) }
             if !model.hideShorts { shorts }
@@ -399,7 +404,7 @@ struct WaRow: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     if items.isEmpty { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.06)).frame(width: w, height: w * 9 / 16) } }
                     ForEach(items) { item in
-                        Button { Haptic.tap(); model.play(item) } label: { card(item) }.buttonStyle(MuPress())
+                        Button { Haptic.tap(); model.pick(item) } label: { card(item) }.buttonStyle(MuPress())
                             .contextMenu { WaMenu(item: item); if going { Button("一覧から外す", systemImage: "minus.circle", role: .destructive) { model.dropGoing(item.id) } } }
                     }
                 }
@@ -415,7 +420,7 @@ struct WaRow: View {
                 .overlay(alignment: .bottom) { if let s = model.share(of: item.id) { bar(s).padding(10) } }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(.bottom, 4)
             Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text(item.line).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            Text(item.kind == "playlist" ? item.views : item.line).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(width: w, alignment: .leading).contentShape(Rectangle())
     }
@@ -433,16 +438,17 @@ struct WaLine: View {
     let item: WaItem
     var action: (() -> Void)?
     var body: some View {
-        Button { Haptic.tap(); if let action { action() } else { model.play(item) } } label: {
+        Button { Haptic.tap(); if let action { action() } else { model.pick(item) } } label: {
             HStack(spacing: 12) {
                 if item.kind == "channel" { WaArt(item: item).frame(width: 64, height: 64).clipShape(Circle()).frame(width: 150) } else {
                     WaArt(item: item).frame(width: 150, height: 84.4)
-                        .overlay(alignment: .bottomTrailing) { if item.live || !item.dur.isEmpty { Text(item.live ? "ライブ" : item.dur).font(.caption2.weight(.semibold).monospacedDigit()).padding(.horizontal, 6).padding(.vertical, 2).background(item.live ? MuLook.accent : .black.opacity(0.65), in: Capsule()).padding(6) } }
+                        .overlay(alignment: .bottomTrailing) { if item.kind != "playlist", item.live || !item.dur.isEmpty { Text(item.live ? "ライブ" : item.dur).font(.caption2.weight(.semibold).monospacedDigit()).padding(.horizontal, 6).padding(.vertical, 2).background(item.live ? MuLook.accent : .black.opacity(0.65), in: Capsule()).padding(6) } }
+                        .overlay(alignment: .bottomTrailing) { if item.kind == "playlist" { Label(item.views, systemImage: "list.bullet").font(.caption2.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.65), in: Capsule()).padding(6) } }
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(item.kind == "channel" ? item.views : [item.by, item.views, item.when].filter { !$0.isEmpty }.joined(separator: "・")).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(item.kind == "channel" ? item.views : item.kind == "playlist" ? [item.by, item.when].filter { !$0.isEmpty }.joined(separator: "・") : [item.by, item.views, item.when].filter { !$0.isEmpty }.joined(separator: "・")).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
             }
@@ -457,73 +463,7 @@ struct WaMenu: View {
     let item: WaItem
     var body: some View {
         if item.kind == "video" { Button(model.isLater(item) ? "あとで見るから外す" : "あとで見る", systemImage: model.isLater(item) ? "minus.circle" : "plus.circle") { model.toggleLater(item) } }
+        if !item.byId.isEmpty, item.kind != "channel" { Button("チャンネルを見る", systemImage: "person.crop.circle") { model.channel(item.byId, item.by, item.byArt) } }
         ShareLink(item: item.share) { Label("共有", systemImage: "square.and.arrow.up") }
-    }
-}
-
-/// チャンネルの動画
-struct WaChannel: View {
-    @Environment(WaModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let id: String
-    let name: String
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                let page = model.rows[id]
-                if let page, page.videos.isEmpty { WaTrouble(text: "動画が見つかりませんでした", retry: nil) } else if let page {
-                    LazyVStack(spacing: 16) { ForEach(page.videos) { v in WaLine(item: v) { var it = v; if it.by.isEmpty { it.by = name; it.byId = id }; dismiss(); model.play(it) } } }.padding(MuLook.edge)
-                    if !page.cont.isEmpty { WaMore(id: page.cont) { await model.more(id) } }
-                } else { ProgressView().controlSize(.large).padding(.top, 120).frame(maxWidth: .infinity) }
-            }
-            .navigationTitle(name).toolbarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } } }
-        }
-        .task { await model.loadChannel(id) }
-        .preferredColorScheme(.dark)
-    }
-}
-
-/// コメント
-struct WaCommentSheet: View {
-    @Environment(WaModel.self) private var model
-    let token: String
-    /// 画面の下からの高さ（映像が隠れない、いちばん高いところ）
-    var tall: CGFloat = 0
-    /// 高さの指定には、画面のいちばん下のあき（iPhone のバーのところ）を含めない
-    private var foot: CGFloat { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0 }
-    @State private var list: [WaComment] = []
-    @State private var cont = ""
-    @State private var state = "読み込んでいます"
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                if list.isEmpty { Text(state).foregroundStyle(.secondary).padding(.top, 80).frame(maxWidth: .infinity) }
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    ForEach(list) { c in
-                        HStack(alignment: .top, spacing: 12) {
-                            WaFace(url: c.art)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(c.by + (c.when.isEmpty ? "" : "・" + c.when)).font(.footnote).foregroundStyle(.secondary)
-                                Text(c.text).font(.subheadline).textSelection(.enabled)
-                                if !c.likes.isEmpty || !c.replies.isEmpty { HStack(spacing: 14) { if !c.likes.isEmpty { Label(c.likes, systemImage: "hand.thumbsup") }; if !c.replies.isEmpty { Label(c.replies, systemImage: "bubble.left") } }.font(.caption).foregroundStyle(.secondary) }
-                            }
-                        }
-                    }
-                    if !list.isEmpty, !cont.isEmpty { WaMore(id: cont) { await load(cont) } }
-                }
-                .padding(MuLook.edge)
-            }
-            .navigationTitle("コメント").toolbarTitleDisplayMode(.inline)
-        }
-        .presentationDetents(tall > 260 ? [.height(tall - foot)] : [.medium, .large]).presentationBackgroundInteraction(tall > 260 ? .enabled : .automatic)
-        .presentationDragIndicator(.visible).preferredColorScheme(.dark)
-        .task { if list.isEmpty { await load(token) } }
-    }
-    private func load(_ t: String) async {
-        guard !t.isEmpty else { state = "コメントはありません"; return }
-        guard let got = try? await model.comments(t) else { if !Task.isCancelled { cont = ""; state = "コメントを読み込めませんでした" }; return }
-        let have = Set(list.map(\.id)); list += got.items.filter { !have.contains($0.id) }; cont = got.items.isEmpty ? "" : got.cont
-        if list.isEmpty { state = "コメントはありません" }
     }
 }

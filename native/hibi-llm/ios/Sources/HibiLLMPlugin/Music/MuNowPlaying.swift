@@ -28,7 +28,11 @@ struct MuNowPlaying: View {
                     if player.showPlayer || opened {
                         MuRecordFace(insets: insets, dock: 44 + max(insets.bottom, 14) + 8, big: $bigRecord, close: close, giveUp: { set(.cover) }) { menu }.onAppear { opened = true }.transition(.opacity)
                     }
-                    if w <= h, !bigRecord { dock.padding(.bottom, max(insets.bottom, 14)).frame(maxHeight: .infinity, alignment: .bottom) }
+                    if w <= h { // 盤を大きくしていても、下の4つはいつも押せる（明るい絵の上でも読めるよう、うしろを少し暗くする）
+                        dock.shadow(color: .black.opacity(bigRecord ? 0.6 : 0), radius: 4).padding(.bottom, max(insets.bottom, 14)).padding(.top, 40)
+                            .background { LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom).opacity(bigRecord ? 1 : 0).allowsHitTesting(false) }
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
                 } else {
                 MuBackdrop(item: player.current, dim: film ? 0.78 : face == .cover ? 0.38 : 0.58)
                 if face == .cover, !film { bigArt(w, min(w * 1.16, h * 0.56)).transition(.opacity) }
@@ -201,11 +205,11 @@ struct MuNowPlaying: View {
         HStack {
             tool("opticaldisc", "レコード", on: face == .record) { set(face == .record ? .cover : .record) }
             Spacer()
-            tool("quote.bubble", "歌詞", on: face == .lyrics) { set(face == .lyrics ? .cover : .lyrics) }
+            tool("quote.bubble", "歌詞", on: face == .lyrics) { set(face == .lyrics ? home : .lyrics) }
             Spacer()
             MuRoutes().frame(width: 44, height: 44).accessibilityLabel("出力先")
             Spacer()
-            tool("list.bullet", "再生キュー", on: face == .queue) { set(face == .queue ? .cover : .queue) }
+            tool("list.bullet", "再生キュー", on: face == .queue) { set(face == .queue ? home : .queue) }
         }
         .padding(.horizontal, 44)
     }
@@ -217,6 +221,8 @@ struct MuNowPlaying: View {
         .buttonStyle(MuPress()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// 歌詞・再生キューを閉じたときに戻るところ（レコードから開いたら、レコードへ）
+    private var home: Face { OrbitEmbed.defaults.bool(forKey: "mu.record") ? .record : .cover }
     private func set(_ to: Face) { withAnimation(MuLook.spring) { face = to; quiet = false }; if to == .cover || to == .record { OrbitEmbed.defaults.set(to == .record, forKey: "mu.record") }; if to == .lyrics { wake() } else { quietTask?.cancel() } }
     /// 操作を出し、しばらくしたら隠す
     private func wake() {
@@ -375,32 +381,54 @@ struct MuQueueList: View {
             }
             .padding(.horizontal, 28).padding(.vertical, 8)
             HStack {
-                VStack(alignment: .leading, spacing: 1) { Text("次に再生").font(.headline); if !player.source.isEmpty { Text(player.source).font(.subheadline).foregroundStyle(.white.opacity(0.55)).lineLimit(1) } }
+                VStack(alignment: .leading, spacing: 1) { Text("再生キュー").font(.headline); if !player.source.isEmpty { Text(player.source).font(.subheadline).foregroundStyle(.white.opacity(0.55)).lineLimit(1) } }
                 Spacer()
-                if !player.upcoming.isEmpty { Button("消去") { Haptic.tap(); withAnimation { player.clearUpcoming() } }.font(.subheadline.bold()).foregroundStyle(.white.opacity(0.8)) }
+                if !player.upcoming.isEmpty { Button("次を消去") { Haptic.tap(); withAnimation { player.clearUpcoming() } }.font(.subheadline.bold()).foregroundStyle(.white.opacity(0.8)) }
             }
             .padding(.horizontal, 28).padding(.vertical, 8)
-            List {
-                ForEach(Array(player.upcoming)) { entry in
-                    Button { Haptic.tap(); if let i = player.queue.firstIndex(of: entry) { player.jump(to: i) } } label: {
-                        HStack(spacing: 12) {
-                            MuArt(url: entry.item.art(160)).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) { Text(entry.item.title).lineLimit(1); HStack(spacing: 4) { MuHeart(item: entry.item); Text(entry.item.artist).font(.subheadline).foregroundStyle(.white.opacity(0.55)).lineLimit(1) } }
-                            Spacer(minLength: 0)
-                            Image(systemName: "line.3.horizontal").foregroundStyle(.white.opacity(0.35)).accessibilityHidden(true)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 5, leading: 28, bottom: 5, trailing: 28))
-                    .swipeActions { Button("外す", role: .destructive) { player.remove(entry) } }
+            // YouTube Music と同じ：聴き終わった曲も上に残る。いまの曲を明るくして、そこから見せる
+            ScrollViewReader { see in
+                List {
+                    ForEach(player.queue) { entry in row(entry) }
+                        .onMove { player.move($0, $1) }
                 }
-                .onMove { player.move($0, $1) }
+                .listStyle(.plain).scrollContentBackground(.hidden).scrollIndicators(.hidden).environment(\.defaultMinListRowHeight, 10)
+                .overlay { if player.queue.isEmpty { Text("次の曲はまだありません").foregroundStyle(.white.opacity(0.5)) } }
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04), .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .task { try? await Task.sleep(for: .milliseconds(60)); show(see, false) }
+                .onChange(of: now) { show(see, true) }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).scrollIndicators(.hidden)
-            .overlay { if player.upcoming.isEmpty { Text("次の曲はまだありません").foregroundStyle(.white.opacity(0.5)) } }
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         }
+    }
+
+    private var now: UUID? { player.queue.indices.contains(player.index) ? player.queue[player.index].id : nil }
+    /// いまの曲を上のほうに。ひとつ前の曲も少し見えるので、上に続きがあると分かる
+    private func show(_ see: ScrollViewProxy, _ slide: Bool) {
+        guard let now else { return }
+        withAnimation(slide ? .snappy : nil) { see.scrollTo(now, anchor: UnitPoint(x: 0.5, y: player.index > 0 ? 0.16 : 0)) }
+    }
+
+    private func row(_ entry: MuEntry) -> some View {
+        let i = player.queue.firstIndex { $0.id == entry.id } ?? 0, on = i == player.index, past = i < player.index
+        return VStack(alignment: .leading, spacing: 8) {
+            if entry.auto, i > 0, !player.queue[i - 1].auto { Text("自動再生（似た曲）").font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8) }
+            Button { Haptic.tap(); if on { player.toggle() } else { player.jump(to: i) } } label: {
+                HStack(spacing: 12) {
+                    MuArt(url: entry.item.art(160)).frame(width: 46, height: 46)
+                        .overlay { if on { ZStack { Color.black.opacity(0.5); Image(systemName: "waveform").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).symbolEffect(.variableColor.iterative, isActive: player.playing) } } }
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) { Text(entry.item.title).fontWeight(on ? .semibold : .regular).lineLimit(1); HStack(spacing: 4) { MuHeart(item: entry.item); Text(entry.item.artist).font(.subheadline).foregroundStyle(.white.opacity(0.55)).lineLimit(1) } }
+                    Spacer(minLength: 0)
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.white.opacity(0.35)).accessibilityHidden(true)
+                }
+                .opacity(past ? 0.55 : 1).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityHint(on ? "いま流れている曲" : past ? "前に流れた曲" : "")
+        }
+        .id(entry.id)
+        .padding(.vertical, 5).padding(.horizontal, 28)
+        .listRowBackground(on ? Color.white.opacity(0.13) : .clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
+        .swipeActions { if !on { Button("外す", role: .destructive) { player.remove(entry) } } }
     }
 
     private func mode(_ symbol: String, _ label: String, _ on: Bool, action: @escaping () -> Void) -> some View {

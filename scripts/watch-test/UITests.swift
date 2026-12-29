@@ -78,3 +78,29 @@ extension MuUITests {
         app.terminate(); app.launch(); sleep(14); tell("reopened")
     }
 }
+
+extension MuUITests {
+    func play(_ id: String) { try? id.write(toFile: "/tmp/mu/do.txt", atomically: true, encoding: .utf8) }
+    func any(_ begins: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", begins)).firstMatch }
+    func testChannel() {
+        start(); sleep(8); play("aRIFzzr_Mi0"); sleep(12); tell("playing"); shot("player")
+        let face = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Google for Developers")).firstMatch
+        if face.waitForExistence(timeout: 5) { face.tap() } else { say("MISSING face") }
+        sleep(8); tell("channel"); shot("channel"); tap("動画"); sleep(6); shot("videos"); tell("videos"); tap("人気の動画"); sleep(6); shot("popular"); app.swipeUp(); app.swipeUp(); sleep(3); shot("popular-down"); tell("popular")
+        app.swipeDown(); app.swipeDown(); app.swipeDown()
+        tap("ショート"); sleep(6); shot("shorts"); tell("shorts"); p(0.17, 0.72).tap(); sleep(6); tell("one short"); shot("short"); tap("もどる"); sleep(3); tell("back to channel"); shot("back")
+        for t in ["再生リスト", "投稿"] { app.scrollViews.element(boundBy: 0).exists ? () : (); tap(t); sleep(6); shot(t == "投稿" ? "posts" : "lists"); tell(t) }
+        tap("このチャンネルを検索"); sleep(1); app.textFields.firstMatch.typeText("chrome\n"); sleep(7); shot("find"); tell("find")
+        drag((0.0, 0.5), (0.8, 0.5)); sleep(2); tell("edge back"); shot("after")
+    }
+    func testHistory() {
+        start(); sleep(8); play("rfscVS0vtbw"); sleep(9); play("aRIFzzr_Mi0"); sleep(9); drag((0.5, 0.18), (0.5, 0.75)); sleep(2); shot("front"); tap("再生履歴"); sleep(5); tell("history"); shot("history")
+        app.textFields.firstMatch.tap(); app.textFields.firstMatch.typeText("zzz\n"); sleep(3); shot("none"); tap("消す"); sleep(1); any("メニュー：").tap(); sleep(1); shot("menu"); app.buttons["履歴から消す"].tap(); sleep(2); tell("removed"); shot("removed")
+    }
+    func testTalk2() {
+        start(); sleep(8); play("rfscVS0vtbw"); sleep(14); tell("playing"); shot("player"); tap("チャプター"); sleep(3); shot("chapters"); app.swipeUp(); sleep(1); shot("chapters-moved"); tap("動画に合わせる"); sleep(1); p(0.5, 0.62).tap(); sleep(2); tell("jumped"); shot("jumped")
+        drag((0.5, 0.36), (0.5, 0.98)); sleep(2); tap("コメント"); sleep(8); shot("talk"); let r = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "返信")).firstMatch
+        if r.waitForExistence(timeout: 4) { say("reply button \(r.label)"); r.tap(); sleep(6); shot("replies"); app.swipeUp(); sleep(1); shot("replies-down") } else { say("MISSING replies") }
+        let l = app.links.firstMatch; if l.exists { say("link \(l.label)"); l.tap(); sleep(2); tell("link jumped") } else { say("no time link here") }
+    }
+}

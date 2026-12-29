@@ -12,6 +12,9 @@ struct WaRoot: View {
                 ForEach(WaModel.Tab.allCases, id: \.self) { tab in
                     if seen.contains(tab) { screen(tab, geo.safeAreaInsets).opacity(model.tab == tab ? 1 : 0).allowsHitTesting(model.tab == tab).accessibilityHidden(model.tab != tab) }
                 }
+                ForEach(model.path) { p in
+                    WaPane(path: p).allowsHitTesting(p.id == model.path.last?.id).accessibilityHidden(p.id != model.path.last?.id).transition(.move(edge: .trailing))
+                }
                 if !barAway {
                     LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom).frame(height: 130).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
                     WaBar().padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10).transition(.move(edge: .bottom).combined(with: .opacity))
@@ -97,7 +100,10 @@ struct WaBar: View {
 
     private func pick(_ tab: WaModel.Tab) {
         Haptic.tick()
+        let away = !model.path.isEmpty
+        model.leaveAll()
         if model.tab == tab {
+            if away { return }
             if tab == .home { model.site(model.place).again() } else if tab == .dm { model.site(.dm).again() }
             return
         }
@@ -185,7 +191,8 @@ enum WaHost {
     private(set) static weak var model: WaModel?
     /// 3つのボタンの「戻る」：広げた動画を小さくできたら true
     static func goBack() -> Bool {
-        guard let m = model, m.wide else { return false }
+        guard let m = model else { return false }
+        guard m.wide else { return m.back() }
         withAnimation(MuLook.spring) { m.wide = false }
         return true
     }

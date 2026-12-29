@@ -28,17 +28,18 @@ final class Base: UIViewController {
     var mocked = false, faked = false
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemIndigo
-        for k in ["wa.genres", "wa.searches", "wa.going", "wa.later", "wa.order"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
+        for k in ["wa.genres", "wa.searches", "wa.going", "wa.later", "wa.order", "wa.seen"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); EdgeApps.watch.open(vc: self)
             while true {
                 try? await Task.sleep(for: .milliseconds(200))
                 if !mocked, let m = WaHost.model { mocked = true; m.film.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
                 if let m = WaHost.model, let r = m.sites[.reels], !faked { faked = true; r.web.stopLoading(); r.web.loadHTMLString(fake, baseURL: URL(string: "https://www.instagram.com/reels/")!) }
+                if let m = WaHost.model, let id = try? String(contentsOfFile: "/tmp/mu/do.txt", encoding: .utf8) { try? FileManager.default.removeItem(atPath: "/tmp/mu/do.txt"); m.play(try! JSONDecoder().decode(WaItem.self, from: Data(#"{"kind":"video","id":"\#(id)","title":"試験の動画","by":"だれか","byId":"","byArt":"","art":"","dur":"","views":"","when":"","live":false}"#.utf8))) }
                 guard let m = WaHost.model else { try? "music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen)".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8); continue }
                 let film = (try? await m.film.run("var a=[].map.call(document.querySelectorAll('#movie_player'),function(p){return (p.className||'mock').slice(0,30)});return JSON.stringify({s:window.__mu&&JSON.parse(__mu.state()),err:window.__playErr,loads:window.__loads,players:a,up:document.querySelectorAll('[mu-up]').length,url:location.href})") as? String) ?? "-"
                 let home = m.homeState + " order=" + m.genres.map(\.title).joined(separator: "/") + " items=\(m.home.items.count) given=\(m.given.count) rows=" + m.rows.map { "\($0.key):\($0.value.items.count)" }.sorted().joined(separator: ",")
-                try? "music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen) tab=\(m.tab) cur=\(m.current?.id ?? "-") wide=\(m.wide) play=\(m.playing) wait=\(m.waiting) shown=\(m.shown) t=\(String(format: "%.1f", m.position))/\(String(format: "%.1f", m.duration)) short=\(m.shortID ?? "-") of \(m.shorts.count) detail=\(m.detail?.items.count ?? -1) sharp=\(m.sharp) home=\(home) film=\(film.prefix(520))".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8)
+                try? "path=\(m.path.map { "\($0.kind):\($0.title)" }) trail=\(m.trail.count) seen=\(m.seenLog.count) chapters=\(m.chapters.count) trouble=\(m.trouble) music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen) tab=\(m.tab) cur=\(m.current?.id ?? "-") wide=\(m.wide) play=\(m.playing) wait=\(m.waiting) shown=\(m.shown) t=\(String(format: "%.1f", m.position))/\(String(format: "%.1f", m.duration)) short=\(m.shortID ?? "-") of \(m.shorts.count) detail=\(m.detail?.items.count ?? -1) sharp=\(m.sharp) home=\(home) film=\(film.prefix(520))".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8)
             }
         }
     }

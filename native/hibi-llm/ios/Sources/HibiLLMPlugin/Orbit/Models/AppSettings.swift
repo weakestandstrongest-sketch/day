@@ -128,6 +128,8 @@ final class AppSettings {
     var warnInsecureLogin: Bool { didSet { defaults.set(warnInsecureLogin, forKey: SecurityPrefs.loginKey) } }
     var confirmAppSwitch: Bool { didSet { defaults.set(confirmAppSwitch, forKey: SecurityPrefs.appSwitchKey) } }
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
+    /// Bing のトップページの絵
+    var bingPicture: BingPicture { didSet { defaults.set(bingPicture.rawValue, forKey: "ui.bingPicture") } }
     /// 操作とバー
     var scrollBar: ScrollBar { didSet { defaults.set(scrollBar.rawValue, forKey: "ui.scrollBar") } }
     var tabGestures: Bool { didSet { defaults.set(tabGestures, forKey: "ui.tabGestures") } }
@@ -159,6 +161,7 @@ final class AppSettings {
         warnInsecureLogin = SecurityPrefs.warnInsecureLogin
         confirmAppSwitch = SecurityPrefs.confirmAppSwitch
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .dark
+        bingPicture = BingPicture(rawValue: defaults.string(forKey: "ui.bingPicture") ?? defaults.string(forKey: "ui.homeLook") ?? "") ?? .silk
         scrollBar = ScrollBar(rawValue: defaults.string(forKey: "ui.scrollBar") ?? "") ?? .shrink
         func flag(_ key: String, _ standard: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? standard }
         tabGestures = flag("ui.tabGestures", true)

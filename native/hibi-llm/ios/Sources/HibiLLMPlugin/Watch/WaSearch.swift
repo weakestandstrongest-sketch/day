@@ -7,7 +7,6 @@ struct WaSearch: View {
     @State private var asked = ""
     @State private var hints: [String] = []
     @State private var login = false
-    @State private var channel: WaItem?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -33,7 +32,6 @@ struct WaSearch: View {
             let got = await WaModel.suggest(text); if !Task.isCancelled { hints = got }
         }
         .sheet(isPresented: $login) { WaAccount().environment(model) }
-        .sheet(item: $channel) { WaChannel(id: $0.id, name: $0.title).environment(model) }
     }
 
     private func go(_ q: String) {
@@ -83,7 +81,7 @@ struct WaSearch: View {
                 let items = model.hideShorts ? page.items.filter { $0.kind != "short" } : page.items
                 if items.isEmpty { WaTrouble(text: "見つかりませんでした", retry: nil) }
                 LazyVStack(spacing: 16) {
-                    ForEach(items) { i in WaLine(item: i, action: i.kind == "channel" ? { channel = i } : i.kind == "short" ? { model.openShort(i) } : nil) }
+                    ForEach(items) { i in WaLine(item: i) }
                     if !page.cont.isEmpty, !page.items.isEmpty { WaMore(id: page.cont) { await model.more("?" + asked) } }
                 }
                 .padding(.horizontal, MuLook.edge)

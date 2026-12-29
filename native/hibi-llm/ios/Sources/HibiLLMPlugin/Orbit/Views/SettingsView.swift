@@ -65,6 +65,12 @@ struct SettingsView: View {
                             Text(engine.name).tag(engine)
                         }
                     }
+                    Picker("Bingのトップの絵", selection: $settings.bingPicture) {
+                        ForEach(BingPicture.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    NavigationLink("Bingのトップに並べる4つ") { FavoritesListView() }
                     Picker("アドレスバーでEnter", selection: $settings.omniboxDefault) {
                         ForEach(OmniboxDefault.allCases) { option in
                             Text(option.label).tag(option)
