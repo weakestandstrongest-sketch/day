@@ -22,7 +22,7 @@ final class Base: UIViewController {
         try? "\(n)-\(name)".write(toFile: "/tmp/moon/want", atomically: true, encoding: .utf8)
         for _ in 0..<200 where FileManager.default.fileExists(atPath: "/tmp/moon/want") { await wait(0.1) }
     }
-    func find(_ v: UIView) -> WKWebView? { if let w = v as? WKWebView { return w }; for s in v.subviews { if let w = find(s) { return w } }; return nil }
+    func webIn(_ v: UIView) -> WKWebView? { if let w = v as? WKWebView { return w }; for s in v.subviews { if let w = webIn(s) { return w } }; return nil }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemGray2
         Task { @MainActor in
@@ -34,7 +34,7 @@ final class Base: UIViewController {
             DriveController.shared.events = [["id": "a", "title": "待ち合わせ", "place": "上野駅", "day": "", "start": at]]
             EdgeApps.drive.open(vc: self, from: r)
             for _ in 0..<100 where !EdgeApps.drive.isOpen { await wait(0.1) }
-            guard let web = find(DriveController.shared.view) else { say("no web"); say("DONE"); return }
+            guard let web = webIn(DriveController.shared.view) else { say("no web"); say("DONE"); return }
             @MainActor func js(_ s: String) async -> String {
                 do { return String(describing: try await web.callAsyncJavaScript(s, arguments: [:], in: nil, contentWorld: .page) ?? "nil") } catch { return "\(error)" }
             }
