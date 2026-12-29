@@ -88,8 +88,11 @@ struct WaGenre: Hashable, Identifiable {
     var title: String
     var token = ""
     var mine = false
-    var id: String { (mine ? "+" : "") + title }
+    /// 自分の棚（新作・つづき・あとで）は、印のほうで見分ける
+    var own: Bool { token.hasPrefix("#") }
+    var id: String { own ? token : (mine ? "+" : "") + title }
     static let all = WaGenre(title: "すべて")
+    static let fresh = WaGenre(title: "新作", token: "#new"), going = WaGenre(title: "つづき", token: "#going"), later = WaGenre(title: "あとで", token: "#later")
 }
 
 /// 途中まで見た動画
@@ -210,6 +213,8 @@ final class WaModel {
     private(set) var dislikes: [String: Int] = [:]
     var showDislikes = true { didSet { store.set(showDislikes, forKey: "wa.dislikes"); if showDislikes, let id = loaded { countDislikes(id) } } }
     /// ショートを出さない（短い動画の画面は、リールだけになる）
+    /// 動画の画面の形：片手（false）か、一覧（true）
+    var asFeed = false { didSet { if asFeed != oldValue { store.set(asFeed, forKey: "wa.asFeed") } } }
     var hideShorts = false { didSet { guard hideShorts != oldValue else { return }; store.set(hideShorts, forKey: "wa.hideShorts"); reels = hideShorts } }
     @ObservationIgnored private var heardAt = Date()
     @ObservationIgnored private var loaded: String?
@@ -230,7 +235,7 @@ final class WaModel {
         going = load("wa.going") ?? []; later = load("wa.later") ?? []; seenLog = load("wa.seen") ?? []
         quality = store.string(forKey: "wa.quality").flatMap(Quality.init) ?? .full
         if store.object(forKey: "wa.dislikes") != nil { showDislikes = store.bool(forKey: "wa.dislikes") }
-        hideShorts = store.bool(forKey: "wa.hideShorts"); reels = hideShorts
+        asFeed = store.bool(forKey: "wa.asFeed"); hideShorts = store.bool(forKey: "wa.hideShorts"); reels = hideShorts
         film.onEvent = { [weak self] in self?.heard($0) }
         desk.onReady = { [weak self] in self?.signedIn = $0 }
     }
@@ -323,6 +328,30 @@ final class WaModel {
         for (i, g) in list.enumerated() where !out.contains(where: { $0.id == g.id }) { out.insert(g, at: min(i, out.count)) }
         return [.all] + out
     }
+
+    var firstGenre: WaGenre { genres.dropFirst().first ?? WaGenre(title: "音楽") }
+    /// 中身のある棚だけ
+    var shelves: [WaGenre] { [.fresh] + (going.isEmpty ? [] : [.going]) + (later.isEmpty ? [] : [.later]) }
+    /// おすすめが読めなかったときの言葉
+    var badHome: String? { homeState == "ok" || homeState.isEmpty ? nil : homeState }
+
+    /// そのボタンで並ぶ動画。まだ読んでいるときは nil
+    func list(_ g: WaGenre) -> [WaItem]? {
+        switch g {
+        case .going: return going.map(\.item)
+        case .later: return later
+        case .fresh where signedIn:
+            guard let s = rows["subs"] else { return nil }
+            return s.videos
+        case .all, .fresh:
+            if !home.videos.isEmpty { return home.videos }
+            return homeState == "ok" ? rows[firstGenre.id]?.videos : nil
+        default: return rows[g.id]?.videos
+        }
+    }
+    private func key(_ g: WaGenre) -> String? { g == .fresh ? "subs" : g.own ? nil : g == .all ? (home.videos.isEmpty ? firstGenre.id : "home") : g.id }
+    func cont(_ g: WaGenre) -> String? { key(g).flatMap { $0 == "home" ? home.cont : rows[$0]?.cont }.flatMap { $0.isEmpty ? nil : $0 } }
+    func moreList(_ g: WaGenre) async { if let k = key(g) { await more(k) } }
 
     /// 長押しして動かした：id のボタンを、target のボタンの場所へ（「すべて」はいつも左はし）
     func moveGenre(_ id: String, to target: String) {
