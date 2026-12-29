@@ -249,7 +249,7 @@ struct CommandBarView: View {
                 copied = true
                 Task { try? await Task.sleep(for: .seconds(1.6)); copied = false }
             } label: {
-                Label(copied ? "コピーしました" : "コピー", systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label(copied ? "完了" : "コピー", systemImage: copied ? "checkmark" : "doc.on.doc")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
