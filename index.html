@@ -536,7 +536,8 @@ html.hm-nav .sheet.hmf:not(.nk){padding-bottom:20px}html.hm-nav .sheet.hmf.nk{pa
 .sheet.hmf.bare:not(.nk):not(.mn)>.sh-bar{display:block;position:static;background:none!important;box-shadow:none;margin:0;padding:calc(env(safe-area-inset-top,0px) + 14px) 4px 14px;touch-action:auto}
 .sheet.hmf.bare:not(.nk):not(.mn)>.sh-bar :is(button,span:empty){display:none}
 .sheet.hmf.bare:not(.nk):not(.mn)>.sh-bar b{display:block;font-size:32px;font-weight:700;line-height:1.2;letter-spacing:-.01em;text-align:left}
-.hmz{transition:none!important}
+.hmz{transition:none!important}.hmr{border-radius:52px!important;will-change:transform,opacity}
+.hm-plate{position:fixed;inset:0;z-index:99;pointer-events:none;background:var(--bg);overflow:hidden}.hm-plate.k{background:#050506}
 /* ---- スマホのように使う：3つのボタンをいつも下に出す。--sab＝画面の下のあき（ボタンがあるときは、その高さ） */
 :root{--sab:env(safe-area-inset-bottom,0px)}
 html.ph{--sab:var(--nav-h)}
@@ -5687,7 +5688,7 @@ queueMicrotask(() => Object.assign(ACT, {
   kyPhDel: t => { keysPut({ phrases: KEYS().phrases.filter((_, i) => i !== +t.dataset.i) }); keysRe(); },
   kyForget: () => { keysPut({ forget: uid() }); toast('次にキーボードを出したときに消えます'); },
 }));
-async function openWallet() { await wlLib().catch(() => {}); const sh = openSheet(codesHTML(), 'full'); sh.dataset.kind = 'codes'; if (!CD3D) cd3dLoad().then(ok => { if (ok) wlRe(); }); }
+async function openWallet() { await wlLib().catch(() => {}); const sh = openSheet(codesHTML(), 'full'); sh.dataset.kind = 'codes'; if (!CD3D) setTimeout(() => cd3dLoad().then(ok => { if (ok) wlRe(); }), 900); /* 立体アイコンを描くのは重いので、開ききってから */ }
 // 立体アイコン（vendor/icons3d.js：three.js で本物の3Dとして描く）。一度描いたら画像として覚えておく。描けなければ平らなアイコンのまま
 const CD3D_KEY = 'hibi.icons3d.v3'; // 形を変えたら番号を上げて描き直す
 let CD3D = (() => { try { return JSON.parse(localStorage.getItem(CD3D_KEY) || 'null'); } catch (e) { return null; } })();
@@ -8225,10 +8226,18 @@ const hmTop = () => hmNat || hmSheetApp() || hmPaneApp();
 const hmRect = k => { const i = hmEl && k && hmEl.querySelector(`.hm-a[data-k="${k}"]>i`), r = i && !hmEl.classList.contains('away') && i.getBoundingClientRect(); return r && r.width && r.left > -9 && r.right < innerWidth + 9 ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: innerWidth * .3, y: innerHeight * .36, w: innerWidth * .4, h: innerWidth * .4 }; };
 function hmZoom(el, r, open) {
   const b = el.getBoundingClientRect(), W = el.offsetWidth || innerWidth, H = el.offsetHeight || innerHeight, k = Math.max(.12, r.w / W);
-  const small = { transform: `translate(${r.x + r.w / 2 - W / 2 - el.offsetLeft}px,${r.y + r.h / 2 - H / 2 - el.offsetTop}px) scale(${k})`, borderRadius: `${Math.round(W / 2)}px`, opacity: 0 }, mid = { opacity: 1, offset: open ? .35 : .55 }, big = { transform: 'translate(0,0) scale(1)', borderRadius: '40px', opacity: 1 };
+  const small = { transform: `translate(${r.x + r.w / 2 - W / 2 - el.offsetLeft}px,${r.y + r.h / 2 - H / 2 - el.offsetTop}px) scale(${k})`, opacity: 0 }, mid = { opacity: 1, offset: open ? .35 : .55 }, big = { transform: 'translate(0,0) scale(1)', opacity: 1 };
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return el.animate(open ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' });
-  el.style.overflow = 'hidden';
+  el.style.overflow = 'hidden'; el.classList.add('hmr'); // 角の丸みは動かさない（毎コマ描き直しになって、動きがかくつく）
   return el.animate(open ? [small, mid, big] : [big, mid, small], { duration: open ? 340 : 280, easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'both' });
+}
+// そのアプリを初めて開くとき：中身を作るあいだ動きが止まって見えないように、先に同じ色の板をアイコンから広げ、
+// そのうしろで中身を作って、広がりきったら入れかえる
+const hmSeen = new Set(), HM_DARK = { camera: 1, tuner: 1, kou: 1, mathspace: 1 };
+function hmPlate(k, r) {
+  if (hmSeen.has(k) || matchMedia('(prefers-reduced-motion:reduce)').matches) return null; hmSeen.add(k);
+  const p = document.createElement('div'), n = $('#hmNav'); p.className = 'hm-plate' + (HM_DARK[k] ? ' k' : ''); n ? n.before(p) : document.body.append(p);
+  return { el: p, z: hmZoom(p, r, true), up: new Promise(q => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(q, 0)))) };
 }
 const hmRun = f => (hmWait = hmWait.then(f, f).catch(e => console.warn('home', e))); // 動いている途中に押されたら、終わってから
 const hmAnimEnd = a => Promise.race([a.finished.catch(() => {}), new Promise(r => setTimeout(r, 600))]);
@@ -8257,15 +8266,18 @@ async function hmLaunch(k, o = {}) {
     try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents(), norikae: nkBase() } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
     hmNavSync(); await new Promise(z => setTimeout(z, 480)); return;
   }
-  haptic('light'); hmPush(k); hmMoving++;
+  haptic('light'); hmPush(k); hmMoving++; let el, pl = null;
   try {
-    let el, p = HM_PANES[k];
+    let p = HM_PANES[k];
+    pl = hmPlate(k, r); if (pl) await pl.up; // 板が動きはじめてから、中身を作る
     if (p) { el = p.make(); el.classList.add('on', 'open', 'drag'); el.style.setProperty(p.v, 1); p.prep(); }
     else { await HM_SHEETS[k](o); el = topSheet(); if (!el) return; el.dataset.hm = k; el.classList.add('hmf', 'hmz'); if (HM_BARE[k]) { el.classList.add('bare'); edgeTell(el); } }
     nbSync(); hmNavSync();
-    const z = hmZoom(el, r, true); await hmAnimEnd(z); el.style.overflow = ''; z.cancel();
+    if (pl) { el.style.opacity = 0; await hmAnimEnd(pl.z); el.style.opacity = ''; }
+    else { const z = hmZoom(el, r, true); await hmAnimEnd(z); el.style.overflow = ''; el.classList.remove('hmr'); z.cancel(); }
     if (p) p.settle(true); else requestAnimationFrame(() => el.classList.remove('hmz'));
-  } finally { hmMoving--; nbSync(); glNow(); hmNavSync(); }
+    if (pl) { const q = pl.el, f = q.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 40, fill: 'both' }); pl = null; hmAnimEnd(f).then(() => q.remove()); }
+  } finally { if (pl) pl.el.remove(); hmMoving--; nbSync(); glNow(); hmNavSync(); }
 }
 // いま開いているアプリをしまう。all：重なっているものも全部（ホームのボタン）
 async function hmLeave(all, rect) {
@@ -8286,7 +8298,7 @@ async function hmLeave(all, rect) {
     } else {
       const p = HM_PANES[k], el = p.el(); if (all) for (const q of Object.keys(HM_PANES)) if (q !== k && HM_PANES[q].open()) hmQuiet(q);
       el.classList.add('drag'); if (p.leave) p.leave(); nbSync(); glNow();
-      const z = hmZoom(el, r, false); await hmAnimEnd(z); el.style.overflow = ''; hmQuiet(k); z.cancel();
+      const z = hmZoom(el, r, false); await hmAnimEnd(z); el.style.overflow = ''; el.classList.remove('hmr'); hmQuiet(k); z.cancel();
     }
   } finally { hmMoving--; nbSync(); glNow(); hmNavSync(); }
   return k;
@@ -14227,10 +14239,15 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v331';
+const APP_VER = 'hibi-v332';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.20.0';
+const HIBI_VERSION = '3.21.0';
 const HIBI_CHANGES = [
+  'アプリの起動をなめらかにしました。どのアプリを初めて開くときも、うしろでドライブの地図を作っていたのをやめ、中身の用意より先に画面が広がるようにしました',
+  'ドライブ：開くと、まず地図が画面いっぱいに出ます。検索、駐車場・コンビニ・ガソリン・食事のボタン、地図の上の場所から、行き先を選べます。車の3Dは、右下の車のボタンと、車の道案内のときに出ます',
+  'ドライブ：下のバーと、地図の上のボタンや板を Liquid Glass にしました。板は、上のつまみで高さを変えられます',
+  'ドライブの「駐車」：停めた場所・時刻・メモを覚えておき、車まで歩く道を案内します。料金表を入れると、いまの料金と、次に上がる時刻、「何時に出るといくら」がわかります。同じ駐車場なら、次からは料金表を入れなくても使えます',
+  'ドライブの「電車・バス」を、乗換案内と同じ丸い経路の見た目にしました。車・徒歩を選ぶ画面も、同じ雰囲気に作り直しました',
   'ドライブ：行き先への経路を「車」「徒歩」「電車・バス」から選べます。電車・バスは自分の乗換案内で調べ、乗る駅まで歩く案内、予定に入れる、乗換案内で見る、もできます',
   'ドライブの「出発」でも、車・徒歩・電車・バスを予定ごとに選べます。電車・バスのときは、乗る駅まで歩く時間もふくめて、ここを出る時刻を出します',
   'キーボード：候補の右端の「⌄」を押すと、変換の一覧がキーのところいっぱいに出ます。「⌃」で戻ります',

@@ -1,5 +1,6 @@
 import CoreLocation
 import MapKit
+import SwiftUI
 import UIKit
 import UserNotifications
 import WebKit
@@ -19,6 +20,17 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private let puck = DrivePuck()
     private var puckView: MKAnnotationView?
     private var pin: MKPointAnnotation?
+    private let glass = DriveGlass()
+    private let bar = DriveBarState()
+    /// 地図だけの画面（真上から・北が上）／進む向きを上に
+    private var flat = true
+    private var headUp = false
+    /// 見せている1つの場所（指で動かしたらやめる）
+    private var focus: CLLocationCoordinate2D?
+    private var focusFar: CLLocationDistance = 1800
+    private var pins: [DrivePin] = []
+    private var car: DrivePin?
+    private var speed: Double = 0
     private var routes: [MKRoute] = []
     private var lines: [MKPolyline] = []
     private var picked = 0
@@ -58,19 +70,20 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         view = root
 
         map.delegate = self
-        map.isHidden = true
         map.clipsToBounds = true
         map.layer.cornerRadius = 22
         map.layer.cornerCurve = .continuous
         map.showsCompass = false
         map.insetsLayoutMarginsFromSafeArea = false
         map.showsUserLocation = false // 自分の印は puck
-        let look = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        look.showsTraffic = true
-        look.pointOfInterestFilter = MKPointOfInterestFilter(including: [.parking, .gasStation, .evCharger, .publicTransport, .hospital, .university, .school, .store, .park])
-        map.preferredConfiguration = look
+        map.selectableMapFeatures = [.pointsOfInterest]
+        dress()
         map.addAnnotation(puck)
         root.addSubview(map)
+        glass.isUserInteractionEnabled = false
+        glass.frame = root.bounds
+        glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.addSubview(glass)
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(files, forURLScheme: DriveFiles.scheme)
@@ -84,15 +97,75 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         web.scrollView.isScrollEnabled = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         root.addSubview(web)
-        root.web = web
         root.map = map
+        root.bar = installBar(root)
         load()
+        // 画面（文字）の用意ができる前から、地図を出しておく
+        mapOn = true
+        map.isHidden = false
+        map.layer.cornerRadius = 0
+        if let c = manager.location?.coordinate { map.camera = MKMapCamera(lookingAtCenter: c, fromDistance: 2200, pitch: 0, heading: 0) }
 
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.activityType = .automotiveNavigation
         manager.pausesLocationUpdatesAutomatically = false
         paint()
+    }
+
+    /// 夜の色か（画面を作る前にわかるように、保存したものを読む）
+    static var night: Bool {
+        guard let d = UserDefaults.standard.data(forKey: storeKey), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return true }
+        return !((o["light"] as? Bool) ?? false)
+    }
+
+    /// 下のバー：ほかのアプリと同じ iPhone の部品（iOS 26 では Liquid Glass）
+    private func installBar(_ root: UIView) -> UIView {
+        bar.pick = { [weak self] k in guard let self else { return }; if self.bar.selected != k { self.bar.selected = k }; self.send("view", ["k": k]) }
+        bar.music = { [weak self] k in self?.press(k) }
+        let h = UIHostingController(rootView: DriveBar(s: bar)), box = HibiPassView()
+        h.view.backgroundColor = .clear
+        h.view.translatesAutoresizingMaskIntoConstraints = false
+        box.backgroundColor = .clear
+        box.translatesAutoresizingMaskIntoConstraints = false
+        let s = bar
+        box.hit = { p, size in !s.hidden && p.y >= 0 && p.y <= size.height && p.x >= 0 && p.x <= min(size.width, DriveBar.most) }
+        addChild(h)
+        root.addSubview(box)
+        box.addSubview(h.view)
+        let side = box.leadingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.leadingAnchor), end = box.trailingAnchor.constraint(equalTo: root.safeAreaLayoutGuide.trailingAnchor)
+        side.priority = .defaultHigh; end.priority = .defaultHigh // 端から 12pt（横向きは、画面の切り欠きをよける）
+        NSLayoutConstraint.activate([
+            side, end,
+            box.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 12),
+            box.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -12),
+            box.bottomAnchor.constraint(equalTo: root.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            box.heightAnchor.constraint(equalToConstant: 62),
+            h.view.leadingAnchor.constraint(equalTo: box.leadingAnchor), h.view.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            h.view.topAnchor.constraint(equalTo: box.topAnchor), h.view.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+        ])
+        h.didMove(toParent: self)
+        return box
+    }
+
+    /// 地図の見た目：見て探すときは、お店なども全部。案内のときは、落ちついた色で、運転に使うものだけ
+    private func dress() {
+        let look = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: flat ? .default : .muted)
+        look.showsTraffic = !flat
+        look.pointOfInterestFilter = flat ? .includingAll : MKPointOfInterestFilter(including: [.parking, .gasStation, .evCharger, .publicTransport, .hospital, .university, .school, .store, .park])
+        map.preferredConfiguration = look
+    }
+
+    private func press(_ k: String) {
+        if k == "open" { openMusic?(); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+    }
+
+    /// 案内しているあいだ・3Dを出しているあいだは、画面を消さない
+    private func awake() { UIApplication.shared.isIdleTimerDisabled = on && (active != nil || !flat) }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if !ready { map.frame = view.bounds }
     }
 
     private func load() {
@@ -104,7 +177,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     func shown(_ v: Bool) {
         on = v
         paint()
-        UIApplication.shared.isIdleTimerDisabled = v // 走っているあいだ、画面を消さない
+        awake()
         ticker?.invalidate(); ticker = nil
         if v {
             beginLocation()
@@ -161,29 +234,46 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "rect":
             mapOn = flag("on")
             // Apple のロゴと地図のまんなかを、下に出ている板のぶん上へ
-            let pad = UIEdgeInsets(top: 8, left: 8, bottom: 8 + n("pad"), right: 8)
+            let pad = UIEdgeInsets(top: 8 + n("top"), left: 8 + n("left"), bottom: 8 + n("pad"), right: 8)
             if map.layoutMargins != pad { map.layoutMargins = pad }
+            let turned = flat != flag("flat") || headUp != flag("head")
+            if flat != flag("flat") { flat.toggle(); dress(); awake(); compass() }
+            headUp = flag("head")
             big = flag("big")
             map.isHidden = !mapOn
             if mapOn {
                 let f = CGRect(x: n("x"), y: n("y"), width: max(1, n("w")), height: max(1, n("h")))
                 if map.frame != f { map.frame = f }
-                place3D(animated: false)
+                map.layer.cornerRadius = f.width >= view.bounds.width - 1 && f.height >= view.bounds.height - 1 ? 0 : 22
+                place3D(animated: turned)
             }
             (view as? DriveRoot)?.hole = mapOn ? map.frame : .null
         case "block":
             (view as? DriveRoot)?.blocks = ((m["list"] as? [[NSNumber]]) ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0].doubleValue, y: $0[1].doubleValue, width: $0[2].doubleValue, height: $0[3].doubleValue) }
         case "canback": canBack = flag("on")
+        case "glass": glass.show((m["list"] as? [[String: Any]]) ?? [])
+        case "bar":
+            let k = (m["sel"] as? String) ?? "run"
+            if bar.selected != k { bar.selected = k }
+            if bar.hidden != flag("hide") { bar.hidden = flag("hide") }
+            if bar.car != flag("car") { bar.car = flag("car") }
+        case "car":
+            if let car { map.removeAnnotation(car); self.car = nil }
+            if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
+        case "pins": showPins((m["list"] as? [[String: Any]]) ?? [])
+        case "look2": following = false; focus = place; focusFar = 900; place3D(animated: true)
+        case "me": if puck.placed { focus = nil; following = false; map.setCamera(MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: 1800, pitch: 0, heading: 0), animated: true) }
+        case "geo": geo(place, id: Int(n("id")))
         case "pos": move(to: place, course: n("course"), speed: n("v"))
-        case "follow": following = true; place3D(animated: true)
-        case "find": find((m["q"] as? String) ?? "", id: Int(n("id")))
+        case "follow": following = true; focus = nil; place3D(animated: true)
+        case "find": find((m["q"] as? String) ?? "", id: Int(n("id")), here: flag("here"))
         case "routes": direct(to: place, name: (m["name"] as? String) ?? "", avoid: flag("avoid"), again: flag("re"), walk: walk, start: flag("go"))
         case "pick": picked = Int(n("i")); drawRoutes(); overview(animated: true)
         case "go": if routes.indices.contains(Int(n("i"))) { begin(routes[Int(n("i"))], again: false) }
         case "stop": stopRoute()
         case "eta": arrival(to: place, id: Int(n("id")), arrive: n("arrive"), walk: walk)
         case "foot": foot = flag("on"); if !foot { heading = nil }; compass(); place3D(animated: true)
-        case "aim": aim(place, (m["name"] as? String) ?? "")
+        case "aim": aim(place, (m["name"] as? String) ?? "", near: flag("near"))
         case "transit": transit(to: place, id: Int(n("id")), date: (m["date"] as? String) ?? "", time: (m["time"] as? String) ?? "", type: (m["type"] as? String) ?? "dep")
         case "spot": spot((m["name"] as? String) ?? "", near: place, id: Int(n("id")))
         case "hibi":
@@ -192,8 +282,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             if let s = m["store"], JSONSerialization.isValidJSONObject(s), let d = try? JSONSerialization.data(withJSONObject: s) { store.set(d, forKey: Self.storeKey) }
         case "look": paint()
         case "mus":
-            let k = (m["key"] as? String) ?? ""
-            if k == "open" { openMusic?(); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+            press((m["key"] as? String) ?? "")
         case "notify": notify(id: (m["id"] as? String) ?? "", at: n("at"), title: (m["title"] as? String) ?? "", body: (m["body"] as? String) ?? "")
         case "settings": if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
         default: break
@@ -205,6 +294,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         let k = "\(o["title"] ?? "")|\(o["artist"] ?? "")|\(o["art"] ?? "")|\(o["playing"] ?? "")"
         guard force || k != lastMusic else { return }
         lastMusic = k
+        bar.title = (o["title"] as? String) ?? ""
+        bar.artist = (o["artist"] as? String) ?? ""
+        bar.art = (o["art"] as? String) ?? ""
+        bar.playing = (o["playing"] as? Bool) ?? false
         send("mus", o)
     }
 
@@ -236,13 +329,13 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     private func compass() {
-        if on, foot, CLLocationManager.headingAvailable() { manager.headingFilter = 4; manager.startUpdatingHeading() } else { manager.stopUpdatingHeading() }
+        if on, foot || flat, CLLocationManager.headingAvailable() { manager.headingFilter = 4; manager.startUpdatingHeading() } else { manager.stopUpdatingHeading() }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading h: CLHeading) {
         guard h.headingAccuracy >= 0 else { return }
         let v = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
-        MainActor.assumeIsolated { heading = v; UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.turnPuck() } }
+        MainActor.assumeIsolated { heading = v; UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { if self.headUp, self.flat, self.following, self.mapOn, self.routes.isEmpty, !self.aiming, self.puck.placed { self.map.camera = self.camera() }; self.turnPuck() } }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -270,6 +363,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         let first = !puck.placed
         puck.placed = true
         self.course = course
+        self.speed = speed
         guard !first else { puck.coordinate = c; turnPuck(); place3D(animated: false); return }
         UIView.animate(withDuration: 1, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) {
             self.puck.coordinate = c
@@ -278,7 +372,11 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         }
     }
 
+    /// 自分の向き：歩いているとき・止まっているときはコンパス、走っているときは進む向き
+    private var way: CLLocationDirection { foot || flat && speed < 2 ? heading ?? course : course }
+
     private func camera() -> MKMapCamera {
+        if flat { return MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: foot ? 700 : 2200, pitch: 0, heading: headUp ? way : 0) }
         let d: CLLocationDistance = foot ? 430 : big ? 1100 : 620, r = course * .pi / 180, ahead = d * 0.17, c = puck.coordinate
         let k = 111_320.0
         let at = CLLocationCoordinate2D(latitude: c.latitude + cos(r) * ahead / k, longitude: c.longitude + sin(r) * ahead / (k * max(0.2, cos(c.latitude * .pi / 180))))
@@ -286,14 +384,15 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     private func place3D(animated: Bool) {
-        guard mapOn, puck.placed else { return }
+        guard mapOn, puck.placed || focus != nil else { return }
         if !routes.isEmpty || aiming { return overview(animated: animated) }
+        if let focus { return map.setCamera(MKMapCamera(lookingAtCenter: focus, fromDistance: focusFar, pitch: 0, heading: 0), animated: true) }
         guard following else { return }
         map.setCamera(camera(), animated: animated)
         turnPuck()
     }
 
-    private func turnPuck() { puckView?.transform = CGAffineTransform(rotationAngle: ((foot ? heading ?? course : course) - map.camera.heading) * .pi / 180) }
+    private func turnPuck() { puckView?.transform = CGAffineTransform(rotationAngle: (way - map.camera.heading) * .pi / 180) }
 
     /// 道を選んでいるあいだ：全体が、下の板に隠れないように入れる
     private func overview(animated: Bool) {
@@ -323,6 +422,23 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        if let p = annotation as? DrivePin {
+            let v = MKMarkerAnnotationView(annotation: p, reuseIdentifier: nil)
+            v.markerTintColor = p.kind == .car ? UIColor(red: 0.16, green: 0.42, blue: 0.86, alpha: 1) : UIColor(red: 0.85, green: 0.40, blue: 0.22, alpha: 1)
+            v.glyphImage = UIImage(systemName: p.kind == .car ? "car.fill" : "mappin")
+            v.displayPriority = p.kind == .car ? .required : MKFeatureDisplayPriority(rawValue: Float(max(700, 990 - p.index * 10)))
+            v.titleVisibility = .visible
+            v.canShowCallout = false
+            return v
+        }
+        if let pin, annotation === pin {
+            let v = MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: nil)
+            v.markerTintColor = UIColor(red: 0.85, green: 0.30, blue: 0.16, alpha: 1)
+            v.displayPriority = .required
+            v.zPriority = .max
+            v.canShowCallout = false
+            return v
+        }
         guard annotation === puck else { return nil }
         let v = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
         v.image = DrivePuck.image
@@ -334,9 +450,61 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         return v
     }
 
+    /// 地図の上の場所・印を押した
+    func mapView(_ mapView: MKMapView, didSelect annotation: MKAnnotation) {
+        if let p = annotation as? DrivePin {
+            mapView.deselectAnnotation(p, animated: false)
+            if p.kind == .place { send("pinned", ["i": p.index]) } else { send("view", ["k": "park"]) }
+        } else if let f = annotation as? MKMapFeatureAnnotation {
+            Task { @MainActor in
+                guard let i = try? await MKMapItemRequest(mapFeatureAnnotation: f).mapItem else { return }
+                mapView.deselectAnnotation(f, animated: false)
+                self.send("poi", self.told(i))
+            }
+        }
+    }
+
+    /// 探した場所を地図に並べて、全部が見えるところへ
+    private func showPins(_ list: [[String: Any]]) {
+        map.removeAnnotations(pins)
+        if let pin { map.removeAnnotation(pin); self.pin = nil }
+        pins = list.enumerated().compactMap { i, o in
+            guard let a = (o["lat"] as? NSNumber)?.doubleValue, let b = (o["lng"] as? NSNumber)?.doubleValue else { return nil }
+            return DrivePin(CLLocationCoordinate2D(latitude: a, longitude: b), (o["name"] as? String) ?? "", kind: .place, index: i)
+        }
+        map.addAnnotations(pins)
+        guard !pins.isEmpty else { return }
+        following = false
+        focus = nil
+        // 近いものから5つと、いまの場所が入るように。1つだけなら、寄りすぎない
+        var r = MKMapRect.null
+        for p in pins.prefix(5) { r = r.union(MKMapRect(origin: MKMapPoint(p.coordinate), size: MKMapSize(width: 1, height: 1))) }
+        let least = 700 * MKMapPointsPerMeterAtLatitude(pins[0].coordinate.latitude)
+        if r.width < least, r.height < least { r = r.insetBy(dx: -(least - r.width) / 2, dy: -(least - r.height) / 2) }
+        map.setVisibleMapRect(r, edgePadding: UIEdgeInsets(top: 60, left: 44, bottom: 24, right: 44), animated: true)
+    }
+
+    /// 停めた場所の名前：すぐそばの駐車場。なければ住所
+    private func geo(_ c: CLLocationCoordinate2D, id: Int) {
+        Task { @MainActor in
+            let q = MKLocalPointsOfInterestRequest(center: c, radius: 70)
+            q.pointOfInterestFilter = MKPointOfInterestFilter(including: [.parking])
+            let here = CLLocation(latitude: c.latitude, longitude: c.longitude)
+            let near = ((try? await MKLocalSearch(request: q).start())?.mapItems ?? []).min { a, b in
+                func d(_ i: MKMapItem) -> Double { i.placemark.location?.distance(from: here) ?? .infinity }
+                return d(a) < d(b)
+            }
+            let p = try? await CLGeocoder().reverseGeocodeLocation(here).first
+            let addr = [p?.locality, p?.subLocality, p?.subThoroughfare].compactMap { $0 }.joined()
+            self.send("geo", ["id": id, "name": near?.name ?? "", "addr": addr.isEmpty ? (p?.name ?? "") : addr])
+        }
+    }
+
     /// 指で地図を動かしたら、追いかけるのをやめる
     func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-        guard following, routes.isEmpty, !aiming, let g = mapView.subviews.first?.gestureRecognizers, g.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
+        guard following || focus != nil, routes.isEmpty, !aiming, let g = mapView.subviews.first?.gestureRecognizers, g.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
+        focus = nil
+        guard following else { return }
         following = false
         send("free", [:])
     }
@@ -347,25 +515,34 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     private var near: MKCoordinateRegion? { puck.placed ? MKCoordinateRegion(center: puck.coordinate, latitudinalMeters: 30000, longitudinalMeters: 30000) : nil }
 
-    private func find(_ q: String, id: Int) {
+    private func told(_ i: MKMapItem) -> [String: Any] {
+        let c = i.placemark.coordinate, p = i.placemark
+        let town = p.thoroughfare.flatMap { t in p.subLocality.map { t.hasPrefix($0) } } == true ? nil : p.subLocality // 「押上」＋「押上1丁目」と重ならないように
+        let addr = [p.administrativeArea, p.locality, town, p.thoroughfare, p.subThoroughfare].compactMap { $0 }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined()
+        var o: [String: Any] = ["name": i.name ?? addr, "addr": addr, "lat": c.latitude, "lng": c.longitude]
+        if puck.placed { o["dist"] = CLLocation(latitude: puck.coordinate.latitude, longitude: puck.coordinate.longitude).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) }
+        return o
+    }
+
+    /// here：いま地図に見えているあたりで探す（駐車場・コンビニなど）
+    private func find(_ q: String, id: Int, here: Bool = false) {
         searching?.cancel()
         let r = MKLocalSearch.Request()
         r.naturalLanguageQuery = q
-        if let near { r.region = near }
+        let seen = here && mapOn ? map.region : nil
+        if let seen { r.region = seen; r.resultTypes = .pointOfInterest } else if let near { r.region = near }
         let s = MKLocalSearch(request: r)
         searching = s
         Task { @MainActor in
             var out: [[String: Any]] = []
             if let res = try? await s.start() {
-                let me = self.puck.placed ? CLLocation(latitude: self.puck.coordinate.latitude, longitude: self.puck.coordinate.longitude) : nil
-                out = res.mapItems.prefix(15).map { i in
-                    let c = i.placemark.coordinate, p = i.placemark
-                    let town = p.thoroughfare.flatMap { t in p.subLocality.map { t.hasPrefix($0) } } == true ? nil : p.subLocality // 「押上」＋「押上1丁目」と重ならないように
-                    let addr = [p.administrativeArea, p.locality, town, p.thoroughfare, p.subThoroughfare].compactMap { $0 }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined()
-                    var o: [String: Any] = ["name": i.name ?? addr, "addr": addr, "lat": c.latitude, "lng": c.longitude]
-                    if let me { o["dist"] = me.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) }
-                    return o
+                var l = res.mapItems
+                if let seen {
+                    let c = CLLocation(latitude: seen.center.latitude, longitude: seen.center.longitude)
+                    func d(_ i: MKMapItem) -> Double { i.placemark.location?.distance(from: c) ?? .infinity }
+                    l = l.filter { d($0) < 20000 }.sorted { d($0) < d($1) }
                 }
+                out = l.prefix(15).map { self.told($0) }
             }
             if self.searching === s { self.send("found", ["id": id, "list": out]) }
         }
@@ -373,15 +550,15 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     /// 電車・バスを選んでいるあいだ：道は引かず、行き先といまの場所だけを見せる
     private var aiming = false
-    private func aim(_ c: CLLocationCoordinate2D, _ name: String) {
+    private func aim(_ c: CLLocationCoordinate2D, _ name: String, near: Bool = false) {
         ask += 1
         directing?.cancel()
         routes = []
         active = nil
-        aiming = true
+        aiming = !near
         drawRoutes()
         setPin(c, name)
-        overview(animated: true)
+        if near { following = false; focus = c; focusFar = 1800; place3D(animated: true) } else { clearPins(); overview(animated: true) }
     }
 
     // MARK: - 電車・バス（自分の乗換案内にきく）
@@ -478,7 +655,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         guard let r = request(to: c, walk: walk) else { return send(quick ? "route" : "routes", ["err": "いまの場所がわかりません。空の見えるところで、少し待ってください。"]) }
         r.requestsAlternateRoutes = !quick
         if avoid, !walk { r.tollPreference = .avoid }
-        if !again { setPin(c, name) }
+        if !again { clearPins(); focus = nil; setPin(c, name) }
         let d = MKDirections(request: r)
         directing = d
         Task { @MainActor in
@@ -500,6 +677,8 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         }
     }
 
+    private func clearPins() { map.removeAnnotations(pins); pins = [] }
+
     private func setPin(_ c: CLLocationCoordinate2D, _ name: String) {
         if let pin { map.removeAnnotation(pin) }
         let p = MKPointAnnotation()
@@ -514,6 +693,8 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         routes = []
         aiming = false
         following = true
+        focus = nil
+        awake()
         drawRoutes()
         place3D(animated: true)
         var pts: [Double] = []
@@ -540,6 +721,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         active = nil
         aiming = false
         following = true
+        focus = nil
+        clearPins()
+        awake()
         drawRoutes()
         if let pin { map.removeAnnotation(pin); self.pin = nil }
         place3D(animated: true)
@@ -582,14 +766,164 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
 /// 地図の見えているところ（文字やボタンをのぞく）の指は、下の地図へわたす
 final class DriveRoot: UIView {
-    weak var web: UIView?
     weak var map: UIView?
+    weak var bar: UIView?
     var hole: CGRect = .null
     var blocks: [CGRect] = []
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let bar, let v = bar.hitTest(convert(point, to: bar), with: event) { return v }
         if let map, !map.isHidden, hole.contains(point), !blocks.contains(where: { $0.contains(point) }) { return map.hitTest(convert(point, to: map), with: event) ?? map }
         return super.hitTest(point, with: event)
+    }
+}
+
+/// 地図の上の印（探した場所・停めた車）
+final class DrivePin: NSObject, MKAnnotation {
+    enum Kind { case place, car }
+    let coordinate: CLLocationCoordinate2D
+    let title: String?
+    let kind: Kind
+    let index: Int
+    init(_ c: CLLocationCoordinate2D, _ title: String, kind: Kind, index: Int) { coordinate = c; self.title = title; self.kind = kind; self.index = index }
+}
+
+/// 地図と画面（文字）のあいだに敷くガラス。形と場所は、画面のほうが知らせてくる
+@MainActor
+final class DriveGlass: UIView {
+    private var plates: [String: UIVisualEffectView] = [:]
+
+    private static func effect(_ sheet: Bool) -> UIVisualEffect {
+        if #available(iOS 26.0, *) {
+            let g = UIGlassEffect(style: .regular)
+            // 板は文字が多いので、少し濃くする
+            if sheet { g.tintColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.07, green: 0.08, blue: 0.10, alpha: 0.62) : UIColor(white: 1, alpha: 0.62) } }
+            return g
+        }
+        return UIBlurEffect(style: sheet ? .systemMaterial : .systemThinMaterial)
+    }
+
+    private static func round(_ v: UIVisualEffectView, _ r: CGFloat) {
+        if #available(iOS 26.0, *) { v.cornerConfiguration = .corners(radius: .fixed(r)) } else { v.layer.cornerRadius = r; v.layer.cornerCurve = .continuous; v.clipsToBounds = true }
+    }
+
+    func show(_ list: [[String: Any]]) {
+        var seen = Set<String>()
+        for o in list {
+            guard let id = o["id"] as? String else { continue }
+            let n: (String) -> CGFloat = { CGFloat((o[$0] as? NSNumber)?.doubleValue ?? 0) }
+            let f = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h"))
+            guard f.width > 0, f.height > 0 else { continue }
+            seen.insert(id)
+            if let v = plates[id] {
+                if v.frame != f { v.frame = f }
+                if v.tag != Int(n("r") * 2) { v.tag = Int(n("r") * 2); Self.round(v, n("r")) }
+                continue
+            }
+            let v = UIVisualEffectView(effect: nil)
+            v.frame = f
+            v.tag = Int(n("r") * 2)
+            Self.round(v, n("r"))
+            addSubview(v)
+            plates[id] = v
+            UIView.animate(withDuration: 0.22) { v.effect = Self.effect((o["k"] as? String) == "sheet") }
+        }
+        for (id, v) in plates where !seen.contains(id) {
+            plates[id] = nil
+            UIView.animate(withDuration: 0.16) { v.effect = nil } completion: { _ in v.removeFromSuperview() }
+        }
+    }
+}
+
+final class DriveBarState: ObservableObject {
+    @Published var selected = "run"
+    @Published var hidden = false
+    @Published var car = false
+    @Published var title = ""
+    @Published var artist = ""
+    @Published var art = ""
+    @Published var playing = false
+    var pick: (String) -> Void = { _ in }
+    var music: (String) -> Void = { _ in }
+}
+
+/// 下のバー：地図・出発・駐車（レンズのように動く iPhone のタブ）と、いまの曲
+struct DriveBar: View {
+    static let most: CGFloat = 470
+    @ObservedObject var s: DriveBarState
+    private static let tint = Color(red: 0.95, green: 0.55, blue: 0.38)
+    private var tabs: [LensTab] { [LensTab(id: "run", title: "地図", symbol: "map"), LensTab(id: "go", title: "出発", symbol: "clock"), LensTab(id: "park", title: "駐車", symbol: s.car ? "parkingsign.circle.fill" : "parkingsign.circle")] }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            bar.frame(width: 214)
+            music
+        }
+        .frame(maxWidth: Self.most, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .scaleEffect(s.hidden ? 0.96 : 1, anchor: .bottom)
+        .offset(y: s.hidden ? 84 : 0)
+        .opacity(s.hidden ? 0 : 1)
+        .animation(s.hidden ? HibiBarView.sink : HibiBarView.rise, value: s.hidden)
+    }
+
+    @ViewBuilder private var bar: some View {
+        if #available(iOS 26.0, *) {
+            LensTabs(tabs: tabs, selected: s.selected, tint: Self.tint, onPick: s.pick).frame(height: LensTabs.height)
+        } else {
+            HStack(spacing: 0) {
+                ForEach(tabs, id: \.id) { t in
+                    Button { s.pick(t.id) } label: {
+                        VStack(spacing: 2) { Image(systemName: t.symbol).font(.system(size: 19, weight: .medium)).frame(height: 24); Text(t.title).font(.system(size: 10, weight: .semibold)) }
+                            .frame(maxWidth: .infinity, minHeight: 62)
+                            .foregroundStyle(s.selected == t.id ? Self.tint : Color.primary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+
+    private var music: some View {
+        HStack(spacing: 0) {
+            Button { s.music("open") } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Color.primary.opacity(0.1)
+                        if let u = URL(string: s.art), !s.art.isEmpty { MuArt(url: u, symbol: false) } else { Image(systemName: "music.note").font(.system(size: 17, weight: .semibold)) }
+                    }
+                    .frame(width: 44, height: 44)
+                    .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.title.isEmpty ? "ミュージック" : s.title).font(.system(size: 14, weight: .semibold, design: .rounded))
+                        if !s.artist.isEmpty { Text(s.artist).font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary) }
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 9)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("ミュージックを開く")
+            if !s.title.isEmpty {
+                Button { s.music("toggle") } label: { Image(systemName: s.playing ? "pause.fill" : "play.fill").font(.system(size: 19)).frame(width: 46, height: 62).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(s.playing ? "止める" : "再生")
+            }
+        }
+        .foregroundStyle(Color.primary)
+        .frame(height: 62)
+        .modifier(DriveCapsule())
+    }
+}
+
+private struct DriveCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) { content.glassEffect(.regular.interactive(), in: .capsule) } else { content.background(.ultraThinMaterial, in: Capsule()) }
     }
 }
 
