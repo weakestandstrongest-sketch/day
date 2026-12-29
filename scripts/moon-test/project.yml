@@ -5,7 +5,7 @@ targets:
   Moon:
     type: application
     platform: iOS
-    sources: [src]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.moon.ui, INFOPLIST_KEY_UILaunchScreen_Generation: "YES", INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES" } }
+    sources: [src, { path: public, type: folder }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.moon.ui, INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: test, INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight, INFOPLIST_KEY_UILaunchScreen_Generation: "YES", INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES" } }
 schemes:
   Moon: { build: { targets: { Moon: all } } }
