@@ -84,7 +84,7 @@ extension MuUITests {
     func any(_ begins: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", begins)).firstMatch }
     func testChannel() {
         start(); sleep(8); play("aRIFzzr_Mi0"); sleep(12); tell("playing"); shot("player")
-        let face = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Google for Developers")).firstMatch
+        let face = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "登録者数")).firstMatch
         if face.waitForExistence(timeout: 5) { face.tap() } else { say("MISSING face") }
         sleep(8); tell("channel"); shot("channel"); tap("動画"); sleep(6); shot("videos"); tell("videos"); tap("人気の動画"); sleep(6); shot("popular"); app.swipeUp(); app.swipeUp(); sleep(3); shot("popular-down"); tell("popular")
         app.swipeDown(); app.swipeDown(); app.swipeDown()
