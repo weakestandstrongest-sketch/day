@@ -55,6 +55,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         map.layer.cornerRadius = 22
         map.layer.cornerCurve = .continuous
         map.showsCompass = false
+        map.insetsLayoutMarginsFromSafeArea = false
         map.showsUserLocation = false // 自分の印は puck
         let look = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         look.showsTraffic = true
@@ -94,6 +95,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 出た・しまわれた（EdgeAppHost から）
     func shown(_ v: Bool) {
         on = v
+        paint()
         UIApplication.shared.isIdleTimerDisabled = v // 走っているあいだ、画面を消さない
         ticker?.invalidate(); ticker = nil
         if v {
@@ -119,6 +121,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private func paint() {
         let light = (saved["light"] as? Bool) ?? false
         overrideUserInterfaceStyle = light ? .light : .dark
+        HibiNav.shared.coverStyle = on ? (light ? .light : .dark) : .unspecified
     }
 
     // MARK: - やりとり
@@ -147,6 +150,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             if on { send("shown", ["on": true]); tellMusic(force: true); if let l = manager.location, l.timestamp.timeIntervalSinceNow > -30 { tell(l) } }
         case "rect":
             mapOn = flag("on")
+            // Apple のロゴと地図のまんなかを、下に出ている板のぶん上へ
+            let pad = UIEdgeInsets(top: 8, left: 8, bottom: 8 + n("pad"), right: 8)
+            if map.layoutMargins != pad { map.layoutMargins = pad }
             big = flag("big")
             map.isHidden = !mapOn
             if mapOn {
@@ -171,7 +177,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "look": paint()
         case "mus":
             let k = (m["key"] as? String) ?? ""
-            if k == "open" { openMusic?(); send("shown", ["on": false]) } else { MuHost.press(k); tellMusic(force: false) }
+            if k == "open" { openMusic?(); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
         case "notify": notify(id: (m["id"] as? String) ?? "", at: n("at"), title: (m["title"] as? String) ?? "", body: (m["body"] as? String) ?? "")
         case "settings": if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
         default: break
@@ -266,10 +272,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 道を選んでいるあいだ：全体が、下の板に隠れないように入れる
     private func overview(animated: Bool) {
         guard mapOn, routes.indices.contains(picked) else { return }
-        let wide = map.bounds.width > map.bounds.height
         var r = routes[picked].polyline.boundingMapRect
         if puck.placed { r = r.union(MKMapRect(origin: MKMapPoint(puck.coordinate), size: MKMapSize(width: 1, height: 1))) }
-        map.setVisibleMapRect(r, edgePadding: UIEdgeInsets(top: 40, left: 40, bottom: wide ? 40 : min(270, map.bounds.height * 0.5), right: 40), animated: animated)
+        map.setVisibleMapRect(r, edgePadding: UIEdgeInsets(top: 40, left: 40, bottom: 30, right: 40), animated: animated)
     }
 
     private func drawRoutes() {
@@ -328,7 +333,8 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
                 let me = self.puck.placed ? CLLocation(latitude: self.puck.coordinate.latitude, longitude: self.puck.coordinate.longitude) : nil
                 out = res.mapItems.prefix(15).map { i in
                     let c = i.placemark.coordinate, p = i.placemark
-                    let addr = [p.administrativeArea, p.locality, p.subLocality, p.thoroughfare, p.subThoroughfare].compactMap { $0 }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined()
+                    let town = p.thoroughfare.flatMap { t in p.subLocality.map { t.hasPrefix($0) } } == true ? nil : p.subLocality // 「押上」＋「押上1丁目」と重ならないように
+                    let addr = [p.administrativeArea, p.locality, town, p.thoroughfare, p.subThoroughfare].compactMap { $0 }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined()
                     var o: [String: Any] = ["name": i.name ?? addr, "addr": addr, "lat": c.latitude, "lng": c.longitude]
                     if let me { o["dist"] = me.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) }
                     return o
