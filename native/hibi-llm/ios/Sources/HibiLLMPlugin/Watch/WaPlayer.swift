@@ -10,7 +10,7 @@ struct WaPlayer: View {
     @State private var pull: CGFloat = 0
     @State private var touched = false
     @State private var touchedAt = Date()
-    @State private var channel = false
+    @State private var parts = false
     @State private var talk = false
     @State private var longText = false
     @State private var freeAt = Date.distantPast // 長押しを離したとき（そのあとのタップは数えない）
@@ -33,10 +33,10 @@ struct WaPlayer: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .onChange(of: item.id) { longText = false }
-        .sheet(isPresented: $channel) { WaChannel(id: channelID, name: item.by).environment(model) }
         // コメントは、映像のすぐ下まで。めくっても広がらず、映像は見えたまま
         .sheet(isPresented: $talk) { let t = model.detail?.comments ?? ""; WaCommentSheet(token: t, tall: h - insets.top - filmH - 6).id(t).environment(model) }
-        .onChange(of: model.wide) { if !model.wide { talk = false } }
+        .sheet(isPresented: $parts) { WaChapterSheet(item: item, tall: h - insets.top - filmH - 6).environment(model) }
+        .onChange(of: model.wide) { if !model.wide { talk = false; parts = false } }
     }
 
     private var channelID: String { item.byId.isEmpty ? model.detail?.byId ?? "" : item.byId }
@@ -97,6 +97,7 @@ struct WaPlayer: View {
                     } label: { Image(systemName: "gearshape.fill").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("画質と再生の速さ")
                 }
                 Spacer()
+                if !model.chapters.isEmpty { chapterNow.padding(.leading, 14).padding(.bottom, -8) }
                 HStack(spacing: 0) {
                     WaSeek { touchedAt = Date() }.padding(.leading, 14)
                     small("pip.enter", "小窓") { model.pictureInPicture() }
@@ -105,6 +106,17 @@ struct WaPlayer: View {
             }
         }
         .foregroundStyle(.white)
+    }
+
+    /// いまのチャプター。押すと一覧
+    private var chapterNow: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { time in
+            if let c = model.chapter(at: model.time(at: time.date)) {
+                Button { Haptic.tap(); parts = true } label: { HStack(spacing: 4) { Text(c.title).lineLimit(1); Image(systemName: "chevron.right").font(.caption2.bold()) }.font(.footnote.weight(.semibold)).padding(.horizontal, 11).frame(height: 30).background(.black.opacity(0.45), in: Capsule()).contentShape(Capsule()) }
+                    .buttonStyle(MuPress()).accessibilityLabel("チャプター：\(c.title)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 60)
     }
 
     private var speeds: some View {
@@ -131,7 +143,7 @@ struct WaPlayer: View {
                     Text([d?.views ?? item.views, d?.when ?? item.when].filter { !$0.isEmpty }.joined(separator: "・")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 12) {
-                    Button { Haptic.tap(); if !channelID.isEmpty { channel = true } } label: {
+                    Button { Haptic.tap(); model.channel(channelID, item.by, item.byArt) } label: {
                         HStack(spacing: 11) {
                             WaFace(url: item.byArt, size: 40)
                             VStack(alignment: .leading, spacing: 1) { Text(item.by).font(.subheadline.weight(.semibold)).lineLimit(1); if let s = d?.subs, !s.isEmpty { Text(s.replacingOccurrences(of: "チャンネル", with: "")).font(.caption).foregroundStyle(.secondary) } }
@@ -148,6 +160,7 @@ struct WaPlayer: View {
                     HStack(spacing: 8) {
                         act(d?.liked == true ? "hand.thumbsup.fill" : "hand.thumbsup", d.map { $0.likes.isEmpty ? "高評価" : $0.likes } ?? "高評価", "高評価") { model.like(item.id, !(d?.liked ?? false)) }
                         if let n = model.dislikeText(item.id) { act("hand.thumbsdown", n, "低評価 およそ\(n)") { model.aboutDislikes() }.transition(.opacity) }
+                        if !model.chapters.isEmpty { act("list.bullet", "チャプター", "チャプター") { parts = true } }
                         act("bubble.left", "コメント", "コメント") { talk = true }
                         act(model.isLater(item) ? "checkmark" : "plus", "あとで見る", "あとで見る") { model.toggleLater(item) }
                         ShareLink(item: item.share) { pill("square.and.arrow.up", "共有") }.buttonStyle(MuPress())
@@ -156,8 +169,10 @@ struct WaPlayer: View {
                 }
                 .scrollIndicators(.hidden).padding(.horizontal, -MuLook.edge)
                 if let text = d?.desc, !text.isEmpty {
-                    Text(text).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(longText ? nil : 3).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        .onTapGesture { withAnimation(MuLook.spring) { longText.toggle() } }.accessibilityHint("押すと全部出ます")
+                    VStack(alignment: .leading, spacing: 2) {
+                        WaTimed(text: text).foregroundStyle(.white.opacity(0.8)).lineLimit(longText ? nil : 3).frame(maxWidth: .infinity, alignment: .leading)
+                        Button { withAnimation(MuLook.spring) { longText.toggle() } } label: { Text(longText ? "閉じる" : "もっと見る").font(.subheadline.weight(.semibold)).frame(height: 36).contentShape(Rectangle()) }.buttonStyle(MuPress())
+                    }
                 }
                 Text("次に見る").font(.title3.bold()).padding(.top, 8)
                 if let d {
@@ -200,7 +215,10 @@ struct WaSeek: View {
             HStack(spacing: 10) {
                 Text(now.clock)
                 GeometryReader { g in
-                    ZStack(alignment: .leading) { Color.white.opacity(0.35); Color.white.frame(width: g.size.width * now / total) }
+                    ZStack(alignment: .leading) {
+                        Color.white.opacity(0.35); Color.white.frame(width: g.size.width * now / total)
+                        ForEach(model.chapters.filter { $0.t > 0 && $0.t < total }) { c in Color.black.frame(width: 2).offset(x: g.size.width * c.t / total - 1) }
+                    }
                         .clipShape(Capsule()).frame(height: held == nil ? 5 : 11).frame(maxHeight: .infinity).contentShape(Rectangle().inset(by: -14))
                         .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { v in touched(); withAnimation(.snappy(duration: 0.2)) { held = min(max(0, v.location.x / g.size.width), 1) * total } }
                             .onEnded { _ in if let held { model.seek(held) }; withAnimation(.snappy) { held = nil }; touched() })

@@ -14240,10 +14240,15 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v334';
+const APP_VER = 'hibi-v335';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.23.0';
-const HIBI_CHANGES = ['「ドライブ」の名前を michi に、アイコンを矢じりにしました。', 'michi：地図を見たまま、ミュージックを使えるようにしました。下の「ミュージック」を押すと、地図の上に板が出て、キュー・ライブラリ・検索から選べます。', 'michi：行きかたを選ぶ画面の道の線を、ふちのある細い線にしました。徒歩は点線です。', 'michi：「どこへ行く？」を押したときに、バーがずれるのを直しました。', 'キーボード：何も打っていないときは、上に何も出さないようにしました。よく使う文は、左上のボタンの「定型文」から入れます。', 
+const HIBI_VERSION = '3.24.0';
+const HIBI_CHANGES = ['Fire：履歴の画面を作りました。動画の画面の右下（検索のすぐ上）の時計のボタンから開きます。日付ごとに並び、どこまで見たかの線、履歴の中の検索、1本ずつ消すこともできます。YouTube にログインしていればYouTubeの履歴、していなければこのiPhoneで見たものが出ます',
+  'Fire：投稿者のアイコンや名前を押すと、チャンネルの画面が開きます。ホーム・動画・ショート・ライブ・再生リスト・投稿を切りかえられ、人気順や古い順、チャンネルの中の検索もできます。左のふちから右へ引くと戻ります',
+  'Fire：コメントの「○件の返信」を押すと、返信がその場に開くようになりました',
+  'Fire：コメントや説明にある「1:50」のような時刻を押すと、その場面へ飛びます',
+  'Fire：投稿者がチャプターで区切った動画では、「チャプター」の一覧から場面を選べます。動画の線にも区切りが出ます',
+  '「ドライブ」の名前を michi に、アイコンを矢じりにしました。', 'michi：地図を見たまま、ミュージックを使えるようにしました。下の「ミュージック」を押すと、地図の上に板が出て、キュー・ライブラリ・検索から選べます。', 'michi：行きかたを選ぶ画面の道の線を、ふちのある細い線にしました。徒歩は点線です。', 'michi：「どこへ行く？」を押したときに、バーがずれるのを直しました。', 'キーボード：何も打っていないときは、上に何も出さないようにしました。よく使う文は、左上のボタンの「定型文」から入れます。', 
   'ドライブ：前を走る車・バス・トラック・バイク・自転車・人を、背面のカメラで見つけて3Dに出せます。3Dの右上の目のボタンから始めます。調べるのは iPhone の中だけで、映像は保存も送信もしません',
   'アプリの起動をなめらかにしました。どのアプリを初めて開くときも、うしろでドライブの地図を作っていたのをやめ、中身の用意より先に画面が広がるようにしました',
   'ドライブ：開くと、まず地図が画面いっぱいに出ます。検索、駐車場・コンビニ・ガソリン・食事のボタン、地図の上の場所から、行き先を選べます。車の3Dは、右下の車のボタンと、車の道案内のときに出ます',
