@@ -86,6 +86,29 @@ extension MuUITests {
     func waitState(_ what: String, _ ok: (String) -> Bool, _ max: Double = 40) { let t = Date(); while Date().timeIntervalSince(t) < max { if ok(state()) { say("\(what) after \(String(format: "%.1f", Date().timeIntervalSince(t)))s"); return }; usleep(150_000) }; say("\(what) NOT in \(Int(max))s :: \(state())") }
     /// 上のほうにある、その名前のボタン（下のバーの同じ名前は押さない）
     func tapUp(_ label: String) { let q = app.buttons.matching(NSPredicate(format: "label == %@", label)); for i in 0..<min(q.count, 6) { let b = q.element(boundBy: i); let f = b.frame; if f.midY < 760, f.midY > 60, f.width > 0 { b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); return } }; say("MISSING up \(label)") }
+    func marks() -> String { (try? String(contentsOfFile: "/tmp/mu/marks.txt", encoding: .utf8)) ?? "" }
+    /// 投稿者を押して、開いたか。押す前と後の記録も残す
+    func face(_ what: String, _ go: () -> Void) {
+        try? "".write(toFile: "/tmp/mu/marks.txt", atomically: true, encoding: .utf8); let t = Date(); go(); say("\(what): tap call took \(String(format: "%.1f", Date().timeIntervalSince(t)))s")
+        waitState(what + " open", { $0.contains("path=[\"") }, 14); shot(what); say(marks())
+    }
+    func testFaceFake() {
+        start(); sleep(8); play("aRIFzzr_Mi0"); waitState("player", { $0.contains("shown=true") && $0.contains("chapters=4") }); sleep(16)
+        face("ended-text") { p(0.2, 0.447).tap() }; if !state().contains("path=[\"") { face("ended-icon") { p(0.1, 0.447).tap() } }
+        if !state().contains("path=[\"") { face("ended-press") { p(0.45, 0.447).press(forDuration: 0.12) } }
+        if !state().contains("path=[\"") { p(0.5, 0.8).press(forDuration: 0.05, thenDragTo: p(0.5, 0.74)); sleep(1); face("scrolled") { p(0.2, 0.387).tap() } }
+        if !state().contains("path=[\"") { face("element") { app.buttons.matching(NSPredicate(format: "label CONTAINS '登録者数'")).firstMatch.tap() } }
+        sleep(6); shot("channel"); say(state())
+    }
+    func testFaceReal() {
+        start(); waitState("home", { $0.contains("home=ok") }); sleep(6); tap("見る"); waitState("player", { $0.contains("shown=true") && $0.contains("detail=1") }); sleep(16); shot("player")
+        let f = app.buttons.matching(NSPredicate(format: "label CONTAINS '登録者数'")).firstMatch; say("face \(f.exists) \(f.exists ? f.frame : .zero)"); let y = f.exists ? f.frame.midY / app.frame.height : 0.447
+        face("real") { p(0.2, y).tap() }; if !state().contains("path=[\"") { face("real-element") { f.tap() } }
+        sleep(6); shot("channel"); say(state()); if state().contains("path=[\"") {
+            tapUp("動画"); sleep(7); shot("videos"); tapUp("ショート"); sleep(7); shot("shorts"); tapUp("再生リスト"); sleep(7); shot("lists")
+            tapUp("このチャンネルを検索"); sleep(3); if app.keyboards.count > 0 { app.typeText("music\n"); sleep(8); shot("find") } else { say("no keyboard") }
+        }
+    }
     func testChannel() {
         start(); sleep(8); play("aRIFzzr_Mi0"); waitState("player", { $0.contains("shown=true") && $0.contains("chapters=4") }); sleep(4); shot("player")
         p(0.2, 0.447).tap(); say("tapped"); waitState("channel path", { $0.contains("path=[\"") }); waitState("channel loaded", { $0.contains("c|UC_") }); sleep(2); shot("channel"); say(state())

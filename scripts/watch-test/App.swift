@@ -19,7 +19,7 @@ let fake = """
 @main final class Delegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        let w = UIWindow(frame: UIScreen.main.bounds); w.rootViewController = Base(); w.makeKeyAndVisible(); window = w; return true
+        let w = LogWindow(frame: UIScreen.main.bounds); w.rootViewController = Base(); w.makeKeyAndVisible(); window = w; return true
     }
 }
 
@@ -42,5 +42,23 @@ final class Base: UIViewController {
                 try? "path=\(m.path.map { "\($0.kind):\($0.title)" }) trail=\(m.trail.count) seen=\(m.seenLog.count) chapters=\(m.chapters.count) trouble=\(m.trouble) music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen) tab=\(m.tab) cur=\(m.current?.id ?? "-") wide=\(m.wide) play=\(m.playing) wait=\(m.waiting) shown=\(m.shown) t=\(String(format: "%.1f", m.position))/\(String(format: "%.1f", m.duration)) short=\(m.shortID ?? "-") of \(m.shorts.count) detail=\(m.detail?.items.count ?? -1) sharp=\(m.sharp) home=\(home) film=\(film.prefix(520))".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8)
             }
         }
+    }
+}
+
+let markZero = Date()
+func mark(_ t: String) {
+    let u = URL(fileURLWithPath: "/tmp/mu/marks.txt"), old = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+    try? (old + String(format: "%.2f ", Date().timeIntervalSince(markZero)) + t + "\n").write(to: u, atomically: true, encoding: .utf8)
+}
+/// 指がどこへ届いたか
+final class LogWindow: UIWindow {
+    override func sendEvent(_ e: UIEvent) {
+        for t in e.allTouches ?? [] where t.phase == .began || t.phase == .ended || t.phase == .cancelled {
+            var names: [String] = [], v: UIView? = t.view
+            while let x = v, names.count < 6 { names.append(String(String(describing: type(of: x)).prefix(40)) + "\(Int(x.convert(x.bounds, to: nil).minY))-\(Int(x.convert(x.bounds, to: nil).maxY))"); v = x.superview }
+            let g = (t.gestureRecognizers ?? []).map { "\(String(String(describing: type(of: $0)).prefix(34))):\($0.state.rawValue)" }.joined(separator: ",")
+            mark("touch \(t.phase.rawValue) \(Int(t.location(in: nil).x)),\(Int(t.location(in: nil).y)) \(names.joined(separator: " < ")) G[\(g)]")
+        }
+        let t0 = Date(); super.sendEvent(e); let d = Date().timeIntervalSince(t0); if d > 0.3 { mark("sendEvent took \(String(format: "%.2f", d))") }
     }
 }

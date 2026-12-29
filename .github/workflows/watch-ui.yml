@@ -1,11 +1,11 @@
 name: Watch UI test
 on:
   push:
-    branches: [claude/watch-test4]
+    branches: [claude/watch-test5]
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testChannel"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testFaceFake","testFaceReal"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -16,6 +16,7 @@ jobs:
           which xcodegen || brew install -q xcodegen
           mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp -R $P/Watch W/src/Watch; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift $P/HibiAssist.swift $P/HibiNav.swift $P/{MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/
           python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
+          sed -i '' 's/Button { Haptic.tap(); model.channel(channelID, item.by, item.byArt) }/Button { mark("face action " + channelID); Haptic.tap(); mark("haptic done"); model.channel(channelID, item.by, item.byArt); mark("go done") }/' W/src/Watch/WaPlayer.swift; grep -c 'face action' W/src/Watch/WaPlayer.swift
           cp scripts/watch-test/App.swift W/src/; cp scripts/watch-test/UITests.swift W/tests/; cp scripts/watch-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
