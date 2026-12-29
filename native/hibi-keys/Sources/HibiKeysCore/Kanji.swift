@@ -104,7 +104,7 @@ public final class Kanji {
         let n = kana.count
         let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
         var out: [Pick] = [], seen = Set<String>()
-        for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 40 { break } }
+        for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
         for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }
         return out
     }
@@ -113,5 +113,7 @@ public final class Kanji {
         if !c.isEmpty { conv.commitUpdateLearningData(); runs = [:] }
         conv.stopComposition()
     }
+    /// この候補の言葉だけ、覚えたことを消す
+    func forget(_ c: Candidate) { conv.forgetMemory(c); runs = [:] }
     public func forget() { conv.resetMemory(); runs = [:] }
 }

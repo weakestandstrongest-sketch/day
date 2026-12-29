@@ -86,6 +86,28 @@ final class KeysTests: XCTestCase {
         func t(_ s: String) -> String { k.settle(); for x in s { k.typeKana(String(x)) }; return k.text }
         let a = t("はしをわたる"); _ = t("こうか"); let o = k.options(0); k.pick(0, o.dropFirst(4).first ?? o[0]); let want = k.text; k.settle(); print("LEARN \(a) want \(want) now \(t("こうか")) from \(o.prefix(6).map(\.text))")
     }
+    /// 長押し：減らす・出さない・忘れる
+    func testHabit() {
+        c.habit = Habit(); defer { c.habit = Habit() }
+        _ = flick("はし"); let a = c.options(c.at), top = a[0].text; print("HABIT はし \(a.prefix(8).map(\.text)) text=\(c.text)"); XCTAssertGreaterThan(a.count, 4)
+        c.wish(.less, a[0]); var b = c.options(c.at); XCTAssertNotEqual(b[0].text, top); XCTAssertTrue(b.contains { $0.text == top }); XCTAssertNotEqual(flick("はし"), top)
+        for _ in 0..<2 { _ = flick("はし"); let p = c.options(c.at).first { $0.text == top }!; c.pick(c.at, p) }; XCTAssertFalse(c.habit.isLess(top)); XCTAssertEqual(flick("はし"), top)
+        c.wish(.never, a[0]); b = c.options(c.at); XCTAssertFalse(b.contains { $0.text == top }); XCTAssertNotEqual(c.text, top); XCTAssertTrue(c.habit.isNever(top + "が")); XCTAssertFalse(c.habit.isNever(top + "っこ"))
+        let d = try! JSONDecoder().decode(Habit.self, from: JSONEncoder().encode(c.habit)); XCTAssertEqual(d, c.habit)
+        c.allow(top); XCTAssertEqual(flick("はし"), top); XCTAssertTrue(c.habitChanged)
+        // ひらがなのままの字は、出さないにできない
+        _ = flick("はし"); c.wish(.never, Pick("はし")); XCTAssertTrue(c.options(c.at).contains { $0.text == "はし" })
+    }
+    /// そのまま使った言葉は、3回で覚える。覚えたことは、1つだけ消せる
+    func testUse() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("keys-use-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: dir) }
+        var h = Habit(); XCTAssertFalse(h.use("端")); XCTAssertFalse(h.use("端")); XCTAssertTrue(h.use("端"))
+        let k = Composer(memory: dir); func type(_ s: String) { for x in s { k.typeKana(String(x)) } }
+        type("はし"); let o = k.options(k.at), other = o.first { $0.text != k.text && $0.from != nil && $0.text != "はし" && $0.text != "ハシ" }!, was = k.text
+        for _ in 0..<3 { k.settle(); type("はし"); k.pick(k.at, k.options(k.at).first { $0.text == other.text }!) }; k.settle(); type("はし"); print("USE learned \(was) → \(k.text)"); XCTAssertEqual(k.text, other.text)
+        k.wish(.forget, k.options(k.at).first { $0.text == other.text }!); k.settle(); type("はし"); print("USE forgot → \(k.text)"); XCTAssertEqual(k.text, was)
+        k.settle(); for _ in 0..<3 { type("でんしゃにのる"); k.settle() }; XCTAssertTrue(k.habitChanged); k.forgetAll(); XCTAssertEqual(k.habit, Habit())
+    }
     func testSpeed() {
         let s = "きのうのよるはともだちといっしょにえいがをみてかららーめんをたべてかえった"; c.settle(); var worst = 0.0; let t0 = Date()
         for x in s { let t = Date(); c.typeKana(String(x)); worst = max(worst, Date().timeIntervalSince(t)) }
