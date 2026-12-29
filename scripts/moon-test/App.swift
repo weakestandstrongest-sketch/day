@@ -73,7 +73,13 @@ final class Base: UIViewController {
             await tap("[data-do=end]"); await wait(2); await tap("[data-do=cancel]"); await wait(2)
             _ = await js("__drive(['view',{k:'park'}])"); await wait(1.5); await shot("park0"); await tap("[data-do=parkhere]"); await wait(6); say("park " + (await opt())); await tap("[data-do=rate]"); await wait(1); await tap("[data-rs=night]"); await tap("[data-cap=h]"); await shot("rate")
             await tap("[data-do=ratesave]"); await wait(1); await tap("[data-lv=\"15\"]"); await wait(2); say("fee " + (await opt())); await shot("park")
-            _ = await js("__drive(['view',{k:'run'}])"); await wait(2); await tap("[data-do=d3]"); await wait(5); await shot("d3"); await tap("[data-do=d3]"); await wait(2)
+            _ = await js("__drive(['view',{k:'run'}])"); await wait(2); await tap("[data-do=d3]"); await wait(5); await shot("d3"); await tap("[data-do=see]"); await wait(1)
+            if let u = Bundle.main.url(forResource: "see", withExtension: "jpg", subdirectory: "public") { let t = CACurrentMediaTime(); DriveController.shared.sight.test(u, focal: 760); for _ in 0..<60 { await wait(0.5); if (await js("return !!document.querySelector('#seest') && /[0-9]/.test(document.querySelector('#seest').innerText)")) == "1" { break } }; say("see first \(Int((CACurrentMediaTime() - t) * 1000))ms"); await wait(1); say("see " + (await js("return document.querySelector('#seest').innerText"))); await shot("seeset")
+                _ = await js("if(document.querySelector('[data-do=seeon]').getAttribute('aria-checked')!=='true')document.querySelector('[data-do=seeon]').click();window.__raw=[];const d=window.__drive;window.__drive=a=>{if(a[0]==='see')window.__raw=a[1];d(a)}"); await tap("[data-do=close]"); await wait(1)
+                for _ in 0..<14 { DriveController.shared.sight.test(u, focal: 760); await wait(0.25) }
+                await shot("seeon"); say("see raw " + (await js("return JSON.stringify({...window.__raw,img:0})"))); say("see 3d " + (await js("return JSON.stringify(window.__s().see)")))
+            } else { say("see no picture") }
+ await tap("[data-do=d3]"); await wait(2)
             _ = await js("__drive(['view',{k:'go'}])"); await wait(8); say("go " + (await js("return document.querySelector('.hero')?.innerText+' | '+document.querySelector('.pan')?.innerText"))); await shot("go")
             say("back1 \(DriveController.shared.goBack())"); await wait(2.5); say("back2 \(DriveController.shared.goBack())")
             DriveController.shared.openMusic?(); await wait(3); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); EdgeAppHost.top?.close(); await wait(2); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)")

@@ -56,6 +56,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var foot = false
     private var heading: CLLocationDirection?
     private var riding: Task<Void, Never>?
+    /// 前のカメラ（車・人・自転車を見つける）
+    let sight = DriveSight()
+    private var side: UIInterfaceOrientation = .portrait
     /// ミュージックを、この上に開く
     var openMusic: (() -> Void)?
 
@@ -106,6 +109,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         map.layer.cornerRadius = 0
         if let c = manager.location?.coordinate { map.camera = MKMapCamera(lookingAtCenter: c, fromDistance: 2200, pitch: 0, heading: 0) }
 
+        sight.send = { [weak self] k, o in self?.send(k, o) }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.activityType = .automotiveNavigation
@@ -157,7 +161,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     private func press(_ k: String) {
-        if k == "open" { openMusic?(); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+        if k == "open" { openMusic?(); sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
     }
 
     /// 案内しているあいだ・3Dを出しているあいだは、画面を消さない
@@ -166,6 +170,12 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if !ready { map.frame = view.bounds }
+        faced()
+    }
+
+    /// 画面の向きが変わったら、カメラにも知らせる（横向きどうしの入れかえは、並べ直しが起きないので毎秒も見る）
+    private func faced() {
+        if let o = view.window?.windowScene?.interfaceOrientation, o != side { side = o; sight.turn(o) }
     }
 
     private func load() {
@@ -183,11 +193,16 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             beginLocation()
             tellMusic(force: true)
             ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tellMusic(force: false) }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.tellMusic(force: false)
+                    self.faced()
+                }
             }
         } else {
             manager.stopUpdatingLocation()
             manager.stopUpdatingHeading()
+            sight.set(on: false, preview: false, side: side)
         }
         compass()
         send("shown", ["on": v])
@@ -281,6 +296,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "save":
             if let s = m["store"], JSONSerialization.isValidJSONObject(s), let d = try? JSONSerialization.data(withJSONObject: s) { store.set(d, forKey: Self.storeKey) }
         case "look": paint()
+        case "see": sight.set(on: on && flag("on"), preview: flag("pre"), side: view.window?.windowScene?.interfaceOrientation ?? side)
         case "mus":
             press((m["key"] as? String) ?? "")
         case "notify": notify(id: (m["id"] as? String) ?? "", at: n("at"), title: (m["title"] as? String) ?? "", body: (m["body"] as? String) ?? "")
@@ -307,7 +323,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     /// iPhone がページを片づけてしまったとき（メモリ不足）は、読み込み直す
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stopRoute(); load() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stopRoute(); sight.set(on: false, preview: false, side: side); load() }
 
     // MARK: - 位置
 
