@@ -82,16 +82,17 @@ extension MuUITests {
 extension MuUITests {
     func play(_ id: String) { try? id.write(toFile: "/tmp/mu/do.txt", atomically: true, encoding: .utf8) }
     func any(_ begins: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", begins)).firstMatch }
+    /// 画面のその場所を押し、状態が変わるまでの秒数を測る（部品を探すと重いので、場所で押す）
+    func waitState(_ what: String, _ ok: (String) -> Bool, _ max: Double = 40) { let t = Date(); while Date().timeIntervalSince(t) < max { if ok(state()) { say("\(what) after \(String(format: "%.1f", Date().timeIntervalSince(t)))s"); return }; usleep(150_000) }; say("\(what) NOT in \(Int(max))s :: \(state())") }
+    /// 上のほうにある、その名前のボタン（下のバーの同じ名前は押さない）
+    func tapUp(_ label: String) { let q = app.buttons.matching(NSPredicate(format: "label == %@", label)); for i in 0..<min(q.count, 6) { let b = q.element(boundBy: i); let f = b.frame; if f.midY < 760, f.midY > 60, f.width > 0 { b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); return } }; say("MISSING up \(label)") }
     func testChannel() {
-        start(); sleep(8); play("aRIFzzr_Mi0"); sleep(12); tell("playing"); shot("player")
-        let face = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "登録者数")).firstMatch
-        if face.waitForExistence(timeout: 5) { face.tap() } else { say("MISSING face") }
-        sleep(8); tell("channel"); shot("channel"); tap("動画"); sleep(6); shot("videos"); tell("videos"); tap("人気の動画"); sleep(6); shot("popular"); app.swipeUp(); app.swipeUp(); sleep(3); shot("popular-down"); tell("popular")
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
-        tap("ショート"); sleep(6); shot("shorts"); tell("shorts"); p(0.17, 0.72).tap(); sleep(6); tell("one short"); shot("short"); tap("もどる"); sleep(3); tell("back to channel"); shot("back")
-        for t in ["再生リスト", "投稿"] { app.scrollViews.element(boundBy: 0).exists ? () : (); tap(t); sleep(6); shot(t == "投稿" ? "posts" : "lists"); tell(t) }
-        tap("このチャンネルを検索"); sleep(1); app.textFields.firstMatch.typeText("chrome\n"); sleep(7); shot("find"); tell("find")
-        drag((0.0, 0.5), (0.8, 0.5)); sleep(2); tell("edge back"); shot("after")
+        start(); sleep(8); play("aRIFzzr_Mi0"); waitState("player", { $0.contains("shown=true") && $0.contains("chapters=4") }); sleep(4); shot("player")
+        p(0.2, 0.447).tap(); say("tapped"); waitState("channel path", { $0.contains("path=[\"") }); waitState("channel loaded", { $0.contains("c|UC_") }); sleep(2); shot("channel"); say(state())
+        tapUp("動画"); sleep(8); shot("videos"); tapUp("人気の動画"); sleep(8); shot("popular")
+        tapUp("ショート"); sleep(8); shot("shorts"); tapUp("再生リスト"); sleep(8); shot("lists"); tapUp("投稿"); sleep(8); shot("posts"); say(state())
+        tapUp("このチャンネルを検索"); sleep(3); app.typeText("chrome\n"); sleep(9); shot("find")
+        drag((0.0, 0.5), (0.8, 0.5)); sleep(3); shot("after"); say(state())
     }
     func testHistory() {
         start(); sleep(8); play("rfscVS0vtbw"); sleep(9); play("aRIFzzr_Mi0"); sleep(9); drag((0.5, 0.18), (0.5, 0.75)); sleep(2); shot("front"); tap("再生履歴"); sleep(5); tell("history"); shot("history")
