@@ -110,10 +110,11 @@ public final class Kanji {
     }
     func learn(_ c: [Candidate]) {
         for x in c where x.isLearningTarget { conv.updateLearningData(x) }
-        if !c.isEmpty { conv.commitUpdateLearningData(); runs = [:] }
-        conv.stopComposition()
+        if c.isEmpty { conv.stopComposition() } else { conv.commitUpdateLearningData(); clean() }
     }
     /// この候補の言葉だけ、覚えたことを消す
-    func forget(_ c: Candidate) { conv.forgetMemory(c); runs = [:] }
-    public func forget() { conv.resetMemory(); runs = [:] }
+    func forget(_ c: Candidate) { conv.forgetMemory(c); clean() }
+    /// 前の計算の残り（消す前の答え）を使わないように
+    private func clean() { conv.stopComposition(); _ = try? conv.withSession(units) { conv.stopComposition() }; runs = [:] }
+    public func forget() { conv.resetMemory(); clean() }
 }

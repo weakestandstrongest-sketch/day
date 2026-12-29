@@ -259,6 +259,6 @@ public final class Composer {
     }
     /// ここまでで一区切り（場所を動かした・送った・閉じた）
     public func settle() {
-        learn(done + after); done = []; after = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
+        learn(done + liveSegs + after); done = []; after = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
     }
 }
