@@ -5483,6 +5483,7 @@ function keysHTML() {
     <div class="row2"><div class="fld" style="margin:0"><input class="inp" id="ky-r" placeholder="よみ（ひらがな）" maxlength="30" autocapitalize="off"></div><div class="fld" style="margin:0"><input class="inp" id="ky-w" placeholder="言葉" maxlength="60"></div></div>
     <button class="btn" data-act="kyWordAdd">登録する</button></div></div>
   <div class="set-sec"><h4>よく使う文</h4><div class="set-list">
+    <p class="note">キーボードの左上のボタン →「定型文」から入れます。上の候補のところには出ません。</p>
     ${k.phrases.map((w, i) => `<div class="set-row"><span>${esc(w)}</span><button data-act="kyPhDel" data-i="${i}">削除</button></div>`).join('')}
     <div class="fld" style="margin:0"><input class="inp" id="ky-p" placeholder="例：いま向かっています" maxlength="200"></div>
     <button class="btn" data-act="kyPhAdd">追加する</button></div></div>
@@ -14239,10 +14240,10 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v333';
+const APP_VER = 'hibi-v334';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.22.0';
-const HIBI_CHANGES = [
+const HIBI_VERSION = '3.23.0';
+const HIBI_CHANGES = ['ドライブ：地図を見たまま、ミュージックを使えるようにしました。下の「ミュージック」を押すと、地図の上に板が出て、キュー・ライブラリ・検索から選べます。', 'ドライブ：行きかたを選ぶ画面の道の線を、ふちのある細い線にしました。徒歩は点線です。', 'ドライブ：「どこへ行く？」を押したときに、バーがずれるのを直しました。', 'キーボード：何も打っていないときは、上に何も出さないようにしました。よく使う文は、左上のボタンの「定型文」から入れます。', 
   'ドライブ：前を走る車・バス・トラック・バイク・自転車・人を、背面のカメラで見つけて3Dに出せます。3Dの右上の目のボタンから始めます。調べるのは iPhone の中だけで、映像は保存も送信もしません',
   'アプリの起動をなめらかにしました。どのアプリを初めて開くときも、うしろでドライブの地図を作っていたのをやめ、中身の用意より先に画面が広がるようにしました',
   'ドライブ：開くと、まず地図が画面いっぱいに出ます。検索、駐車場・コンビニ・ガソリン・食事のボタン、地図の上の場所から、行き先を選べます。車の3Dは、右下の車のボタンと、車の道案内のときに出ます',

@@ -22,6 +22,12 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var pin: MKPointAnnotation?
     private let glass = DriveGlass()
     private let bar = DriveBarState()
+    /// 地図の上に出す、ミュージックの板（初めて出すときに作る）
+    private let tune = DriveMusicState()
+    private var tuneBox: HibiPassView?
+    private var basePad = UIEdgeInsets.zero
+    /// いまの道のりの線を、どの細かさで描いたか
+    private var grain = 0
     /// 地図だけの画面（真上から・北が上）／進む向きを上に
     private var flat = true
     private var headUp = false
@@ -133,7 +139,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         box.backgroundColor = .clear
         box.translatesAutoresizingMaskIntoConstraints = false
         let s = bar
-        box.hit = { p, size in !s.hidden && p.y >= 0 && p.y <= size.height && p.x >= 0 && p.x <= min(size.width, DriveBar.most) }
+        box.hit = { p, size in !s.hidden && !s.sunk && p.y >= 0 && p.y <= size.height && p.x >= 0 && p.x <= min(size.width, DriveBar.most) }
         addChild(h)
         root.addSubview(box)
         box.addSubview(h.view)
@@ -161,7 +167,57 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     private func press(_ k: String) {
-        if k == "open" { openMusic?(); sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+        if k == "open" { return openTune() }
+        if k == "full" { closeTune(); openMusic?(); sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+    }
+
+    private func openTune() {
+        let player = MuHost.ready()
+        if tuneBox == nil {
+            let h = UIHostingController(rootView: DriveMusic(s: tune, player: player)), box = HibiPassView()
+            h.view.backgroundColor = .clear
+            h.overrideUserInterfaceStyle = .dark
+            box.backgroundColor = .clear
+            box.frame = view.bounds
+            box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            h.view.frame = box.bounds
+            h.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            let s = tune
+            box.hit = { [weak box] p, _ in guard let box else { return false }; return s.open && s.frame.contains(box.convert(p, to: nil)) }
+            tune.moved = { [weak self] in self?.tuneMoved() }
+            tune.full = { [weak self] in self?.press("full") }
+            addChild(h)
+            view.addSubview(box)
+            box.addSubview(h.view)
+            h.didMove(toParent: self)
+            (view as? DriveRoot)?.tune = box
+            tuneBox = box
+            box.layoutIfNeeded()
+        }
+        tune.tab = player.current == nil ? .library : nil
+        withAnimation(MuLook.spring) { tune.open = true }
+        tuneMoved()
+    }
+
+    private func closeTune() {
+        guard tune.open else { return }
+        view.endEditing(true)
+        withAnimation(MuLook.spring) { tune.open = false }
+        tuneMoved()
+    }
+
+    /// 板の高さに合わせて、下のバーをしまい、地図のまんなかと、案内の文字を上へよける
+    private func tuneMoved() {
+        if bar.sunk != tune.open { bar.sunk = tune.open }
+        let wide = view.bounds.width > view.bounds.height, room = view.safeAreaLayoutGuide.layoutFrame.height
+        send("mush", ["h": !tune.open || wide ? 0 : tune.tab == nil ? DriveMusicState.low : min(max(420, room * 0.6), room - 14)])
+        padMap()
+    }
+
+    private func padMap() {
+        var p = basePad
+        if tune.open, view.bounds.width > view.bounds.height { p.right += min(420, view.bounds.width * 0.46) + 12 }
+        if map.layoutMargins != p { map.layoutMargins = p; place3D(animated: true) }
     }
 
     /// 案内しているあいだ・3Dを出しているあいだは、画面を消さない
@@ -171,7 +227,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         super.viewDidLayoutSubviews()
         if !ready { map.frame = view.bounds }
         faced()
+        if tune.open, wide != (view.bounds.width > view.bounds.height) { wide.toggle(); DispatchQueue.main.async { self.tuneMoved() } } else { wide = view.bounds.width > view.bounds.height }
     }
+    private var wide = false
 
     /// 画面の向きが変わったら、カメラにも知らせる（横向きどうしの入れかえは、並べ直しが起きないので毎秒も見る）
     private func faced() {
@@ -211,6 +269,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 3つのボタンの「戻る」。画面の中で戻れたかは JS しか知らないので、答えを待たずに決められるよう、JS が前もって知らせてくる
     private var canBack = false
     func goBack() -> Bool {
+        if tune.open { if tune.tab != nil { view.endEditing(true); withAnimation(MuLook.spring) { tune.tab = nil }; tuneMoved() } else { closeTune() }; return true }
         guard canBack else { return false }
         web.evaluateJavaScript("window.__back&&window.__back()") { _, _ in }
         return true
@@ -250,7 +309,8 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             mapOn = flag("on")
             // Apple のロゴと地図のまんなかを、下に出ている板のぶん上へ
             let pad = UIEdgeInsets(top: 8 + n("top"), left: 8 + n("left"), bottom: 8 + n("pad"), right: 8)
-            if map.layoutMargins != pad { map.layoutMargins = pad }
+            basePad = pad
+            if tune.open, view.bounds.width > view.bounds.height { padMap() } else if map.layoutMargins != pad { map.layoutMargins = pad }
             let turned = flat != flag("flat") || headUp != flag("head")
             if flat != flag("flat") { flat.toggle(); dress(); awake(); compass() }
             headUp = flag("head")
@@ -271,6 +331,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             let k = (m["sel"] as? String) ?? "run"
             if bar.selected != k { bar.selected = k }
             if bar.hidden != flag("hide") { bar.hidden = flag("hide") }
+            if bar.hidden { closeTune() } // 検索などの板を出したとき
             if bar.car != flag("car") { bar.car = flag("car") }
         case "car":
             if let car { map.removeAnnotation(car); self.car = nil }
@@ -420,18 +481,81 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     private func drawRoutes() {
-        map.removeOverlays(lines)
+        let old = lines
         lines = []
         if let active { lines = [active.polyline] }
-        else if routes.indices.contains(picked) { lines = routes.enumerated().filter { $0.offset != picked }.map { $0.element.polyline } + [routes[picked].polyline] }
+        else if routes.indices.contains(picked) {
+            // 道を選んでいるあいだ：細い線に白いふちをつけて、重ねる順（ほかの道 → 選んだ道、ふち → 線）に並べる
+            grain = Self.grain(map)
+            let walk = routes[picked].transportType == .walking
+            for (i, r) in routes.enumerated().filter({ $0.offset != picked }) + [(picked, routes[picked])] {
+                let c = Self.smooth(r.polyline, grain), main = i == picked
+                for edge in [true, false] {
+                    let l = DriveLine(points: c, count: c.count)
+                    l.main = main; l.edge = edge; l.dots = walk
+                    lines.append(l)
+                }
+            }
+        }
         map.addOverlays(lines, level: .aboveRoads)
+        map.removeOverlays(old) // 新しい線を出してから、前の線を消す（ちらつかない）
+    }
+
+    /// 地図の細かさ（2倍ごとに1段）
+    private static func grain(_ map: MKMapView) -> Int {
+        let k = map.visibleMapRect.width / Double(max(1, map.bounds.width)) // 1pt が、地図の点いくつぶんか
+        return k.isFinite && k > 0 ? Int(floor(log2(k))) : 0
+    }
+
+    /// 広く見ているときに、細かいがたつきで線が太って見えないよう、見えない大きさの曲がりをならし、角を丸める
+    private static func smooth(_ line: MKPolyline, _ grain: Int) -> [MKMapPoint] {
+        let n = line.pointCount
+        guard n > 2 else { return Array(UnsafeBufferPointer(start: line.points(), count: n)) }
+        let p = Array(UnsafeBufferPointer(start: line.points(), count: n)), far = pow(2, Double(grain)) * 1.6
+        var keep = [Bool](repeating: false, count: n), todo = [(0, n - 1)]
+        keep[0] = true; keep[n - 1] = true
+        while let (a, b) = todo.popLast() {
+            guard b - a > 1 else { continue }
+            let dx = p[b].x - p[a].x, dy = p[b].y - p[a].y, len = dx * dx + dy * dy
+            var most = 0.0, at = a
+            for i in (a + 1)..<b {
+                let ex: Double = p[i].x - p[a].x, ey: Double = p[i].y - p[a].y
+                let t: Double = len > 0 ? max(0, min(1, (ex * dx + ey * dy) / len)) : 0
+                let d: Double = hypot(ex - t * dx, ey - t * dy)
+                if d > most { most = d; at = i }
+            }
+            if most > far { keep[at] = true; todo.append((a, at)); todo.append((at, b)) }
+        }
+        var q = p.indices.filter { keep[$0] }.map { p[$0] }
+        // 角を丸める。丸めは、画面の 5pt ぶんまで（近くで見たとき、道からはみ出さない）
+        let most = pow(2, Double(grain)) * 5
+        for _ in 0..<2 where q.count > 2 {
+            var out = [q[0]]
+            for i in 1..<(q.count - 1) {
+                let a = q[i - 1], b = q[i], c = q[i + 1]
+                func toward(_ t: MKMapPoint) -> MKMapPoint {
+                    let l = hypot(t.x - b.x, t.y - b.y), k = l > 0 ? min(0.25, most / l) : 0
+                    return MKMapPoint(x: b.x + (t.x - b.x) * k, y: b.y + (t.y - b.y) * k)
+                }
+                out.append(toward(a)); out.append(toward(c))
+            }
+            out.append(q[q.count - 1])
+            q = out
+        }
+        return q
+    }
+
+    /// 道を選んでいるときに、地図を大きく・小さくしたら、線をその細かさで描き直す
+    func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        if !routes.isEmpty, active == nil, grain != Self.grain(mapView) { drawRoutes() }
     }
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         guard let p = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
-        let r = MKPolylineRenderer(polyline: p), main = p === lines.last
-        r.strokeColor = main ? UIColor(red: 0.91, green: 0.49, blue: 0.28, alpha: 1) : UIColor(white: 0.55, alpha: 0.8)
-        r.lineWidth = main ? 9 : 6
+        if let l = p as? DriveLine { return l.renderer(dark: traitCollection.userInterfaceStyle == .dark) }
+        let r = MKPolylineRenderer(polyline: p)
+        r.strokeColor = UIColor(red: 0.91, green: 0.49, blue: 0.28, alpha: 1)
+        r.lineWidth = 9
         r.lineCap = .round
         r.lineJoin = .round
         return r
@@ -784,13 +908,41 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 final class DriveRoot: UIView {
     weak var map: UIView?
     weak var bar: UIView?
+    weak var tune: UIView?
     var hole: CGRect = .null
     var blocks: [CGRect] = []
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let tune, let v = tune.hitTest(convert(point, to: tune), with: event) { return v }
         if let bar, let v = bar.hitTest(convert(point, to: bar), with: event) { return v }
         if let map, !map.isHidden, hole.contains(point), !blocks.contains(where: { $0.contains(point) }) { return map.hitTest(convert(point, to: map), with: event) ?? map }
         return super.hitTest(point, with: event)
+    }
+}
+
+/// 道を選ぶときの線。車は細い線、徒歩は白い道の上の点。どちらも、地図の色から浮くように細いふちをつける
+final class DriveLine: MKPolyline {
+    var main = false, edge = false, dots = false
+
+    func renderer(dark: Bool) -> MKOverlayRenderer {
+        let rim = dark ? UIColor(red: 0.06, green: 0.07, blue: 0.09, alpha: 1) : .white
+        let w: CGFloat = main ? 5 : 3.5
+        let r: MKPolylineRenderer
+        if main, !edge, !dots {
+            // 出発から着くところへ、少しずつ深くなる色
+            let g = MKGradientPolylineRenderer(polyline: self)
+            g.setColors([UIColor(red: 0.98, green: 0.60, blue: 0.38, alpha: 1), UIColor(red: 0.90, green: 0.40, blue: 0.20, alpha: 1)], locations: [0, 1])
+            r = g
+        } else {
+            r = MKPolylineRenderer(polyline: self)
+            r.strokeColor = edge ? rim.withAlphaComponent(main ? 1 : 0.85) : main ? UIColor(red: 0.92, green: 0.45, blue: 0.24, alpha: 1) : dark ? UIColor(red: 0.50, green: 0.53, blue: 0.58, alpha: 1) : UIColor(red: 0.62, green: 0.65, blue: 0.70, alpha: 1)
+        }
+        let dot = dots && main
+        r.lineWidth = edge ? w + (dot ? 5 : 3.5) : dot ? w + 1 : w
+        r.lineCap = .round
+        r.lineJoin = .round
+        if dot, !edge { r.lineDashPattern = [0, 10] } // 丸い点が並ぶ
+        return r
     }
 }
 
@@ -854,6 +1006,8 @@ final class DriveGlass: UIView {
 final class DriveBarState: ObservableObject {
     @Published var selected = "run"
     @Published var hidden = false
+    /// ミュージックの板が出ている
+    @Published var sunk = false
     @Published var car = false
     @Published var title = ""
     @Published var artist = ""
@@ -877,11 +1031,13 @@ struct DriveBar: View {
         }
         .frame(maxWidth: Self.most, maxHeight: .infinity)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .scaleEffect(s.hidden ? 0.96 : 1, anchor: .bottom)
-        .offset(y: s.hidden ? 84 : 0)
-        .opacity(s.hidden ? 0 : 1)
-        .animation(s.hidden ? HibiBarView.sink : HibiBarView.rise, value: s.hidden)
+        .scaleEffect(away ? 0.96 : 1, anchor: .bottom)
+        .offset(y: away ? 84 : 0)
+        .opacity(away ? 0 : 1)
+        .animation(away ? HibiBarView.sink : HibiBarView.rise, value: away)
     }
+
+    private var away: Bool { s.hidden || s.sunk }
 
     @ViewBuilder private var bar: some View {
         if #available(iOS 26.0, *) {

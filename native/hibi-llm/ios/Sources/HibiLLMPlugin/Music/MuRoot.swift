@@ -218,7 +218,15 @@ struct MuLogin: UIViewRepresentable {
 /// ひび手帳に重ねる画面
 @MainActor
 enum MuHost {
-    private static weak var player: MuPlayer?
+    private static var player: MuPlayer?
+    /// プレーヤー。ミュージックを開く前でも、ドライブの板から使える
+    static func ready() -> MuPlayer {
+        if let player { return player }
+        OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）
+        let p = MuPlayer()
+        player = p
+        return p
+    }
     static func stage(_ on: Bool) { player?.onStage = on }
     static func halt() { player?.halt() }
     static var playing: Bool { player?.playing ?? false }
@@ -237,9 +245,7 @@ enum MuHost {
     static var back: (() -> Bool)?
 
     static func make() -> UIViewController {
-        OrbitEmbed.embedded = true // 保存先は yoi と同じ（ひび手帳のバックアップにも入る）
-        let p = MuPlayer()
-        player = p
+        let p = ready()
         let h = UIHostingController(rootView: MuRoot(player: p))
         h.view.backgroundColor = .black
         h.overrideUserInterfaceStyle = .dark
