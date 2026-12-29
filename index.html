@@ -5475,7 +5475,7 @@ function keysHTML() {
     <button class="set-row kt-go" data-act="kyKata"><span>キーのかたち<small>横の欄・幅・高さ・文字の大きさ</small></span><span>${esc(KY_SIDE.find(x => x[0] === k.side)?.[1] || 'なし')}</span></button>
     <label class="toggle"><span>押したときの振動と音</span><input type="checkbox" data-ky="buzz" ${k.buzz ? 'checked' : ''}></label>
     <label class="toggle"><span>続けて押すと字が変わる<small>「か」をすばやく2回で「き」、3回で「く」。「かか」と打つときは、少し間をあけて押します</small></span><input type="checkbox" data-ky="multi" ${k.multi !== false ? 'checked' : ''}></label>
-    <label class="toggle"><span>選んだ言葉を覚える<small>よく選ぶ漢字が先に出ます。iPhoneの中だけに残ります</small></span><input type="checkbox" data-ky="learn" ${k.learn ? 'checked' : ''}></label>
+    <label class="toggle"><span>使った言葉を覚える<small>選んだ漢字と、何度か使った言葉が先に出ます。iPhoneの中だけに残ります。候補を長押しすると、減らす・出さないを選べます</small></span><input type="checkbox" data-ky="learn" ${k.learn ? 'checked' : ''}></label>
     <label class="toggle"><span>予定の名前を変換に使う<small>予定や授業の名前が候補に出ます。「よてい」と打つと、これからの予定が並びます</small></span><input type="checkbox" data-ky="plans" ${k.plans ? 'checked' : ''}></label></div></div>
   <div class="set-sec"><h4>言葉の登録</h4><div class="set-list">
     ${k.words.map((w, i) => `<div class="set-row"><span>${esc(w.w)} <small>${esc(w.r)}</small></span><button data-act="kyWordDel" data-i="${i}">削除</button></div>`).join('')}
@@ -14222,10 +14222,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v329';
+const APP_VER = 'hibi-v330';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.18.0';
+const HIBI_VERSION = '3.19.0';
 const HIBI_CHANGES = [
+  'キーボード：候補の右端の「⌄」を押すと、変換の一覧がキーのところいっぱいに出ます。「⌃」で戻ります',
+  'キーボード：候補を長押しすると「表示を減らす」「出さない」「覚えたことを忘れる」を選べます。出さないにした言葉は、一覧のいちばん下からまた出せます。選ばずにそのまま使った言葉も、3回使うと覚えるようになりました',
   '「ドライブ」を作りました。自分の車が3Dで道を走り、下に本物の地図が出ます。行き先を探して道案内、速度、ミュージックの操作ができます。境目を動かすと、3Dと地図の大きさを変えられます。縦でも横でも使えます',
   'ドライブの「出発」：予定の場所と時刻から、家を出る時刻を計算します。出る時刻に通知もできます',
   'アプリの大きさを約40MB軽くしました。アプリでは使っていなかった部品（ブラウザ用のAIなど）と、前に消した機能（ごはん・光の見た目など）の残りを取りのぞきました。タイマーが終わったあとにお知らせを押すと起きるエラーも直しました',
