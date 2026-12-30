@@ -391,6 +391,12 @@ html.cam-thru #camApp,html.cam-thru #camApp iframe{background:transparent;box-sh
 #tnApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block}
 #tnApp .tn-edge{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:2;touch-action:none}
 
+/* ---- kinen（記念日）：ホーム画面から。画面のいちばん上から下まで使い、下の3つのボタンの高さは中に知らせる */
+#knApp{position:fixed;inset:0;z-index:96;background:#000;transform:translateX(calc((1 - var(--np,0)) * 100%));transition:transform .42s cubic-bezier(.32,.72,0,1);visibility:hidden}
+#knApp.on{visibility:visible}
+#knApp.open{--np:1}
+#knApp.drag{transition:none}
+#knApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block}
 /* ---- keisanki（Mathspace）：ホーム画面から。左端から右へで戻る */
 #ksApp{position:fixed;inset:0;z-index:96;background:#000;transform:translateX(calc((1 - var(--sp,0)) * 100%));box-shadow:0 0 36px rgba(0,0,0,.35);
   transition:transform .42s cubic-bezier(.32,.72,0,1);visibility:hidden}
@@ -5896,7 +5902,7 @@ function asSheet() {
    野球速報 and 乗換案内 are on other sites, which this page cannot read: a small page of theirs (hibi-bridge.html, which
    answers only ひび手帳) hands their data over. ひび手帳 keeps that copy in its own data (S.ext), so backup files and the
    daily snapshots carry it, and sends it back to them after a restore (again later if they could not be reached). */
-const LOCAL_APPS = { asterism: 'my-universe:', nagi: 'mynews:', one: 'hitotsu', orbit: 'orbit-app:', tuner: 'tuner-metro', keisanki: 'mathscape-', beauty: 'asobi.', mind: 'shizuku', wallet: 'hibi.wallet', wish: 'hibi.wish' }; // beauty の「遊」は asobi. に保存する。mind（しずく）は画面をなくしたあとも、記録だけ残しておく
+const LOCAL_APPS = { asterism: 'my-universe:', nagi: 'mynews:', one: 'hitotsu', orbit: 'orbit-app:', tuner: 'tuner-metro', keisanki: 'mathscape-', beauty: 'asobi.', mind: 'shizuku', wallet: 'hibi.wallet', kinen: 'hibi.kinen', wish: 'hibi.wish' }; // beauty の「遊」は asobi. に保存する。mind（しずく）は画面をなくしたあとも、記録だけ残しておく
 // one（カレンダーの左端から）も同じ場所に保存する（hitotsu・hitotsu-history）。書いたら Googleドライブにも
 window.addEventListener('storage', e => { if (e.key && e.key.startsWith('hitotsu')) { gdSoon(); if (e.key === 'hitotsu') oneToTodo(); } });
 /* one で「今日の1つ」を決めたら、カレンダーの「やること」にも入れる（期限は今日。丸いボタンは one の色）。
@@ -7162,6 +7168,7 @@ async function iosIntent() {
   let r; try { r = await D.takeIntent(); } catch (e) { return; }
   const k = r && r.intent; if (!k) return;
   if (k === 'music' || k === 'yoi') return iosEdge(D, k);
+  if (k === 'kinen') return iosPane(D, k);
   if (k === 'playing') { // 音楽を鳴らしたまま外から戻った（ダイナミックアイランドを押した）。通知やURLで開いたときは、そちらを優先
     if (S.settings.musicBack === false) return; await new Promise(r => setTimeout(r, 250)); return Date.now() - iosOther < 2500 ? 0 : iosEdge(D, 'music', '', true);
   }
@@ -7186,6 +7193,19 @@ async function iosEdge(D, app, url, player) { // player：ミュージックの�
     if (n === iosEdgeN) await D.edgeOpen({ app, ...(url ? { url } : {}), ...(player ? { player } : {}) });
   } catch (e) { toast('開けませんでした。もう一度ためしてください'); }
 }
+// ページの中のアプリ（kinen）を、ショートカットから開く。ほかのものはしまって、ホーム画面の上に出す
+async function iosPane(D, k) {
+  const n = ++iosEdgeN, t0 = Date.now(); phApp = '';
+  if (D && D.edgeOpen) try { await D.edgeOpen({ app: '' }); } catch (e) {}
+  while (LKS || document.querySelector('#alRing')) { await new Promise(r => setTimeout(r, 250)); if (n !== iosEdgeN || document.visibilityState === 'hidden' || Date.now() - t0 > 120000) return; }
+  if ($('#splash')) endSplash();
+  if (n !== iosEdgeN || hmTop() === k) return;
+  while (stack.length) closeSheet();
+  if (alIsOpen()) alClose();
+  const p = hmPaneApp(); if (p) hmQuiet(p);
+  if (!hmOpenNow()) { const el = hmPane(); el.classList.add('hmz'); hmSettle(true); setTimeout(() => el.classList.remove('hmz'), 60); }
+  await hmLaunch(k);
+}
 // バックグラウンドの更新：iPhone がアプリを短く起こしたときに、アプリ本体（Swift）から呼ばれる
 window.hibiBackground = async () => {
   try { await iosSync(true); } catch (e) {}
@@ -7196,7 +7216,7 @@ if (NATIVE) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { iosIntent(); iosLive(); } });
   setTimeout(() => { iosIntent(); iosLive(); }, 1200);
   // 自分で作るショートカットの「URLを開く」から：jp.weakestandstrongest.hibi://open/music・://open/yoi（?url=… を付けると、yoi でそのページを開く）
-  try { capPlugin('App').addListener('appUrlOpen', ev => { iosOther = Date.now(); const m = String((ev && ev.url) || '').match(/:\/\/open\/(music|yoi)\/?(?:\?url=([^&]+))?$/); if (!m) return; let u = ''; try { u = decodeURIComponent(m[2] || ''); } catch (e) {} iosEdge(DEVP(), m[1], m[1] === 'yoi' && /^https?:\/\//i.test(u) ? u : ''); }); } catch (e) {}
+  try { capPlugin('App').addListener('appUrlOpen', ev => { iosOther = Date.now(); const m = String((ev && ev.url) || '').match(/:\/\/open\/(music|yoi|kinen)\/?(?:\?url=([^&]+))?$/); if (!m) return; if (m[1] === 'kinen') return iosPane(DEVP(), 'kinen'); let u = ''; try { u = decodeURIComponent(m[2] || ''); } catch (e) {} iosEdge(DEVP(), m[1], m[1] === 'yoi' && /^https?:\/\//i.test(u) ? u : ''); }); } catch (e) {}
   try { DEVP().addListener('intent', () => iosIntent()); } catch (e) {} // ショートカットの知らせが、画面が出たあとに来たとき
 }
 
@@ -7218,7 +7238,7 @@ function nbState0() {
   const base = { tint: cssHex(r.getPropertyValue('--accent')), fabInk: cssHex(r.getPropertyValue('--accent-ink')), scheme: S.settings.theme === 'light' || S.settings.theme === 'dark' ? S.settings.theme : '' };
   const top = nbTop(), other = document.documentElement.classList.contains('al-on') || !!document.querySelector('#splash:not(.out), #alRing, #cam, .wrap, .story, #lock:not([hidden]), #camApp.on') || (document.documentElement.classList.contains('calc-on') && !hmOn()); // 起動のアニメーション中も出さない
   // Mathspace・写真をPDFに：画面いっぱいに開くので、下のバーは出さない（計算機の上にかぶっていた）。ガラスはいつも暗いほう
-  if (document.querySelector('#ksApp.on, #pdApp.on')) return { ...base, tabs: [], selected: '', fab: 'plus', fabLabel: '', fabShown: false, hidden: true, scheme: document.querySelector('#ksApp.on') ? 'dark' : base.scheme };
+  if (document.querySelector('#ksApp.on, #pdApp.on, #knApp.on')) return { ...base, tabs: [], selected: '', fab: 'plus', fabLabel: '', fabShown: false, hidden: true, scheme: document.querySelector('#ksApp.on, #knApp.on') ? 'dark' : base.scheme };
   // 候 KŌ（タイムラインでアラームのあと、左端から）：開いているあいだは「候・遊」のタブ。出入りのとちゅうは隠す
   if (typeof asEl !== 'undefined' && asEl && asEl.classList.contains('on')) {
     const bb = asOpenNow() && !asEl.classList.contains('drag') ? byBar() : null;
@@ -7401,7 +7421,7 @@ function iosHTML() {
     ${tg('ios-nui', s.nativeUI !== false, 'iPhone本物の確認・メニュー', '削除の確認、「…」のメニュー、長押しメニュー、アラームの時刻のホイール、共有、写真選びを iPhone の部品にします')}
     ${tg('ios-sheet', s.sheet !== false, 'iPhoneのシート', '下から出る画面を、iPhone と同じ動きに（半分の高さで止まる・どこをつかんでも引っぱって閉じられる・指の勢いで止まる場所が決まる）')}
     ${tg('ios-live', s.live !== false, 'ダイナミックアイランド', '集中タイマーの残り時間と、出発までの時間を出します（ロック画面にも）')}
-    <p class="note" style="margin:0">ホーム画面・ロック画面のウィジェットは、ホーム画面を長押し →「編集」→「ウィジェットを追加」→ ひび手帳 から。Siri やショートカットでは「ひび手帳で今日の予定」「ひび手帳で日記を書く」などが使えます。「音楽アプリを開く」「yoiを開く」もあります。うまく動かないときは、ショートカットの「URLを開く」に <code>jp.weakestandstrongest.hibi://open/music</code>（yoi は最後を <code>yoi</code>）を入れても開けます。</p>
+    <p class="note" style="margin:0">ホーム画面・ロック画面のウィジェットは、ホーム画面を長押し →「編集」→「ウィジェットを追加」→ ひび手帳 から。Siri やショートカットでは「ひび手帳で今日の予定」「ひび手帳で日記を書く」などが使えます。「音楽アプリを開く」「yoiを開く」「kinenを開く」もあります。うまく動かないときは、ショートカットの「URLを開く」に <code>jp.weakestandstrongest.hibi://open/music</code>（yoi は最後を <code>yoi</code>、kinen は <code>kinen</code>）を入れても開けます。</p>
   </div></div>
   <div class="set-sec"><h4>画面の端から開くもの・ホーム画面</h4><div class="set-list">
     <p class="note" style="margin:0">・カレンダーの左端から右へ：one（今日やることを1つだけ）<br>・カレンダーの右端から左へ：計算機。もう一度で、ホーム画面<br>・タイムラインの左端から右へ：アラーム。もう一度で、すみの部屋（横にすると置き時計）<br>・タイムラインの右端から左へ：無音カメラ（撮った写真はそのまま「写真」アプリに入ります）。もう一度で、写真をPDFに<br>ほかのアプリは、すべてホーム画面から開きます。下の3つのボタンは、左から「戻る」「ホーム」「最近使ったアプリ」です。何もないところを長押しすると、壁紙の色とアイコンを変えられます。</p>
@@ -7731,6 +7751,32 @@ const tnSwEnd = () => {
 };
 document.addEventListener('touchend', tnSwEnd, { capture: true }); document.addEventListener('touchcancel', tnSwEnd, { capture: true });
 
+/* ---- kinen（記念日）：ホーム画面から ----
+   kinen/（宝石は kinen/gem.js がその場で光の道すじを計算して描く。香水瓶は、先に描いておいた k/ の絵を日にちに合わせて選ぶ） */
+let knEl = null, knLight = false;
+const knOpenNow = () => !!(knEl && knEl.classList.contains('open'));
+function knPane() {
+  if (knEl) return knEl;
+  knEl = document.createElement('div'); knEl.id = 'knApp'; knEl.setAttribute('role', 'dialog'); knEl.setAttribute('aria-label', 'kinen');
+  knEl.innerHTML = '<iframe src="kinen/index.html" title="kinen"></iframe>';
+  document.body.append(knEl); knEl.querySelector('iframe').addEventListener('load', knFit); knLight = false;
+  return knEl;
+}
+const knWin = () => { try { return knEl.querySelector('iframe').contentWindow; } catch (e) { return null; } };
+function knFit() {
+  let d = null; try { d = knWin().document; } catch (e) {} if (!d || !d.documentElement) return;
+  hibiFrameFit(d, false); const r = d.documentElement.style; if (hmNavOn()) r.setProperty('--nav', hmNavH() + 'px'); else r.removeProperty('--nav');
+}
+const knTell = on => { const w = knEl && knWin(); try { if (w && w.kinenOn) w.kinenOn(on); } catch (e) {} };
+function knSettle(open) {
+  const el = knPane(); el.classList.remove('drag'); el.style.removeProperty('--np');
+  if (open) { el.classList.add('on', 'open'); haptic('light'); knFit(); knTell(true); }
+  else { el.classList.remove('open'); knTell(false); setTimeout(() => { if (!knOpenNow()) el.classList.remove('on'); nbSync(); glNow(); }, 440); }
+  nbSync(); glNow();
+}
+// 香水瓶のときは上が明るいので、時計を黒くする
+addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'kinen:top' && knEl && e.source === knWin()) { knLight = !!e.data.light; hmNavSync(); } });
+
 /* ---- keisanki（Mathspace）：ホーム画面から ----
    keisanki/（リポジトリ keisanki を scripts/sync-keisanki.sh で写したもの）を、計算機の上に画面いっぱいに右から出す。
    左端から右へのスワイプで戻る。中では iPhone の上下のあきが 0 になるので、ひび手帳で測って入れる */
@@ -7978,6 +8024,7 @@ const HM_APPS = {
   baseball: { n: '野球速報', c: '#2f8f5b' },
   one: { n: 'one', c: ONE_C },
   mathspace: { n: 'Mathspace', c: '#33363d' },
+  kinen: { n: 'kinen', c: '#17181c' },
   tuner: { n: 'チューナー', c: '#3a8fd0' },
   kou: { n: '候', c: '#7a8f4e' },
   jam: { n: 'Jam', c: '#f08a3c', native: true },
@@ -7997,6 +8044,7 @@ const CUT = 'var(--hc)';
 const hmBurst = f => Array.from({ length: 12 }, (_, i) => f(i, i * 30)).join(''); // Fire の花火：12本の光
 const HM_THEMED = {
   drive: '<path d="M50 20q3 0 4.500 3.500l20 46q2.500 7-4.500 5L50 67z"/><path d="M50 20q-3 0-4.500 3.500l-20 46q-2.500 7 4.500 5L50 67z" opacity=".5"/>',
+  kinen: Array.from({ length: 11 }, (_, i) => `<circle cx="50" cy="21" r="3.700" opacity="${(.30 + i * .055).toFixed(2)}" transform="rotate(${(i + 1) * 30} 50 50)"/>`).join('') + '<path d="M50 9l9 11-9 13-9-13z"/>', // 指折り：12の点のうち、ひとつが石
   pay: `<g transform="rotate(-9 50 50)"><rect x="27" y="22" width="52" height="34" rx="7" opacity=".34"/><rect x="19" y="36" width="60" height="39" rx="8"/><path d="M59 47.500a11 11 0 0 1 0 16M65 43.500a17 17 0 0 1 0 24" fill="none" stroke="${CUT}" stroke-width="3.600" stroke-linecap="round"/><rect x="27" y="46" width="12" height="9" rx="2.600" fill="${CUT}"/></g>`,
   keys: '<rect x="18" y="26" width="64" height="48" rx="12" opacity=".3"/><rect x="24.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="24.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="33" y="59.500" width="34" height="8.500" rx="3.500"/>',
   techo: '<g transform="translate(50 50) scale(.72) translate(-50 -50)"><rect x="17" y="14" width="66" height="72" rx="13" opacity=".34"/><path d="M17 36V27q0-13 13-13h40q13 0 13 13v9z"/><g stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="M33 7v13M67 7v13"/></g><circle cx="36" cy="54" r="5.500"/><circle cx="64" cy="54" r="5.500" opacity=".7"/><circle cx="36" cy="71" r="5.500" opacity=".7"/><circle cx="64" cy="71" r="5.500" opacity=".7"/></g>',
@@ -8028,7 +8076,7 @@ let hmTn = 0;
 const hmNone = () => hmTile() === 'none';
 const hmT = k => { if (hmNone()) { const id = 'hmk' + ++hmTn; return `<svg class="hm-t" viewBox="5 5 90 90" aria-hidden="true"><defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset=".15" stop-color="currentColor"/><stop offset=".95" stop-color="currentColor" stop-opacity=".84"/></linearGradient><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g fill="#fff" color="#fff">${HM_THEMED[k].replaceAll(CUT, '#000')}</g></mask></defs><rect width="100" height="100" fill="url(#${id}g)" mask="url(#${id})"/></svg>`; } return hmTx(k); };
 const hmTx = k => `<svg class="hm-t" viewBox="5 5 90 90" fill="currentColor" aria-hidden="true">${HM_THEMED[k]}</svg>`;
-const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'drive', 'ai', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
+const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'drive', 'ai', 'kinen', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
 const PH = () => S.settings.phone !== false; // スマホのように使う
 // ホーム画面に置くもの：はじめからあるもの＋一覧から足したもの（home.add）−外したもの（home.off）。最後の4つが、いちばん下の段
 const hmGrid = () => { const h = S.settings.home || {}, L = v => Array.isArray(v) ? v : [], b = PH() ? ['techo', 'settings', ...HM_GRID] : HM_GRID; return PH() ? [...new Set([...b, ...L(h.add).filter(k => HM_APPS[k] && !HM_DOCK.includes(k))])].filter(k => !L(h.off).includes(k)) : b; };
@@ -8240,6 +8288,7 @@ const HM_PANES = {
   camera: { make: () => kmPane(), el: () => kmEl, open: () => kmOpenNow(), settle: o => kmSettle(o), v: '--kp', prep: () => { kmOpenedAt = Date.now(); kmTell(true); }, leave: () => { if (kmLive) { try { kmEl.querySelector('iframe').contentWindow.postMessage({ type: 'hibi:cam-still' }, location.origin); } catch (e) {} kmThru(); } } },
   one: { make: () => itiPane(), el: () => itiEl, open: () => itiOpenNow(), settle: o => { if (!o) return itiClose(); itiEl.classList.remove('drag'); itiEl.style.removeProperty('--ip'); itiFit(); setTimeout(itiReady, 30); }, v: '--ip', prep: () => itiFit(), leave: () => itiEl.classList.remove('ready'), back: d => [d.getElementById('wsClose')] },
   mathspace: { make: () => ksPane(), el: () => ksEl, open: () => ksOpenNow(), settle: o => ksSettle(o), v: '--sp', prep: () => ksFit(), back: d => ['gClose', 'grClose', 'holoClose', 'histClose'].map(i => d.getElementById(i)) },
+  kinen: { make: () => knPane(), el: () => knEl, open: () => knOpenNow(), settle: o => knSettle(o), v: '--np', prep: () => knFit(), inside: w => w.kinenBack() },
   tuner: { make: () => tnPane(), el: () => tnEl, open: () => tnOpenNow(), settle: o => tnSettle(o), v: '--tp', prep: () => tnFit() },
   heya: { make: () => { const e = hyPane(); document.documentElement.classList.add('hy-on'); return e; }, el: () => hyEl, open: () => hyOpenNow(), settle: o => hySettle(o), v: '--hp', prep: () => hyTell() },
   kou: { make: () => asPane(), el: () => asEl, open: () => asOpenNow(), settle: o => asSettle(o), v: '--ap', prep: () => asFit(), back: d => [...d.querySelectorAll('button[aria-label="メニューに戻る"]')] },
@@ -8259,7 +8308,7 @@ function hmZoom(el, r, open) {
 }
 // そのアプリを初めて開くとき：中身を作るあいだ動きが止まって見えないように、先に同じ色の板をアイコンから広げ、
 // そのうしろで中身を作って、広がりきったら入れかえる
-const hmSeen = new Set(), HM_DARK = { camera: 1, tuner: 1, kou: 1, mathspace: 1 };
+const hmSeen = new Set(), HM_DARK = { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1 };
 function hmPlate(k, r) {
   if (hmSeen.has(k) || matchMedia('(prefers-reduced-motion:reduce)').matches) return null; hmSeen.add(k);
   const p = document.createElement('div'), n = $('#hmNav'); p.className = 'hm-plate' + (HM_DARK[k] ? ' k' : ''); n ? n.before(p) : document.body.append(p);
@@ -8334,7 +8383,7 @@ function hmQuiet(k) { const p = HM_PANES[k], el = p.el(); el.classList.add('hmz'
 async function hmBackInside() {
   if (hmNat) { try { return !!(await DEVP().edgeBack({ app: hmNat })).handled; } catch (e) { return false; } }
   if (stack.length > 1) { closeSheet(); return true; }
-  const p = !hmSheetApp() && HM_PANES[hmPaneApp()]; if (!p || !p.back) return false;
+  const p = !hmSheetApp() && HM_PANES[hmPaneApp()]; if (p && p.inside) { try { return !!p.inside(p.el().querySelector('iframe').contentWindow); } catch (e) { return false; } } if (!p || !p.back) return false;
   let d = null; try { d = p.el().querySelector('iframe').contentDocument; } catch (e) {}
   const b = d && p.back(d).find(x => { if (!x || !x.getClientRects().length) return false; const r = x.getBoundingClientRect(), hit = d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === x || x.contains(hit)); });
   if (b) { b.click(); return true; } return false;
@@ -8392,7 +8441,7 @@ function hmForget(k, all) {
 }
 function hmTrash(k) {
   const p = HM_PANES[k]; if (!p || !p.el() || p.open()) return;
-  p.el().remove(); if (k === 'pdf') pdEl = null; else if (k === 'camera') kmEl = null; else if (k === 'mathspace') ksEl = null; else if (k === 'tuner') tnEl = null; else if (k === 'kou') asEl = null; else if (k === 'one') itiEl = null; else if (k === 'heya') hyEl = null;
+  p.el().remove(); if (k === 'pdf') pdEl = null; else if (k === 'camera') kmEl = null; else if (k === 'mathspace') ksEl = null; else if (k === 'tuner') tnEl = null; else if (k === 'kinen') knEl = null; else if (k === 'kou') asEl = null; else if (k === 'one') itiEl = null; else if (k === 'heya') hyEl = null;
 }
 function hmRecClose() { if (!hmRecEl) return; const el = hmRecEl; hmRecEl = null; el.classList.remove('in'); setTimeout(() => el.remove(), 240); if (hmEl) hmEl.classList.remove('away'); hmNavSync(); }
 async function hmRecPick(k) { const c = hmRecEl && [...hmRecEl.querySelectorAll('.hm-rc')].find(x => x.dataset.k === k), b = c && $('.hm-rp', c).getBoundingClientRect(); hmRecClose(); await hmLaunch(k, { rect: b ? { x: b.left, y: b.top + (b.height - b.width) / 2, w: b.width, h: b.width } : null }); }
@@ -8402,10 +8451,10 @@ let hmNavHash = '';
 function hmNavSync() {
   const R = document.documentElement, on = (hmOpenNow() || PH()) && hmNavOn() && !(hyOpenNow() && hyClk) && !document.querySelector('#splash:not(.out), #alRing, #lock:not([hidden]), #cam, .story, .wrap');
   R.style.setProperty('--nav-h', hmNavH() + 'px');
-  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, music: 1, watch: 1, weather: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
+  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, music: 1, watch: 1, weather: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
   fbSync(); const D = NATIVE && DEVP(); if (!D || !D.navSet) return;
   R.classList.add('hm-nnav');
-  const s = { on, light, height: hmNavH(), clock: on && !hmNat ? (light ? 'dark' : 'light') : '' }, h = JSON.stringify(s); if (h === hmNavHash) return; hmNavHash = h;
+  const s = { on, light, height: hmNavH(), clock: on && !hmNat ? (light || k === 'kinen' && knLight && !hmRecEl ? 'dark' : 'light') : '' }, h = JSON.stringify(s); if (h === hmNavHash) return; hmNavHash = h;
   D.navSet(s).catch(() => { hmNavHash = ''; R.classList.remove('hm-nnav'); });
 }
 if (NATIVE) setTimeout(() => {
@@ -8494,7 +8543,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -14282,10 +14331,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v338';
+const APP_VER = 'hibi-v339';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.24.1';
+const HIBI_VERSION = '3.25.0';
 const HIBI_CHANGES = [
+  'iPhoneの「ショートカット」アプリに「kinenを開く」を足しました（iPhoneのアプリ版）',
+  '記念日アプリ「kinen」を足しました。ホーム画面から開けます。27種類の宝石か、香水瓶をえらべます。近づくほど香水が満ちていきます',
   '天気アプリの名前を「hiyori」に変えて、アイコンも新しくしました',
   'ホーム画面：上へスワイプした一覧でアプリを長押しすると、そのままホーム画面に置けます。外すときは、並べ替え中に左上の「−」を押します',
   'ホーム画面：アイコンの並べ替えで、指を離しても置けなくなっていたのを直しました',
