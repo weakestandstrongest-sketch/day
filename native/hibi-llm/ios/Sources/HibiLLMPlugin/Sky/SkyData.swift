@@ -370,6 +370,7 @@ final class SkyModel: NSObject, CLLocationManagerDelegate {
 
     /// 「戻る」：1つ戻れたら true
     func back() -> Bool {
+        if news.picked != nil { news.picked = nil; return true }
         if picking { picking = false; return true }
         if raised { withAnimation(SkyLook.spring) { raised = false }; return true }
         if tab != .today { withAnimation(SkyLook.spring) { tab = .today }; return true }

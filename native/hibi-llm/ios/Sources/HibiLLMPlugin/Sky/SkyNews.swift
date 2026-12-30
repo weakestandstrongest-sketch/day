@@ -55,6 +55,10 @@ private struct SkyLog: Codable, Equatable { let area: String, code: String; let 
 
 @MainActor @Observable
 final class SkyNews {
+    /// この場所（true）か、全国か
+    var here = true
+    /// くわしく見ているもの
+    var picked: SkyItem?
     private(set) var land: [SkyItem] = []
     private(set) var near: [SkyItem] = []
     /// いま、この場所に出ているもの
@@ -221,11 +225,10 @@ final class SkyNews {
 struct SkyTimeline: View {
     @Bindable var model: SkyModel
     let safe: EdgeInsets
-    @State private var here = true
-    @State private var picked: SkyItem?
 
     var body: some View {
-        let news = model.news, list = here ? news.near : news.land
+        @Bindable var news = model.news
+        let here = news.here, list = here ? news.near : news.land
         ZStack(alignment: .top) {
             LinearGradient(colors: [SkyLook.c(0x0B1428), SkyLook.c(0x14284A), SkyLook.c(0x0A1122)], startPoint: .top, endPoint: .bottom)
             ScrollView(showsIndicators: false) {
@@ -248,7 +251,7 @@ struct SkyTimeline: View {
             .refreshable { await model.fetchNews(force: true) }
             top
         }
-        .sheet(item: $picked) { SkyDetail(item: $0, news: news).presentationDetents([.medium, .large]).presentationBackground(.ultraThinMaterial).presentationCornerRadius(36).preferredColorScheme(.dark) }
+        .sheet(item: $news.picked) { SkyDetail(item: $0, news: news).presentationDetents([.medium, .large]).presentationBackground(.ultraThinMaterial).presentationCornerRadius(36).preferredColorScheme(.dark) }
     }
 
     private var rail: some View { Rectangle().fill(.white.opacity(0.2)).frame(width: 1.5).padding(.leading, 91) }
@@ -263,9 +266,9 @@ struct SkyTimeline: View {
         .background(alignment: .top) { LinearGradient(colors: [SkyLook.c(0x0B1428), SkyLook.c(0x0B1428, 0)], startPoint: .center, endPoint: .bottom).frame(height: safe.top + 84).allowsHitTesting(false) }
     }
     private func pick(_ t: String, _ v: Bool) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(SkyLook.spring) { here = v } } label: {
-            Text(t).font(.system(size: 15, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity).frame(height: 44).background(here == v ? Color.white.opacity(0.2) : .clear, in: Capsule()).contentShape(Capsule())
-        }.buttonStyle(.plain).accessibilityAddTraits(here == v ? .isSelected : [])
+        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(SkyLook.spring) { model.news.here = v } } label: {
+            Text(t).font(.system(size: 15, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity).frame(height: 44).background(model.news.here == v ? Color.white.opacity(0.2) : .clear, in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(model.news.here == v ? .isSelected : [])
     }
 
     @ViewBuilder private func current(_ n: SkyNews) -> some View {
@@ -299,7 +302,7 @@ struct SkyTimeline: View {
     private func row(_ i: SkyItem) -> some View {
         let news = model.news, info: String? = { if case .info(let n) = i.kind { return n }; return nil }()
         let quiet: Bool = { if case .alert = i.kind { return true }; return false }()
-        return Button { if !quiet { picked = i } } label: {
+        return Button { if !quiet { news.picked = i } } label: {
             HStack(alignment: .top, spacing: 0) {
                 Text(Self.clock(i.at)).font(.system(size: 15, weight: .medium)).opacity(0.8).frame(width: 66, alignment: .trailing).padding(.top, 17)
                 badge(i).padding(.top, 8).padding(.horizontal, 8).frame(width: 52)
@@ -318,7 +321,7 @@ struct SkyTimeline: View {
             .padding(.trailing, 14).padding(.vertical, 4).contentShape(Rectangle())
             .background(alignment: .leading) { rail }
         }
-        .buttonStyle(.plain).disabled(false)
+        .buttonStyle(.plain)
         .task { if let info { await news.head(info) } }
         .accessibilityElement(children: .combine)
     }

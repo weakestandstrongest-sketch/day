@@ -14257,10 +14257,15 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v336';
+const APP_VER = 'hibi-v337';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.23.2';
+const HIBI_VERSION = '3.24.0';
 const HIBI_CHANGES = [
+  '天気アプリを新しくしました。カレンダー右上の天気と、ホーム画面の「天気」から開けます（iPhoneのアプリ版）',
+  '天気「今日」：一日の空の色の帯をなぞると、その時刻の気温・風速・雨・体感・湿度・気圧・紫外線が出ます。下の板を引き上げると、くわしい数字と今日のまとめ、天気概況が出ます',
+  '天気「地図」：雨雲・ピクセル天気・雨/雪・風・積雪・衛星・台風を、Appleのマップに重ねて、時刻を動かして見られます',
+  '天気「週間」：10日先まで、1時間ごとの気温・雨・風を横に続けて見られます',
+  '天気「情報」：地震、注意報・警報、気象解説情報を、新しい順のタイムラインで見られます',
   '□ボタンの「すべて消す」で、michi やミュージックなどのアプリを本当に終わらせるようにしました。これまでは名前だけが消えて、うらで動き続けていました',
   '使っていないアプリは、しばらくすると自動で片づけます。メモリが足りなくなったときも、見ていないアプリから片づけます（鳴っている曲と、案内中の michi は残します）',
   'michi の上でミュージックを開いているときなど、アプリが重なっていても、すばやくホームへ戻れるようにしました',
