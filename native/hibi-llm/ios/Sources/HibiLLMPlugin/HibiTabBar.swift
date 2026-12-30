@@ -128,6 +128,7 @@ final class HibiTabBar {
     func install(on vc: UIViewController) {
         guard host == nil, let root = vc.view else { return }
         let h = UIHostingController(rootView: HibiBarView(s: state, onTab: { [weak self] k in self?.onTab?(k) }, onFab: { [weak self] in self?.onFab?() }))
+        if #available(iOS 16.4, *) { h.safeAreaRegions = .container } // キーボードをよけない
         h.view.backgroundColor = .clear
         h.view.translatesAutoresizingMaskIntoConstraints = false
         let b = HibiPassView()

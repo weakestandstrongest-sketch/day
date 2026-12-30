@@ -14240,10 +14240,13 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v334';
+const APP_VER = 'hibi-v335';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.23.0';
-const HIBI_CHANGES = ['Fire：動画の画面を作り直しました。下の列を親指で動かすと、上の大きな絵がかわります。ジャンルのボタンも下に移しました。「新作」では、投稿者の顔を選ぶと、その人の新しい動画が重なって出ます',
+const HIBI_VERSION = '3.23.1';
+const HIBI_CHANGES = [
+  'michi：検索のあと、下のバーが少し上にずれて、右下のボタンと重なるのを直しました',
+  'michi：「どこへ行く？」を押したとき、中の文字がずれるのを直しました',
+  'Fire：Instagram のストーリーで、返信・いいねの段が下のバーにかくれて押せないのを直しました。見ているあいだは、上と下のバーを引っこめます','Fire：動画の画面を作り直しました。下の列を親指で動かすと、上の大きな絵がかわります。ジャンルのボタンも下に移しました。「新作」では、投稿者の顔を選ぶと、その人の新しい動画が重なって出ます',
   'Fire：動画の画面の形を、右下のボタンで「片手」と「一覧」（大きな絵がたてに流れる形）に切りかえられます。選んだ形は覚えておきます',
   'Fire：履歴の画面を作りました。動画の画面の右下（検索のすぐ上）の時計のボタンから開きます。日付ごとに並び、どこまで見たかの線、履歴の中の検索、1本ずつ消すこともできます。YouTube にログインしていればYouTubeの履歴、していなければこのiPhoneで見たものが出ます',
   'Fire：投稿者のアイコンや名前を押すと、チャンネルの画面が開きます。ホーム・動画・ショート・ライブ・再生リスト・投稿を切りかえられ、人気順や古い順、チャンネルの中の検索もできます。左のふちから右へ引くと戻ります',
