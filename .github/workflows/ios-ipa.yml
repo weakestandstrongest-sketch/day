@@ -97,6 +97,7 @@ jobs:
           npm run build
           test -f www/index.html
           test -f www/hibi2/ai/mainichi-ai.js
+          test -f www/hibi2/sky.js
 
       - name: Add iOS platform
         run: npx cap add ios

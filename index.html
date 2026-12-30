@@ -901,6 +901,8 @@ html.al-drag #alShade{transition:none}
 .ov.in .sheet{transform:none}
 .sheet.full{height:calc(100% - 24px - env(safe-area-inset-top,0px))}
 .sheet.mn{display:flex;flex-direction:column;padding:0 14px}
+.sheet.mna{--bg:#000;--accent:#f3f2ef;padding-left:0;padding-right:0;background:#000!important;color:#f3f2ef;color-scheme:dark}
+.sheet.mna>.sh-bar{padding-left:18px;padding-right:18px}
 .mn-frame{flex:1;min-height:0;width:100%;border:0;border-radius:0 0 22px 22px;background:var(--bg)}
 .sheet.small{max-width:460px;border-radius:24px;margin:0 12px calc(16px + var(--sab,env(safe-area-inset-bottom,0px)));padding-bottom:16px}
 .sh-bar{position:sticky;top:0;z-index:2;background:var(--bg);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:20px 0 10px;touch-action:none}
@@ -6409,7 +6411,8 @@ function rtAltApply(x) {
 // the app answers every address without a file name (…/hibi2/) with ひび手帳's own page, which then opened in the AI sheet
 const mainichiURL = () => new URL(NATIVE ? 'hibi2/index.html?tab=ai&embed=1' : '../hibi2/?tab=ai&embed=1', location.href.split(/[?#]/)[0]).href;
 function openMainichi() {
-  openSheet(`<div class="sh-bar"><span></span><b>AI</b><button class="r" data-act="close">閉じる</button></div><iframe class="mn-frame" title="まいにちのAI" src="${esc(mainichiURL())}"></iframe>`, 'full mn');
+  openSheet(`<div class="sh-bar"><span></span><b>AI</b><button class="r" data-act="close">閉じる</button></div><iframe class="mn-frame" title="まいにちのAI" src="${esc(mainichiURL() + (hmNavOn() ? '&nb=1' : ''))}"></iframe>`, 'full mn mna');
+  topSheet()._light = false; hmNavSync(); // いつも黒い画面なので、下の3つのボタンは白
 }
 
 /* ================= leave time: when to set off for a plan with a destination station ================= */
@@ -8344,7 +8347,7 @@ function hmZoom(el, r, open) {
 }
 // そのアプリを初めて開くとき：中身を作るあいだ動きが止まって見えないように、先に同じ色の板をアイコンから広げ、
 // そのうしろで中身を作って、広がりきったら入れかえる
-const hmSeen = new Set(), HM_DARK = { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, rec: 1 };
+const hmSeen = new Set(), HM_DARK = { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, rec: 1, ai: 1 };
 function hmPlate(k, r) {
   if (hmSeen.has(k) || matchMedia('(prefers-reduced-motion:reduce)').matches) return null; hmSeen.add(k);
   const p = document.createElement('div'), n = $('#hmNav'); p.className = 'hm-plate' + (HM_DARK[k] ? ' k' : ''); n ? n.before(p) : document.body.append(p);
@@ -8487,7 +8490,7 @@ let hmNavHash = '';
 function hmNavSync() {
   const R = document.documentElement, on = (hmOpenNow() || PH()) && hmNavOn() && !(hyOpenNow() && hyClk) && !document.querySelector('#splash:not(.out), #alRing, #lock:not([hidden]), #cam, .story, .wrap');
   R.style.setProperty('--nav-h', hmNavH() + 'px');
-  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, rec: 1, music: 1, watch: 1, weather: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
+  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, rec: 1, music: 1, watch: 1, weather: 1, ai: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
   fbSync(); const D = NATIVE && DEVP(); if (!D || !D.navSet) return;
   R.classList.add('hm-nnav');
   const s = { on, light, height: hmNavH(), clock: on && !hmNat ? (light || k === 'kinen' && knLight && !hmRecEl ? 'dark' : 'light') : '' }, h = JSON.stringify(s); if (h === hmNavHash) return; hmNavHash = h;
@@ -14371,6 +14374,7 @@ const APP_VER = 'hibi-v343';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.28.0';
 const HIBI_CHANGES = [
+  'まいにちのAI：画面を作りなおしました。黒い画面に、光の粒で描いた夜の谷が7種類、開くたびに変わります。送ると粒がほどけ、答えが来るとまた谷に戻ります。上のモデル名を押すとAIを選べて、左上から前の会話に戻れます。',
   'tsumugi：聞き取りを大きく見直しました。一覧の「もっと正確に聞き取る」で「入れる」を押すと、日本語専用の聞き取り（622MB・1回だけ）が入ります。録り終えると頭から読みなおし、前の録音も順に読みなおします。文字にするのは、これまでどおりiPhoneの中だけです。「えー」などは省いて書きます。',
   'tsumugi：イヤホンをつないでいても、iPhoneのマイクで録るようにしました（電話用の音質になって、聞き取りにくくなるのを防ぐため）。',
   'michi：音声の案内の画面で、声の大きさを20〜200%で変えられるようにしました。離すと、その大きさで試し読みします。',
