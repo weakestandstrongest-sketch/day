@@ -403,7 +403,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             if let car { map.removeAnnotation(car); self.car = nil }
             if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
         case "speak": voice.say((m["text"] as? String) ?? "", now: flag("now"), voice: (m["voice"] as? String) ?? "", rate: n("rate"))
-        case "sound": if let d = Data(base64Encoded: (m["data"] as? String) ?? "") { voice.play(d, hz: Int(n("hz")), now: flag("now"), rate: n("rate")) }
+        case "sound": try? "sound \(((m["data"] as? String) ?? "").count) hz \(n("hz"))".write(toFile: "/tmp/moon/sound.txt", atomically: true, encoding: .utf8); if let d = Data(base64Encoded: (m["data"] as? String) ?? "") { voice.play(d, hz: Int(n("hz")), now: flag("now"), rate: n("rate")) }
         case "hush": voice.stop()
         case "voices": send("voices", ["list": DriveVoice.list()])
         case "saved":
