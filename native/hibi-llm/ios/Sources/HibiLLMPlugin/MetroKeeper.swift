@@ -35,7 +35,7 @@ final class MetroKeeper {
     func disarm() { buffer = nil; halt() }
 
     @objc private func leaving() {
-        guard let b = buffer, engine == nil else { return }
+        guard let b = buffer, engine == nil, !VoiceNotes.busy else { return }
         stopped = false
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])

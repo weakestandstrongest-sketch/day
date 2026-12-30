@@ -1337,8 +1337,7 @@ final class DriveVoice: NSObject, AVAudioPlayerDelegate {
         while !waiting.isEmpty {
             let (d, r) = waiting.removeFirst()
             guard let p = try? AVAudioPlayer(data: d) else { continue }
-            try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
-            try? s.setActive(true)
+            if !VoiceNotes.busy { try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]); try? s.setActive(true) }
             p.delegate = self
             p.enableRate = true
             p.rate = r
@@ -1346,6 +1345,7 @@ final class DriveVoice: NSObject, AVAudioPlayerDelegate {
             if p.play() { return }
             player = nil
         }
+        if VoiceNotes.busy { return }
         // 小さくしていた曲を、もとの大きさへ
         try? s.setActive(false, options: .notifyOthersOnDeactivation)
         try? s.setCategory(.playback, options: .mixWithOthers)
