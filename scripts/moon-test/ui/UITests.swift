@@ -20,8 +20,7 @@ final class MoonUITests: XCTestCase {
         if p.firstMatch.exists { let f = p.firstMatch.frame; at(f.midX, f.midY).tap(); sleep(3); shot("tapped"); tap("閉じる") }
         tap("どこへ行く"); shot("list"); tap("地図にピンを刺して"); sleep(1); shot("hint")
         app.terminate(); app.launch(); _ = b("どこへ行く").waitForExistence(timeout: 90); sleep(12)
-        let q = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '職場'")).firstMatch
-        if q.exists { let f = q.frame; at(f.midX, f.midY).tap(); sleep(3); tap("経路"); sleep(7); shot("routes"); tap("案内を始める"); sleep(6); shot("nav"); tap("音声の案内", then: "ためしに聞く"); shot("voice"); say("voices \(app.webViews.staticTexts.allElementsBoundByIndex.prefix(20).map(\.label))"); tap("ためしに聞く"); sleep(20); say("made \((try? String(contentsOfFile: "/tmp/moon/sound.txt", encoding: .utf8)) ?? "none")"); tap("完了"); sleep(2); shot("navagain") }
+        do { tap("どこへ行く", then: "職場"); tap("職場", then: "経路"); tap("経路", then: "案内を始める"); sleep(4); shot("routes"); tap("案内を始める", then: "音声の案内"); sleep(5); shot("nav"); tap("音声の案内", then: "ためしに聞く"); shot("voice"); say("voices \(app.webViews.staticTexts.allElementsBoundByIndex.prefix(20).map(\.label))"); tap("ためしに聞く"); sleep(20); say("made \((try? String(contentsOfFile: "/tmp/moon/sound.txt", encoding: .utf8)) ?? "none")"); tap("完了"); sleep(2); shot("navagain") }
         shot("again"); say("still \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '職場'")).firstMatch.exists)"); say("DONE")
     }
 }
