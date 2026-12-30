@@ -1,0 +1,36 @@
+name: AI test
+on: { push: { branches: [claude/ai-test] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git clone -q --depth 1 --branch v0.9.0 https://github.com/ggml-org/llama.cpp l
+          cmake -S l -B b -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_OPENSSL=OFF > /dev/null
+          cmake --build b -j 4 --target llama-server > build.log 2>&1 || { grep -E "error" build.log | head -20 | sed 's/^/TEST /'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: { name: server, path: b/bin/llama-server, retention-days: 1 }
+  ask:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: qwen35-4b, u: unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf }
+          - { n: gemma4-e4b, u: unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf }
+          - { n: bolt-e4b, u: nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB/resolve/main/Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf }
+          - { n: llm-jp-42, u: llm-jp/llm-jp-4.2-8b-thinking-GGUF/resolve/main/llm-jp-4.2-8b-thinking-Q4_K_M.gguf }
+          - { n: bonsai2-9b, u: prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/main/Ternary-Bonsai-2-9B-Q2_0.gguf }
+          - { n: ornith15-9b, u: ornith-ai/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q4_K_M.gguf }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: server }
+      - run: |
+          curl -sfL --retry 3 -o m.gguf "https://huggingface.co/${{ matrix.u }}"; ls -l m.gguf | awk '{print "TEST size", $5}'
+          chmod +x llama-server; ./llama-server -m m.gguf -c 4096 -t 4 --jinja --port 8080 > s.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 2; done
+          python3 scripts/ai-test/ask.py ${{ matrix.n }}; grep -iE "error|unknown" s.log | head -5 | sed 's/^/TEST LOG /' || true
