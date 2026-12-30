@@ -174,11 +174,14 @@ final class SkyMaps {
         return past.map { f($0, false) } + soon.map { f($0, true) } + Self.later((try? await c) ?? []).filter { $0.at > edge }.map { SkyFrame(at: $0.at, ahead: true, path: "jmatile/data/rasrf/\($0.base)/\($0.member)/\($0.valid)/surf/rasrf") }
     }
 
-    /// これから15時間の雨（いちばん新しい発表のもの）
+    /// これから15時間の雨：6時間先までは10分ごとの速報（immed）、その先は1時間ごとの発表（none）。どちらも、いちばん新しいもの
     private static func later(_ all: [Slot]) -> [Slot] {
-        let r = all.filter { $0.has.contains("rasrf") && $0.member == "none" && $0.valid > $0.base }
-        guard let top = r.map(\.base).max() else { return [] }
-        return r.filter { $0.base == top }
+        func top(_ m: String) -> [Slot] {
+            let r = all.filter { $0.has.contains("rasrf") && $0.member == m && $0.valid > $0.base }, b = r.map(\.base).max()
+            return r.filter { $0.base == b }
+        }
+        let soon = top("immed"), far = top("none")
+        return soon + far.filter { $0.at.timeIntervalSince(soon.last?.at ?? .distantPast) > 1200 }
     }
 
     /// 雨/雪：6時間前〜15時間先。雪かどうかは、気象庁の天気・気温の分布から分ける
