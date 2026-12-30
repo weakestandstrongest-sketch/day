@@ -402,8 +402,8 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "car":
             if let car { map.removeAnnotation(car); self.car = nil }
             if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
-        case "speak": voice.say((m["text"] as? String) ?? "", now: flag("now"), voice: (m["voice"] as? String) ?? "", rate: n("rate"))
-        case "sound": if let d = Data(base64Encoded: (m["data"] as? String) ?? "") { voice.play(d, hz: Int(n("hz")), now: flag("now"), rate: n("rate")) }
+        case "speak": voice.say((m["text"] as? String) ?? "", now: flag("now"), voice: (m["voice"] as? String) ?? "", rate: n("rate"), vol: n("vol"))
+        case "sound": if let d = Data(base64Encoded: (m["data"] as? String) ?? "") { voice.play(d, hz: Int(n("hz")), now: flag("now"), rate: n("rate"), vol: n("vol")) }
         case "hush": voice.stop()
         case "voices": send("voices", ["list": DriveVoice.list()])
         case "saved":
@@ -1319,17 +1319,40 @@ final class DriveFiles: NSObject, WKURLSchemeHandler {
 /// 音声の案内：iPhone に入っている声で読む。音の出口をアプリと分けて、案内のあいだだけ、鳴っている曲を iPhone が小さくする
 @MainActor
 final class DriveVoice: NSObject, AVAudioPlayerDelegate {
-    private var player: AVAudioPlayer?, waiting: [(Data, Float)] = []
+    private var player: AVAudioPlayer?, waiting: [(Data, Float)] = [], turn = 0
     private let synth = AVSpeechSynthesizer()
 
     override init() { super.init(); synth.usesApplicationAudioSession = false }
 
     /// michi の中で作った声（16ビット・モノラル）を鳴らす。続けて来たものは、順に
-    func play(_ pcm: Data, hz: Int, now: Bool, rate: Double) {
+    func play(_ pcm: Data, hz: Int, now: Bool, rate: Double, vol: Double) {
         guard pcm.count > 1, (8000...96000).contains(hz) else { return }
-        if now { waiting = []; player?.stop(); player = nil; if synth.isSpeaking { synth.stopSpeaking(at: .immediate) } }
-        waiting.append((Self.wav(pcm, hz), Float(rate > 0 ? min(1.5, max(0.7, rate)) : 1)))
+        if now { drop() }
+        waiting.append((Self.wav(Self.loud(pcm, vol), hz), Float(rate > 0 ? min(1.5, max(0.7, rate)) : 1)))
         if player == nil { next() }
+    }
+
+    private func drop() {
+        turn += 1
+        waiting = []; player?.stop(); player = nil
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+    }
+
+    /// 声の大きさ（1 がもとの大きさ）。大きくするときは、割れないように山をまるめる
+    static func loud(_ pcm: Data, _ vol: Double) -> Data {
+        let g = Float(vol > 0 ? min(2.5, max(0.1, vol)) : 1)
+        if abs(g - 1) < 0.01 { return pcm }
+        var o = pcm
+        o.withUnsafeMutableBytes { b in
+            let q = b.bindMemory(to: Int16.self)
+            for i in 0..<q.count {
+                var x = Float(Int16(littleEndian: q[i])) / 32768 * g
+                let a = abs(x)
+                if a > 0.7 { x = (x < 0 ? -1 : 1) * (0.7 + 0.29 * tanh((a - 0.7) / 0.29)) }
+                q[i] = Int16(x * 32767).littleEndian
+            }
+        }
+        return o
     }
 
     private func next() {
@@ -1365,17 +1388,52 @@ final class DriveVoice: NSObject, AVAudioPlayerDelegate {
         return d
     }
 
-    func say(_ text: String, now: Bool, voice id: String, rate: Double) {
+    func say(_ text: String, now: Bool, voice id: String, rate: Double, vol: Double) {
         guard !text.isEmpty else { return }
-        if now, player != nil { waiting = []; player?.stop(); player = nil }
-        if now, synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        if now { drop() }
         let u = AVSpeechUtterance(string: text)
         u.voice = (id.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: id)) ?? Self.voices().first ?? AVSpeechSynthesisVoice(language: "ja-JP")
         u.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate > 0 ? rate : 1))
-        synth.speak(u)
+        if vol <= 1.01 { u.volume = vol > 0 ? Float(vol) : 1; synth.speak(u); return }
+        // iPhone の声は、もとより大きくできない。いったん音にしてから大きくする。できなければ、そのまま読む
+        let k = turn, w = AVSpeechSynthesizer(), all = Pile()
+        writer = w
+        w.write(u) { b in
+            guard let b = b as? AVAudioPCMBuffer else { return }
+            if b.frameLength > 0 { all.add(b); return }
+            let (d, hz) = all.take()
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard self.turn == k else { return }
+                if self.writer === w { self.writer = nil }
+                if d.isEmpty { let v = AVSpeechUtterance(string: text); v.voice = u.voice; v.rate = u.rate; self.synth.speak(v) } else { self.play(d, hz: hz, now: false, rate: 1, vol: vol) }
+            } }
+        }
+    }
+    private var writer: AVSpeechSynthesizer?
+
+    /// できた音をためる（16ビットにそろえる）
+    private final class Pile: @unchecked Sendable {
+        private let lock = NSLock()
+        private var d = Data(), hz = 22050
+        func add(_ b: AVAudioPCMBuffer) {
+            lock.lock(); defer { lock.unlock() }
+            hz = Int(b.format.sampleRate)
+            let n = Int(b.frameLength)
+            if let p = b.int16ChannelData?[0] { d.append(UnsafeBufferPointer(start: p, count: n)) } else if let p = b.floatChannelData?[0] {
+                var o = [Int16](repeating: 0, count: n)
+                for i in 0..<n { o[i] = Int16(max(-1, min(1, p[i])) * 32767) }
+                o.withUnsafeBufferPointer { d.append($0) }
+            } else if let p = b.int32ChannelData?[0] {
+                var o = [Int16](repeating: 0, count: n)
+                for i in 0..<n { o[i] = Int16(truncatingIfNeeded: p[i] >> 16) }
+                o.withUnsafeBufferPointer { d.append($0) }
+            }
+        }
+        func take() -> (Data, Int) { lock.lock(); defer { lock.unlock(); d = Data() }; return (d, hz) }
     }
 
     func stop() {
+        turn += 1
         synth.stopSpeaking(at: .immediate)
         waiting = []
         if player != nil { player?.stop(); player = nil; next() }

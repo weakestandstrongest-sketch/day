@@ -14367,10 +14367,13 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v342';
+const APP_VER = 'hibi-v343';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.27.0';
+const HIBI_VERSION = '3.28.0';
 const HIBI_CHANGES = [
+  'tsumugi：聞き取りを大きく見直しました。一覧の「もっと正確に聞き取る」で「入れる」を押すと、日本語専用の聞き取り（622MB・1回だけ）が入ります。録り終えると頭から読みなおし、前の録音も順に読みなおします。文字にするのは、これまでどおりiPhoneの中だけです。「えー」などは省いて書きます。',
+  'tsumugi：イヤホンをつないでいても、iPhoneのマイクで録るようにしました（電話用の音質になって、聞き取りにくくなるのを防ぐため）。',
+  'michi：音声の案内の画面で、声の大きさを20〜200%で変えられるようにしました。離すと、その大きさで試し読みします。',
   '録音アプリ「tsumugi」を足しました。話した言葉が、録りながらこのiPhoneの中だけで文字になります。文を押すとそこから聞き返せて、話した言葉でさがせます（iPhoneのアプリ版）',
   'iPhoneの「ショートカット」アプリに「録音を始める」を足しました（iPhoneのアプリ版）',
   'michi：車と徒歩の案内を、音声でも聞けるようにしました。「80メートル先、左です」「ここを左です」のように読みます。声は kome・nonki female2・iPhoneの声から選べ、声と速さは案内中のスピーカーのボタンで変えられます（iPhoneのアプリ版）',
