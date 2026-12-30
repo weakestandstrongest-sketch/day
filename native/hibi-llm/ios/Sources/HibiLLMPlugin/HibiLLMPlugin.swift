@@ -309,6 +309,11 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
         if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             return finish(NSError(domain: "HibiLLM", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"]))
         }
+        let want = downloadTask.response?.expectedContentLength ?? -1
+        let got = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        if want > 0, got != want {
+            return finish(NSError(domain: "HibiLLM", code: 2, userInfo: [NSLocalizedDescriptionKey: "途中で切れました。もう一度お試しください"]))
+        }
         do {
             let part = dest.appendingPathExtension("part")
             try? FileManager.default.removeItem(at: part)
@@ -325,6 +330,36 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
 }
 
 // MARK: - llama.cpp
+
+/// llama.cpp が残す記録から、読み込めなかった理由を拾う（ファイルが途中までか、それ以外か）
+enum LlamaTrouble {
+    private static let lock = NSLock()
+    private static var text = ""
+    private static var ready = false
+
+    static func start() {
+        lock.lock(); text = ""; let first = !ready; ready = true; lock.unlock()
+        guard first else { return }
+        llama_log_set({ _, line, _ in
+            guard let line else { return }
+            LlamaTrouble.add(String(cString: line))
+        }, nil)
+    }
+    static func add(_ s: String) {
+        let l = s.lowercased()
+        guard l.contains("error") || l.contains("fail") || l.contains("corrupt") || l.contains("invalid") || l.contains("unknown") else { return }
+        lock.lock(); text = String((text + s).suffix(2000)); lock.unlock()
+    }
+    static var brokenFile: Bool {
+        lock.lock(); defer { lock.unlock() }
+        let l = text.lowercased()
+        return ["corrupted or incomplete", "not within the file bounds", "invalid magic", "failed to read magic", "failed to read tensor", "failed to read key"].contains { l.contains($0) }
+    }
+    static var last: String {
+        lock.lock(); defer { lock.unlock() }
+        return String((text.split(separator: "\n").first ?? "理由は不明").prefix(140))
+    }
+}
 
 final class LlamaEngine {
     struct Options {
@@ -372,10 +407,24 @@ final class LlamaEngine {
             self.freeAll()
             var mp = llama_model_default_params()
             mp.n_gpu_layers = 999 // everything on the GPU (Metal)
-            guard let m = llama_model_load_from_file(url.path, mp) else {
-                return done(.failure(Self.err("モデルを読み込めませんでした（ファイルが壊れているか、このアプリの llama.cpp が対応していません）")))
+            var onCPU = false
+            LlamaTrouble.start()
+            var opened = llama_model_load_from_file(url.path, mp)
+            if opened == nil, !LlamaTrouble.brokenFile {
+                // GPU に乗りきらないことがある。ファイルをそのまま読みながら CPU で動かす（遅いが、メモリをあまり使わない）
+                mp.n_gpu_layers = 0; onCPU = true
+                LlamaTrouble.start()
+                opened = llama_model_load_from_file(url.path, mp)
+            }
+            guard let m = opened else {
+                if LlamaTrouble.brokenFile {
+                    try? FileManager.default.removeItem(at: url) // 残っていると、押すたびに同じところで止まる
+                    return done(.failure(Self.err("モデルのファイルが途中までしか入っていなかったので、消しました。もう一度ダウンロードしてください")))
+                }
+                return done(.failure(Self.err("モデルを読み込めませんでした。ほかのアプリを閉じるか、小さいモデルを選んでください（\(LlamaTrouble.last)）")))
             }
             var cp = llama_context_default_params()
+            if onCPU { cp.offload_kqv = false; cp.op_offload = false }
             cp.n_ctx = UInt32(want)
             cp.n_batch = 512
             cp.n_ubatch = 512
