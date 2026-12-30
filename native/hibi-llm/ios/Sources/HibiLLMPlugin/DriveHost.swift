@@ -72,6 +72,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var focusFar: CLLocationDistance = 1800
     private var pins: [DrivePin] = []
     private var car: DrivePin?
+    /// ピン留めした場所（いつも地図に出す）
+    private var saves: [DrivePin] = []
+    private lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+    private let tick = UIImpactFeedbackGenerator(style: .medium)
     private var speed: Double = 0
     private var routes: [MKRoute] = []
     private var lines: [MKPolyline] = []
@@ -140,7 +144,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         slide.maximumNumberOfTouches = 1
         slide.delegate = self
         slide.cancelsTouchesInView = false
+        longPress.minimumPressDuration = 0.45
+        longPress.delegate = self
         map.addGestureRecognizer(slide)
+        map.addGestureRecognizer(longPress)
         map.addGestureRecognizer(pinch)
         map.addGestureRecognizer(twice)
         root.addSubview(map)
@@ -393,6 +400,13 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "car":
             if let car { map.removeAnnotation(car); self.car = nil }
             if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
+        case "saved":
+            map.removeAnnotations(saves)
+            saves = ((m["list"] as? [[String: Any]]) ?? []).enumerated().compactMap { i, o in
+                guard let a = (o["lat"] as? NSNumber)?.doubleValue, let b = (o["lng"] as? NSNumber)?.doubleValue, CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: a, longitude: b)) else { return nil }
+                return DrivePin(CLLocationCoordinate2D(latitude: a, longitude: b), (o["name"] as? String) ?? "", kind: .saved, index: i)
+            }
+            map.addAnnotations(saves)
         case "pins": showPins((m["list"] as? [[String: Any]]) ?? [])
         case "look2": following = false; focus = place; focusFar = 900; place3D(animated: true)
         case "me": if puck.placed { focus = nil; following = false; map.setCamera(MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: 1800, pitch: 0, heading: 0), animated: true) }
@@ -406,7 +420,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "stop": stopRoute()
         case "eta": arrival(to: place, id: Int(n("id")), arrive: n("arrive"), walk: walk)
         case "foot": foot = flag("on"); if !foot { heading = nil }; compass(); place3D(animated: true)
-        case "aim": aim(place, (m["name"] as? String) ?? "", near: flag("near"))
+        case "aim":
+            if flag("held") { tick.impactOccurred() }
+            aim(place, (m["name"] as? String) ?? "", near: flag("near"))
         case "transit": transit(to: place, id: Int(n("id")), date: (m["date"] as? String) ?? "", time: (m["time"] as? String) ?? "", type: (m["type"] as? String) ?? "dep")
         case "spot": spot((m["name"] as? String) ?? "", near: place, id: Int(n("id")))
         case "hibi":
@@ -532,6 +548,13 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         following = false
         map.setCamera(map.camera, animated: false) // 1秒かけて動いている途中の動きを止める
         send("free", [:])
+    }
+    /// 地図の長押し：その場所を開く（ピン留めできる）。道を選んでいるとき・案内しているときは何もしない
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, mapOn, routes.isEmpty, active == nil, !aiming else { return }
+        let c = map.convert(g.location(in: map), toCoordinateFrom: map)
+        guard CLLocationCoordinate2DIsValid(c) else { return }
+        send("held", ["lat": c.latitude, "lng": c.longitude])
     }
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         zoom = min(max(zoom / 2, 200 / base), 1)
@@ -663,6 +686,14 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         if let p = annotation as? DrivePin {
             let v = MKMarkerAnnotationView(annotation: p, reuseIdentifier: nil)
+            if p.kind == .saved { // ピン留め：探した場所（オレンジ）・停めた車（青）と見分ける
+                v.markerTintColor = UIColor(red: 0.12, green: 0.52, blue: 0.46, alpha: 1)
+                v.glyphImage = UIImage(systemName: "pin.fill")
+                v.displayPriority = MKFeatureDisplayPriority(rawValue: 995)
+                v.titleVisibility = .adaptive
+                v.canShowCallout = false
+                return v
+            }
             v.markerTintColor = p.kind == .car ? UIColor(red: 0.16, green: 0.42, blue: 0.86, alpha: 1) : UIColor(red: 0.85, green: 0.40, blue: 0.22, alpha: 1)
             v.glyphImage = UIImage(systemName: p.kind == .car ? "car.fill" : "mappin")
             v.displayPriority = p.kind == .car ? .required : MKFeatureDisplayPriority(rawValue: Float(max(700, 990 - p.index * 10)))
@@ -693,7 +724,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     func mapView(_ mapView: MKMapView, didSelect annotation: MKAnnotation) {
         if let p = annotation as? DrivePin {
             mapView.deselectAnnotation(p, animated: false)
-            if p.kind == .place { send("pinned", ["i": p.index]) } else { send("view", ["k": "park"]) }
+            if p.kind == .place { send("pinned", ["i": p.index]) } else if p.kind == .saved { send("saved", ["i": p.index]) } else { send("view", ["k": "park"]) }
         } else if let f = annotation as? MKMapFeatureAnnotation {
             Task { @MainActor in
                 guard let i = try? await MKMapItemRequest(mapFeatureAnnotation: f).mapItem else { return }
@@ -735,8 +766,15 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             }
             let p = try? await CLGeocoder().reverseGeocodeLocation(here).first
             let addr = [p?.locality, p?.subLocality, p?.subThoroughfare].compactMap { $0 }.joined()
-            self.send("geo", ["id": id, "name": near?.name ?? "", "addr": addr.isEmpty ? (p?.name ?? "") : addr])
+            self.send("geo", ["id": id, "name": near?.name ?? "", "addr": addr.isEmpty ? (p?.name ?? "") : addr, "full": Self.full(p)])
         }
+    }
+
+    /// 番地までの住所（ピンの登録に入れる）
+    private static func full(_ p: CLPlacemark?) -> String {
+        guard let p else { return "" }
+        let sub = p.subLocality ?? "", road = p.thoroughfare ?? "", town = road.hasPrefix(sub) ? road : sub.hasPrefix(road) ? sub : sub + road
+        return [p.administrativeArea, p.locality, town, p.subThoroughfare].compactMap { $0 }.reduce(into: [String]()) { if !$1.isEmpty, $0.last != $1 { $0.append($1) } }.joined()
     }
 
     /// 指で地図を動かしたら、追いかけるのをやめる
@@ -1048,7 +1086,7 @@ final class DriveLine: MKPolyline {
 
 /// 地図の上の印（探した場所・停めた車）
 final class DrivePin: NSObject, MKAnnotation {
-    enum Kind { case place, car }
+    enum Kind { case place, car, saved }
     let coordinate: CLLocationCoordinate2D
     let title: String?
     let kind: Kind
