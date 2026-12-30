@@ -22,7 +22,7 @@ jobs:
           d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
           x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
           echo "D=$D" >> $GITHUB_ENV
-          xcrun simctl boot $D || true
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false; xcrun simctl boot $D || true
           xcodebuild build -project Moon.xcodeproj -scheme Moon -destination "id=$D" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
       - name: Run
         run: |
