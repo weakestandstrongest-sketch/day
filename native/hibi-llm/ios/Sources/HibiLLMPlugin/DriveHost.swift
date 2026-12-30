@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreLocation
 import MapKit
 import SwiftUI
@@ -49,6 +50,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 上にミュージックが重なっている：見えないので、地図を動かさない
     private var covered = false
 
+    private let voice = DriveVoice()
     private let map = MKMapView()
     private var web: WKWebView!
     private let manager = CLLocationManager()
@@ -400,6 +402,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "car":
             if let car { map.removeAnnotation(car); self.car = nil }
             if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
+        case "speak": voice.say((m["text"] as? String) ?? "", now: flag("now"), voice: (m["voice"] as? String) ?? "", rate: n("rate"))
+        case "hush": voice.stop()
+        case "voices": send("voices", ["list": DriveVoice.list()])
         case "saved":
             map.removeAnnotations(saves)
             saves = ((m["list"] as? [[String: Any]]) ?? []).enumerated().compactMap { i, o in
@@ -1308,4 +1313,30 @@ final class DriveFiles: NSObject, WKURLSchemeHandler {
         task.didReceive(data ?? Data())
         task.didFinish()
     }
+}
+
+/// 音声の案内：iPhone に入っている声で読む。音の出口をアプリと分けて、案内のあいだだけ、鳴っている曲を iPhone が小さくする
+@MainActor
+final class DriveVoice {
+    private let synth = AVSpeechSynthesizer()
+
+    init() { synth.usesApplicationAudioSession = false }
+
+    func say(_ text: String, now: Bool, voice id: String, rate: Double) {
+        guard !text.isEmpty else { return }
+        if now, synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = (id.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: id)) ?? Self.voices().first ?? AVSpeechSynthesisVoice(language: "ja-JP")
+        u.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate > 0 ? rate : 1))
+        synth.speak(u)
+    }
+
+    func stop() { synth.stopSpeaking(at: .immediate) }
+
+    /// 日本語の声。質のよいものから
+    private static func voices() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("ja") && !$0.voiceTraits.contains(.isNoveltyVoice) }.sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
+    }
+
+    static func list() -> [[String: Any]] { voices().map { ["id": $0.identifier, "name": $0.name, "q": $0.quality.rawValue] } }
 }
