@@ -86,6 +86,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var zoomFrom = 1.0
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     private lazy var twice = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+    private lazy var slide = UIPanGestureRecognizer(target: self, action: #selector(slid(_:)))
     private var pinching: Bool { pinch.state == .began || pinch.state == .changed }
     /// 自分を追いかけて、地図を自動で動かしているか
     private var tracking: Bool { following && focus == nil && routes.isEmpty && !aiming && puck.placed }
@@ -136,6 +137,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         pinch.delegate = self
         twice.numberOfTapsRequired = 2
         twice.delegate = self
+        slide.maximumNumberOfTouches = 1
+        slide.delegate = self
+        slide.cancelsTouchesInView = false
+        map.addGestureRecognizer(slide)
         map.addGestureRecognizer(pinch)
         map.addGestureRecognizer(twice)
         root.addSubview(map)
@@ -508,7 +513,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     // そこで、そのあいだだけ自分でつまむ動きを受けて、車をまんなかに置いたまま大きさだけを変える。変えた大きさは、そのあとも保つ
     private var base: CLLocationDistance { flat ? (foot ? 700 : 2200) : foot ? 430 : big ? 1100 : 620 }
 
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g !== pinch && g !== twice || mapOn && tracking }
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g !== pinch && g !== twice && g !== slide || mapOn && tracking }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
 
     /// 地図がもともと持っている動きを止める・戻す
@@ -520,6 +525,13 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case .changed: resize(zoomFrom / g.scale)
         default: hands(true)
         }
+    }
+    /// 1本の指でずらしたら、追いかけるのをやめる（走っているあいだは地図がいつも動いているので、地図からの知らせだけでは気づけない）
+    @objc private func slid(_ g: UIPanGestureRecognizer) {
+        guard g.state == .began, tracking, !pinching, g.numberOfTouches == 1 else { return }
+        following = false
+        map.setCamera(map.camera, animated: false) // 1秒かけて動いている途中の動きを止める
+        send("free", [:])
     }
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         zoom = min(max(zoom / 2, 200 / base), 1)
