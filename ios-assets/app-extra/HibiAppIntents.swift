@@ -73,7 +73,7 @@ struct HibiOpenKinenIntent: AppIntent {
 @available(iOS 16.0, *)
 struct HibiStartRecIntent: AppIntent {
     static var title: LocalizedStringResource = "録音を始める"
-    static var description = IntentDescription("ひび手帳の録音アプリを開いて、すぐに録り始めます")
+    static var description = IntentDescription("ひび手帳の中の録音アプリ tsumugi を開いて、すぐに録り始めます")
     static var openAppWhenRun: Bool = true
     @MainActor func perform() async throws -> some IntentResult { HibiIntentBox.put("rec"); return .result() }
 }
@@ -119,7 +119,7 @@ struct HibiShortcuts: AppShortcutsProvider {
         AppShortcut(intent: HibiOpenMusicIntent(), phrases: ["\(.applicationName)で音楽アプリを開く", "\(.applicationName)で音楽を開く"], shortTitle: "音楽アプリを開く", systemImageName: "music.note")
         AppShortcut(intent: HibiOpenYoiIntent(), phrases: ["\(.applicationName)でyoiを開く", "\(.applicationName)でブラウザを開く"], shortTitle: "yoiを開く", systemImageName: "globe")
         AppShortcut(intent: HibiOpenKinenIntent(), phrases: ["\(.applicationName)でkinenを開く", "\(.applicationName)で記念日を開く"], shortTitle: "kinenを開く", systemImageName: "diamond")
-        AppShortcut(intent: HibiStartRecIntent(), phrases: ["\(.applicationName)で録音", "\(.applicationName)で録音を始める"], shortTitle: "録音を始める", systemImageName: "waveform")
+        AppShortcut(intent: HibiStartRecIntent(), phrases: ["\(.applicationName)で録音", "\(.applicationName)で録音を始める", "\(.applicationName)でtsumugiを開く"], shortTitle: "録音を始める", systemImageName: "waveform")
     }
 }
 

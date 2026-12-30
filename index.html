@@ -7784,15 +7784,15 @@ function knSettle(open) {
 // 香水瓶のときは上が明るいので、時計を黒くする
 addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'kinen:top' && knEl && e.source === knWin()) { knLight = !!e.data.light; hmNavSync(); } });
 
-/* ---- 録音：ホーム画面から ----
+/* ---- tsumugi（録音）：ホーム画面から ----
    rec/（画面）と VoiceNotes.swift（録る・iPhone の中だけで文字にする・しまう）。録音は、画面をしまっても続く */
 if (NATIVE) window.hibiVoice = { call: o => DEVP().voice(o), on: f => { rcHear = f; if (!rcOn) { rcOn = true; DEVP().addListener('voice', d => { try { if (rcHear) rcHear(d); } catch (e) {} }); } } };
 let rcEl = null, rcHear = null, rcOn = false;
 const rcOpenNow = () => !!(rcEl && rcEl.classList.contains('open'));
 function rcPane() {
   if (rcEl) return rcEl;
-  rcEl = document.createElement('div'); rcEl.id = 'rcApp'; rcEl.setAttribute('role', 'dialog'); rcEl.setAttribute('aria-label', '録音');
-  rcEl.innerHTML = '<iframe src="rec/index.html" title="録音" allow="autoplay; clipboard-write"></iframe>';
+  rcEl = document.createElement('div'); rcEl.id = 'rcApp'; rcEl.setAttribute('role', 'dialog'); rcEl.setAttribute('aria-label', 'tsumugi');
+  rcEl.innerHTML = '<iframe src="rec/index.html" title="tsumugi" allow="autoplay; clipboard-write"></iframe>';
   document.body.append(rcEl); rcEl.querySelector('iframe').addEventListener('load', rcFit);
   return rcEl;
 }
@@ -8058,7 +8058,7 @@ const HM_APPS = {
   one: { n: 'one', c: ONE_C },
   mathspace: { n: 'Mathspace', c: '#33363d' },
   kinen: { n: 'kinen', c: '#17181c' },
-  rec: { n: '録音', c: '#17181c' },
+  rec: { n: 'tsumugi', c: '#17181c' },
   tuner: { n: 'チューナー', c: '#3a8fd0' },
   kou: { n: '候', c: '#7a8f4e' },
   jam: { n: 'Jam', c: '#f08a3c', native: true },
@@ -8078,7 +8078,7 @@ const CUT = 'var(--hc)';
 const hmBurst = f => Array.from({ length: 12 }, (_, i) => f(i, i * 30)).join(''); // Fire の花火：12本の光
 const HM_THEMED = {
   drive: '<path d="M50 20q3 0 4.500 3.500l20 46q2.500 7-4.500 5L50 67z"/><path d="M50 20q-3 0-4.500 3.500l-20 46q-2.500 7 4.500 5L50 67z" opacity=".5"/>',
-  rec: [[24, .35], [15, .55], [6, .8], [-3, 1], [-12, .7], [-21, .4]].map(([a, o]) => `<path d="M12 50c14 0 20 ${-a} 38 ${-a}s24 ${a * 1.6} 38 ${a * .5}" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" opacity="${o}"/>`).join(''), // 絹の糸
+  rec: Array.from({ length: 5 }, (_, i) => { const k = i / 4; return `<path d="${Array.from({ length: 73 }, (_, n) => { const t = n / 72 * Math.PI * 2, r = 25 + k * 8 + (2 + k * 4.5) * Math.sin(t * 6 + k * 1.7); return (n ? 'L' : 'M') + (50 + r * Math.cos(t)).toFixed(1) + ' ' + (50 + r * Math.sin(t)).toFixed(1); }).join('')}Z" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linejoin="round" opacity="${(1 - .62 * k).toFixed(2)}"/>`; }).join(''), // 声の輪
   kinen: Array.from({ length: 11 }, (_, i) => `<circle cx="50" cy="21" r="3.700" opacity="${(.30 + i * .055).toFixed(2)}" transform="rotate(${(i + 1) * 30} 50 50)"/>`).join('') + '<path d="M50 9l9 11-9 13-9-13z"/>', // 指折り：12の点のうち、ひとつが石
   pay: `<g transform="rotate(-9 50 50)"><rect x="27" y="22" width="52" height="34" rx="7" opacity=".34"/><rect x="19" y="36" width="60" height="39" rx="8"/><path d="M59 47.500a11 11 0 0 1 0 16M65 43.500a17 17 0 0 1 0 24" fill="none" stroke="${CUT}" stroke-width="3.600" stroke-linecap="round"/><rect x="27" y="46" width="12" height="9" rx="2.600" fill="${CUT}"/></g>`,
   keys: '<rect x="18" y="26" width="64" height="48" rx="12" opacity=".3"/><rect x="24.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="33.5" width="10.500" height="9.500" rx="3"/><rect x="24.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="38" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="51.5" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="65" y="46.5" width="10.500" height="9.500" rx="3"/><rect x="33" y="59.500" width="34" height="8.500" rx="3.500"/>',
@@ -8579,7 +8579,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { rec: 'ろくおん 録音 ボイスメモ 文字起こし もじおこし 議事録 メモ ', kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { rec: 'つむぎ 紡ぎ ろくおん 録音 ボイスメモ 文字起こし もじおこし 議事録 メモ ', kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -14371,7 +14371,7 @@ const APP_VER = 'hibi-v342';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.27.0';
 const HIBI_CHANGES = [
-  '録音アプリを足しました。話した言葉が、録りながらこのiPhoneの中だけで文字になります。文を押すとそこから聞き返せて、話した言葉でさがせます（iPhoneのアプリ版）',
+  '録音アプリ「tsumugi」を足しました。話した言葉が、録りながらこのiPhoneの中だけで文字になります。文を押すとそこから聞き返せて、話した言葉でさがせます（iPhoneのアプリ版）',
   'iPhoneの「ショートカット」アプリに「録音を始める」を足しました（iPhoneのアプリ版）',
   'michi：車と徒歩の案内を、音声でも聞けるようにしました。「80メートル先、左です」「ここを左です」のように読みます。声は kome・nonki female2・iPhoneの声から選べ、声と速さは案内中のスピーカーのボタンで変えられます（iPhoneのアプリ版）',
   'michi：場所をピン留めできるようにしました。場所を開いて「ピン留め」を押すか、地図を長押しします。刺した場所の住所が入り、「家」などの名前をつけて登録できます。「どこへ行く？」の一番上にも並びます（iPhoneのアプリ版）',
