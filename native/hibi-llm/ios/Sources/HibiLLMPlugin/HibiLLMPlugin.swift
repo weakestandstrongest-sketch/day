@@ -38,6 +38,11 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     public override func load() {
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
+            // ダウンロードの途中でアプリが閉じると、書きかけのファイル（数GB）が一時フォルダに残ることがある
+            for f in (try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where f.lastPathComponent.hasPrefix("CFNetworkDownload_") {
+                let at = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+                if at < Date(timeIntervalSinceNow: -3600) { try? fm.removeItem(at: f) }
+            }
             guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
             for dir in ["hibi-models", "orbit-models"] {
                 for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part"] {
