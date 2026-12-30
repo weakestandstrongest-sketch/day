@@ -7968,7 +7968,7 @@ const HM_APPS = {
   alarm: { n: 'アラーム', c: '#f0a03c' },
   calc: { n: '計算機', c: '#5a5f6a' },
   settings: { n: '設定', c: '#7d8590' },
-  weather: { n: '天気', c: '#3d8ee0', native: NATIVE }, // アプリ版は iPhone の部品の天気（Sky/）。ブラウザ版は、これまでのシート
+  weather: { n: 'hiyori', c: '#3d8ee0', native: NATIVE }, // アプリ版は iPhone の部品の天気（Sky/）。ブラウザ版は、これまでのシート
   heya: { n: '部屋', c: '#8a6fc8' },
   yoi: { n: 'yoi', c: '#9a86e8', native: true },
   music: { n: 'ミュージック', c: '#ff4560', native: true },
@@ -8003,7 +8003,7 @@ const HM_THEMED = {
   alarm: `<g transform="translate(50 51) scale(.76) translate(-50 -50)"><circle cx="50" cy="53" r="33"/><path d="M50 34v20l13 9" fill="none" stroke="${CUT}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 28L30 14M86 28L70 14M27 82l-7 8M73 82l7 8" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity=".6"/></g>`,
   calc: `<g transform="translate(50 50) scale(.72) translate(-50 -50)"><rect x="20" y="10" width="60" height="80" rx="13" opacity=".34"/><rect x="30" y="20" width="40" height="17" rx="5"/>${[0, 1, 2].map(y => [0, 1, 2].map(x => `<circle cx="${35 + x * 15}" cy="${50 + y * 14}" r="4.800" opacity="${x === 2 ? 1 : .75}"/>`).join('')).join('')}</g>`,
   settings: `<g transform="translate(50 50) scale(.74) translate(-50 -50)">${Array.from({ length: 8 }, (_, i) => `<rect x="42.500" y="8" width="15" height="20" rx="5" transform="rotate(${i * 45} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="12.500" fill="${CUT}"/></g>`,
-  weather: '<g transform="translate(50 50) scale(.78) translate(-50 -50)"><circle cx="62" cy="36" r="17" opacity=".55"/><path d="M62 9v6M89 36h-6M81 17l-4.500 4.500M43 17l4.500 4.500" stroke="currentColor" stroke-width="5.500" stroke-linecap="round" opacity=".55"/><path d="M29 82a17 17 0 0 1-1.500-33.900A23 23 0 0 1 71 53a14.700 14.700 0 0 1 1 29z"/></g>',
+  weather: `<path opacity=".36" d="M22.340 36a31 31 0 0 1 55.320 0z"/><path d="M22.340 36h55.320a31 31 0 0 1 .480 27H21.860a31 31 0 0 1 .480-27z"/><path opacity=".58" d="M21.860 63h56.280a31 31 0 0 1-56.280 0z"/><path d="M42 16c0 17 20 20 20 34S46 70 46 84" fill="none" stroke="${CUT}" stroke-width="5"/><circle cx="62" cy="50" r="9.500" fill="${CUT}"/><circle cx="62" cy="50" r="6"/>`, // hiyori：一日の空の帯と、その日の気温の線
   heya: `<g transform="translate(50 50) scale(.74) translate(-50 -50)"><path d="M50 10L90 45q3 4-2 5h-5v31q0 8-8 8H25q-8 0-8-8V50h-5q-5-1-2-5z" opacity=".34"/><path d="M29 89c0-15 3-29 7-36l5 8q9-3 18 0l5-8c4 7 7 21 7 36z"/><circle cx="43" cy="72" r="3.400" fill="${CUT}"/><circle cx="57" cy="72" r="3.400" fill="${CUT}"/></g>`,
   yoi: '<g transform="translate(50 50) scale(.62) translate(-59 -60)"><path d="M74 24.500A38 38 0 1 0 96.500 69A31 31 0 1 1 74 24.500Z" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><circle cx="89" cy="43" r="8.500" opacity=".6"/></g>',
   music: '<g transform="scale(1.6667)"><path d="M24 39V21.500q0-1.900 1.900-2.400l14-3.600q2.300-.5 2.300 1.800V36" fill="none" stroke="currentColor" stroke-width="3.600"/><path d="M24 21.500q0-1.900 1.900-2.400l14-3.600q2.300-.5 2.300 1.800v4.500L24 26.500z" opacity=".65"/><ellipse cx="20" cy="40" rx="6" ry="4.900" transform="rotate(-14 20 40)"/><ellipse cx="38.300" cy="36.500" rx="6" ry="4.900" transform="rotate(-14 38.300 36.500)"/></g>',
@@ -8494,7 +8494,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -8597,7 +8597,7 @@ const FB_ACTS = {
   home: ['ホーム画面', 'square.grid.2x2.fill', 'grid'], back: ['戻る', 'chevron.backward', 'left'], recents: ['最近使ったアプリ', 'square.on.square', 'flip'],
   cal: ['カレンダー', 'calendar', 'cal'], day: ['タイムライン', 'list.bullet', 'list'], journal: ['日記', 'book.closed', 'journal'], reflect: ['ふりかえり', 'chart.xyaxis.line', 'wave'],
   newEvent: ['予定を追加', 'calendar.badge.plus', 'plus'], newEntry: ['日記を書く', 'square.and.pencil', 'pen'], timer: ['集中タイマー', 'timer', 'timer'], alarm: ['アラーム', 'alarm', 'alarm'],
-  heya: ['部屋', 'house', 'home'], weather: ['天気', 'cloud.sun', 'partly'], settings: ['設定', 'gearshape', 'gear'], fbset: ['ボタンの設定', 'slider.horizontal.3', 'gear'],
+  heya: ['部屋', 'house', 'home'], weather: ['hiyori（天気）', 'cloud.sun', 'partly'], settings: ['設定', 'gearshape', 'gear'], fbset: ['ボタンの設定', 'slider.horizontal.3', 'gear'],
 };
 const FB_DEF = ['home', 'cal', 'yoi', 'music', 'watch', 'nagi', 'camera', 'fbset'];
 const fbName = k => k === 'menu' ? 'メニューを開く' : FB_ACTS[k] ? FB_ACTS[k][0] : HM_APPS[k] ? HM_APPS[k].n : 'なし';
@@ -14286,6 +14286,7 @@ const APP_VER = 'hibi-v338';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.24.1';
 const HIBI_CHANGES = [
+  '天気アプリの名前を「hiyori」に変えて、アイコンも新しくしました',
   'ホーム画面：上へスワイプした一覧でアプリを長押しすると、そのままホーム画面に置けます。外すときは、並べ替え中に左上の「−」を押します',
   'ホーム画面：アイコンの並べ替えで、指を離しても置けなくなっていたのを直しました',
   'michi：自分の車を追いかけたまま、2本の指で地図を大きく・小さくできるようにしました。右下のボタンで元の大きさに戻ります（iPhoneのアプリ版）',
