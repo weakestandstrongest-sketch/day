@@ -182,7 +182,7 @@ final class KeyboardController: UIInputViewController {
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
     override func viewWillAppear(_ a: Bool) {
-        super.viewWillAppear(a); tall.isActive = true; if let l = Self.last, l !== self { l.settle(); l.photo.image = nil }; Self.last = self; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
+        super.viewWillAppear(a); tall.isActive = true; if Self.last !== self { Self.last?.settle(); Self.last?.photo.image = nil; settle() } /* 前のアプリが途中で終わっていても、打ちかけの語を持ちこさない */; Self.last = self; load(); pad.showGlobe = needsInputModeSwitchKey; start(); redraw()
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
     override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
