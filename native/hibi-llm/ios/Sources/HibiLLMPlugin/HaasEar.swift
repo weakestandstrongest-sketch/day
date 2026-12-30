@@ -333,6 +333,8 @@ final class HaasStore: NSObject, URLSessionDownloadDelegate {
     private(set) var step = "none", err = ""
     var changed: (() -> Void)?
     private var session: URLSession?, rest = [String: Data](), part = [String: Int64](), left = Set<String>(), told = Date.distantPast
+    /// plain: 裏での受け取りが使えないときの、ふつうの受け取り。tries: 続けて切れた回数
+    private var plain = false, tries = 0, again = false
 
     private override init() { super.init(); step = Self.ready ? "ready" : "none" }
 
@@ -354,9 +356,15 @@ final class HaasStore: NSObject, URLSessionDownloadDelegate {
         left = Set(Self.files.filter { (try? FileManager.default.attributesOfItem(atPath: Self.folder.appendingPathComponent($0.0).path)[.size] as? Int64) != $0.1 }.map(\.0))
         changed?()
         guard !left.isEmpty else { make(); return }
+        tries = 0; again = false; plain = false
+        load()
+    }
+
+    private func load() {
         if session == nil {
-            let c = URLSessionConfiguration.background(withIdentifier: Self.id)
-            c.isDiscretionary = false; c.sessionSendsLaunchEvents = false; c.timeoutIntervalForResource = 24 * 3600
+            let c = plain ? URLSessionConfiguration.default : .background(withIdentifier: Self.id)
+            if !plain { c.isDiscretionary = false; c.sessionSendsLaunchEvents = false }
+            c.timeoutIntervalForResource = 24 * 3600
             session = URLSession(configuration: c, delegate: self, delegateQueue: .main)
         }
         session?.getAllTasks { l in
@@ -452,16 +460,25 @@ final class HaasStore: NSObject, URLSessionDownloadDelegate {
         MainActor.assumeIsolated {
             guard step == "get" else { return }
             guard moved else { fail(ok ? "データをしまえませんでした。空き容量を確かめて、もう一度押してください" : "データを受け取れませんでした（\(code)）。時間をおいて、もう一度押してください"); return }
-            left.remove(f); changed?()
+            left.remove(f); tries = 0; changed?()
             if left.isEmpty { make() }
         }
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) {
         guard let e = e as NSError?, e.code != NSURLErrorCancelled else { return }
-        let f = task.taskDescription, d = e.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+        let f = task.taskDescription, d = e.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, net = e.domain == NSURLErrorDomain && e.code != NSURLErrorUnknown, code = e.code
         MainActor.assumeIsolated {
+            guard s === session, step == "get" else { return }
             if let f, let d { rest[f] = d }
-            if step == "get" { fail("通信が切れました。もう一度押すと、続きから受け取ります") }
+            guard !again else { return }
+            tries += 1
+            guard tries < 7 else { fail("通信が切れました。もう一度押すと、続きから受け取ります（\(code)）"); return }
+            again = true
+            if !plain, !net || tries > 2 {
+                NSLog("hibi voice data: background download unavailable %d", code)
+                plain = true; rest = [:]; session?.invalidateAndCancel(); session = nil }
+            let wait = Double(tries) * 1.5
+            Task { try? await Task.sleep(for: .seconds(wait)); again = false; if step == "get" { load() } }
         }
     }
 }

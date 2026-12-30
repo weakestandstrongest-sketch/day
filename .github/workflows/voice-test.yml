@@ -27,5 +27,5 @@ jobs:
           xcrun simctl bootstatus $D -b > /dev/null; xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Voice.app
           for s in microphone speech-recognition; do xcrun simctl privacy $D grant $s test.voice || true; done
           xcrun simctl launch $D test.voice; F=$(xcrun simctl get_app_container $D test.voice data)/Documents/log.txt
-          for i in $(seq 1 400); do sleep 3; grep -q DONE $F 2>/dev/null && break; done; sed 's/^/TEST /' $F
+          for i in $(seq 1 400); do sleep 3; grep -q DONE $F 2>/dev/null && break; done; sed 's/^/TEST /' $F; xcrun simctl spawn $D log show --last 20m --predicate "eventMessage CONTAINS \"hibi voice\"" --style compact | grep "hibi voice" | head -5 | sed "s/^/TEST log /" || true
           for f in ~/Library/Logs/DiagnosticReports/Voice*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
