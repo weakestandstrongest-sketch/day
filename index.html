@@ -458,12 +458,16 @@ html.cam-thru #camApp,html.cam-thru #camApp iframe{background:transparent;box-sh
 .hm-t{width:100%;height:100%;display:block}
 .hm-a span{font-size:12px;font-weight:500;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:var(--hsh)}
 /* 並べ替え */
+.hm-a{position:relative}.hm-mn{display:none}.ed .hm-in .hm-a:not(.held,.hole)>.hm-mn{display:block;position:absolute;z-index:2;left:calc(50% - 40px);top:-10px;width:36px;height:36px}
+.hm-mn::before{content:"";position:absolute;left:8px;top:8px;width:21px;height:21px;border-radius:50%;background:linear-gradient(#222,#222) center/10px 2px no-repeat,#e9e9ec;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.bw.t1 .hm-in>.hm-apps{row-gap:3px}.bw.t1 .hm-in>.hm-dock{padding:6px 4px}.bw.t1 .hm-a>i{width:min(58%,48px)}.bw.t2 .hm-in>.hm-apps{row-gap:0}.bw.t2 .hm-a>i{width:42px}.bw.t2 .bw-f{height:36px}
+.ph-dl h6{margin:14px 26px 0;font-size:13px;font-weight:500;color:var(--ps)}
 .ed .hm-a{touch-action:none}.ed .hm-a:active>i{transform:none;filter:none}
 .ed .hm-a>i{animation:hmWig .26s ease-in-out infinite alternate}.ed .hm-a:nth-child(2n)>i{animation-delay:-.13s;animation-duration:.29s}.ed .hm-a:nth-child(3n)>i{animation-delay:-.2s}
 @keyframes hmWig{from{transform:rotate(-1.700deg)}to{transform:rotate(1.700deg)}}
 .hm-a.hole{visibility:hidden}#hmApp .hm-a.held{position:absolute;width:0;height:0;overflow:hidden;visibility:hidden}
 .hm-gw{position:absolute;left:0;top:0;z-index:5;pointer-events:none}.hm-gw.dn{transition:transform .2s cubic-bezier(.2,.85,.25,1)}
-#hmApp .hm-gh{width:100%}#hmApp .hm-gh>i{width:100%;max-width:none;animation:none;transition:transform .18s,box-shadow .18s}#hmApp .hm-gh>:not(i){display:none}#hmApp .up .hm-gh>i{transform:scale(1.14);box-shadow:0 12px 26px rgba(0,0,0,.38)}
+#hmApp.non .hm-gw .hm-gh>i{box-shadow:none!important}#hmApp .hm-gh{width:100%}#hmApp .hm-gh>i{width:100%;max-width:none;animation:none;transition:transform .18s,box-shadow .18s}#hmApp .hm-gh>:not(i){display:none}#hmApp .up .hm-gh>i{transform:scale(1.14);box-shadow:0 12px 26px rgba(0,0,0,.38)}
 .hm-eb{position:absolute;left:0;right:0;bottom:calc(var(--nav-h) + 14px);z-index:4;display:flex;justify-content:center;gap:10px}
 .hm-eb button{height:44px;padding:0 20px;border-radius:22px;font-size:15px;font-weight:600;color:var(--ht);background:var(--sb);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .hm-eb [data-k="ok"]{background:var(--ht);color:#111}.lt .hm-eb [data-k="ok"]{color:#fff}
@@ -8026,11 +8030,14 @@ const hmT = k => { if (hmNone()) { const id = 'hmk' + ++hmTn; return `<svg class
 const hmTx = k => `<svg class="hm-t" viewBox="5 5 90 90" fill="currentColor" aria-hidden="true">${HM_THEMED[k]}</svg>`;
 const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'drive', 'ai', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
 const PH = () => S.settings.phone !== false; // スマホのように使う
-const hmGrid = () => PH() ? ['techo', 'settings', ...HM_GRID] : HM_GRID;
+// ホーム画面に置くもの：はじめからあるもの＋一覧から足したもの（home.add）−外したもの（home.off）。最後の4つが、いちばん下の段
+const hmGrid = () => { const h = S.settings.home || {}, L = v => Array.isArray(v) ? v : [], b = PH() ? ['techo', 'settings', ...HM_GRID] : HM_GRID; return PH() ? [...new Set([...b, ...L(h.add).filter(k => HM_APPS[k] && !HM_DOCK.includes(k))])].filter(k => !L(h.off).includes(k)) : b; };
+const hmBase = () => { const o = (S.settings.home || {}).off; return [...hmGrid(), ...HM_DOCK.filter(k => !PH() || !Array.isArray(o) || !o.includes(k))]; };
+const hmGridN = () => hmBase().length - 4;
 let phApp = '';
 // 並び順。覚えていないもの・なくなったものは、もとの場所をもとに補う
 function hmOrder() {
-  const G = hmGrid(), o = hmS().order, all = [...G, ...HM_DOCK], got = Array.isArray(o) ? [...new Set(o)].filter(k => all.includes(k)) : [], n = G.length;
+  const o = hmS().order, all = hmBase(), got = Array.isArray(o) ? [...new Set(o)].filter(k => all.includes(k)) : [], n = all.length - 4;
   const out = got.length === all.length ? got : [...got]; if (got.length < all.length) for (const [i, k] of all.entries()) if (!out.includes(k)) out.splice(Math.min(i, out.length), 0, k);
   return { all: out, grid: out.slice(0, n), dock: out.slice(n) };
 }
@@ -8093,9 +8100,12 @@ function bwDraw() {
   $('.hm-in', hmEl).innerHTML = `<div class="bw-top"><button class="bw-d" data-act="hmGlance" aria-label="${m + 1}月${D.getDate()}日、${WD[wd(T)]}曜日。今日の予定を開く"><b aria-hidden="true">${pad(D.getDate())}</b><em aria-hidden="true">${D.toLocaleDateString('en-US', { weekday: 'long' })}</em></button>
       <button class="bw-m" data-act="hmApp" data-k="techo" aria-label="カレンダーを開く"><small>${D.toLocaleDateString('en-US', { month: 'long' }).toUpperCase()}</small><p>${[...head].map(x => `<i>${x}</i>`).join('')}${'<i></i>'.repeat(off)}${Array.from({ length: n }, (_, i) => i + 1 === D.getDate() ? `<u>${i + 1}</u>` : `<span>${i + 1}</span>`).join('')}</p></button></div>
     <div class="bw-l"><button data-act="hmWx" aria-label="天気">${c ? `${ico(wxIcon(c.weather_code, c.is_day))}<span>${Math.round(c.temperature_2m)}°　${wxLabel(c.weather_code)}</span>` : `${ico('partly')}<span>天気</span>`}</button><button data-act="hmGlance"><span class="du-t">${nx ? `${hm(nx.ev.start)}　${esc(nx.ev.title)}` : 'このあとの予定はありません'}</span></button></div>
-    <div class="hm-apps">${bwClock()}${od.grid.map(hmIcon).join('')}</div>
+    <div class="hm-apps">${bwClock()}${od.grid.map(k => hmIcon(k).replace('<i>', PH() ? '<b class="hm-mn" aria-hidden="true"></b><i>' : '<i>')).join('')}</div>
     <button class="bw-f" data-act="hmFind" aria-label="yoiで検索"><svg class="hm-g" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>検索</button>
     <div class="hm-apps hm-dock">${od.dock.map(hmIcon).join('')}</div>`;
+  // 置いたものが多くて入りきらないときは、すき間とアイコンを少しずつ詰める
+  const box = $('.hm-in', hmEl), over = () => { const d = box.lastElementChild; return d.offsetTop + d.offsetHeight > box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom) + 1; };
+  hmEl.classList.remove('t1', 't2'); if (box.clientHeight) for (const k of ['t1', 't2']) if (over()) hmEl.classList.add(k);
 }
 const hbCount = () => { const T = todayISO(), hs = hbAct().filter(h => T >= h.c && hbSched(h, T) && !hbRest(h, T)); return [hs.filter(h => hbDone(h, T)).length, hs.length]; };
 function hmDraw() {
@@ -8112,22 +8122,36 @@ function hmEdit(on) {
   haptic('medium');
   const b = document.createElement('div'); b.className = 'hm-eb'; b.innerHTML = '<button data-k="reset">元の並びに戻す</button><button data-k="ok">完了</button>'; hmEl.append(b);
 }
-function hmGrab(el, e) { // つまむ：元のアイコンは場所をあけ、写しが指についてくる
-  const list = [...hmEl.querySelectorAll('.hm-a')], i0 = list.indexOf(el); if (i0 < 0) return;
+// 一覧（すべてのアプリ）で長押し：一覧をしまい、そのアプリを指につけたまま、ホーム画面に置く
+function hmLift(k, e) {
+  const o = hmOrder().all, h = hmS(), L = v => Array.isArray(v) ? v : [], had = o.includes(k);
+  phG = null; phShow('');
+  if (!had) { S.settings.home = Object.assign(h, { off: L(h.off).filter(x => x !== k), add: [...L(h.add).filter(x => x !== k), k], order: [...o.slice(0, -4), k, ...o.slice(-4)] }); save(); }
+  if (!h.tip) { S.settings.home = Object.assign(hmS(), { tip: 1 }); save(); }
+  hmDraw(); hmEdit(true); const w = $('.hm-in', hmEl); w.style.transition = 'none'; void w.offsetWidth;
+  const el = w.querySelector(`.hm-a[data-k="${k}"]`); if (el) hmGrab(el, e, true); requestAnimationFrame(() => { w.style.transition = ''; });
+}
+// ホーム画面から外す（アプリは消えない。一覧からいつでも戻せる）
+function hmOff(k) {
+  const o = hmOrder(), h = hmS(), L = v => Array.isArray(v) ? v : []; if (!o.grid.includes(k)) return; haptic('light');
+  hmSet({ add: L(h.add).filter(x => x !== k), off: [...L(h.off).filter(x => x !== k), k], order: o.all.filter(x => x !== k) }); toast(`${HM_APPS[k].n}をホーム画面から外しました。上へスワイプした一覧にあります`);
+}
+function hmGrab(el, e, lift) { // つまむ：元のアイコンは場所をあけ、写しが指についてくる
+  const list = [...hmEl.querySelectorAll('.hm-in .hm-a')], i0 = list.indexOf(el); if (i0 < 0) return;
   const at = list.map(x => { const r = x.querySelector('i').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
   const hole = el.cloneNode(true); hole.classList.add('hole'); el.after(hole); el.classList.add('held'); // つまんだ本人は消さない（消すと iPhone の指の動きが届かなくなる）
-  const src = el.cloneNode(true); src.classList.remove('held'); src.classList.add('hm-gh'); src.removeAttribute('data-act'); const wrap = document.createElement('div'); wrap.className = 'hm-gw'; wrap.style.width = at[i0].w + 'px'; wrap.append(src); hmEl.append(wrap);
+  const src = el.cloneNode(true); src.classList.remove('held'); src.innerHTML = src.innerHTML.replace(/hmk\d+/g, '$&h'); /* 隠した元の絵と同じ番号のままだと、写しの絵が消える */ src.classList.add('hm-gh'); src.removeAttribute('data-act'); const wrap = document.createElement('div'); wrap.className = 'hm-gw'; wrap.style.width = at[i0].w + 'px'; wrap.append(src); hmEl.append(wrap);
   const nodes = list.slice(); nodes[i0] = hole;
-  hmDg = { el, hole, wrap, nodes, now: nodes, keys: hmOrder().all, at, i0, i: i0, ox: at[i0].x - e.clientX, oy: at[i0].y - e.clientY, id: e.pointerId };
+  hmDg = { el, hole, wrap, nodes, now: nodes, keys: hmOrder().all, at, i0, i: i0, ox: lift ? 0 : at[i0].x - e.clientX, oy: lift ? -14 : at[i0].y - e.clientY, id: e.pointerId };
   try { hmEl.setPointerCapture(e.pointerId); } catch (x) {}
   haptic('light'); hmDragTo(e); requestAnimationFrame(() => wrap.classList.add('up'));
 }
-const hmMove = (a, i, j) => { const n = hmGrid().length, o = a.slice(); if ((i < n) === (j < n)) o.splice(j, 0, o.splice(i, 1)[0]); else [o[i], o[j]] = [o[j], o[i]]; return o; }; // 同じ場所の中では間に入る、下（右）の4つとは入れかわる
+const hmMove = (a, i, j) => { const n = hmGridN(), o = a.slice(); if ((i < n) === (j < n)) o.splice(j, 0, o.splice(i, 1)[0]); else [o[i], o[j]] = [o[j], o[i]]; return o; }; // 同じ場所の中では間に入る、下（右）の4つとは入れかわる
 function hmDragTo(e) {
   const d = hmDg, x = e.clientX + d.ox, y = e.clientY + d.oy; d.wrap.style.transform = `translate(${x - d.at[d.i0].w / 2}px,${y - d.at[d.i0].w / 2}px)`;
   let b = d.i, m = Infinity; d.at.forEach((p, i) => { const q = Math.hypot(p.x - x, p.y - y) + (i === d.i ? -8 : 0); if (q < m) { m = q; b = i; } });
   if (b === d.i || m > Math.max(56, d.at[b].w)) return; d.i = b; haptic('light');
-  const old = new Map(d.nodes.map(n => [n, n.getBoundingClientRect()])), n = hmGrid().length, grid = d.el.isConnected && hmEl.querySelector('.hm-apps:not(.hm-dock)'), dock = hmEl.querySelector('.hm-dock');
+  const old = new Map(d.nodes.map(n => [n, n.getBoundingClientRect()])), n = hmGridN(), grid = d.el.isConnected && hmEl.querySelector('.hm-apps:not(.hm-dock)'), dock = hmEl.querySelector('.hm-dock');
   d.now = hmMove(d.nodes, d.i0, b); d.now.forEach((q, i) => (i < n ? grid : dock).append(q));
   for (const q of d.now) { if (q === d.hole) continue; const a = old.get(q), c = q.getBoundingClientRect(), dx = a.left + a.width / 2 - c.left - c.width / 2, dy = a.top - c.top; if (Math.abs(dx) + Math.abs(dy) > 1) q.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.85,.25,1)' }); }
 }
@@ -8147,12 +8171,13 @@ function hmPane() {
   document.body.append(nav);
   // 何もないところを長押し：壁紙とアイコン
   let t = 0, p0 = null; const stop = () => { clearTimeout(t); t = 0; };
-  hmEl.addEventListener('pointerdown', e => { stop(); if (e.target.closest('.hm-edge, .hm-eb, .ph-pn') || hmEl.classList.contains('away') || hmDg) return; p0 = [e.clientX, e.clientY];
-    const ic = e.target.closest('.hm-a'); if (ic) { const go = () => { if (!hmOpenNow() || stack.length || hmMoving || hmTop() || phG && phG.on || hmSw && hmSw.on || !ic.isConnected) return; hmEdit(true); hmGrab(ic, e); }; if (hmEdOn()) go(); else t = setTimeout(go, 480); return; }
+  hmEl.addEventListener('pointerdown', e => { stop(); const da = !hmDg && phOpened() === 'dr' && e.target.closest('.ph-dl .hm-a'); if (da) { p0 = [e.clientX, e.clientY]; t = setTimeout(() => { if (phOpened() === 'dr' && !(phG && phG.on) && !stack.length && !hmMoving) hmLift(da.dataset.k, e); }, 420); return; }
+    if (e.target.closest('.hm-edge, .hm-eb, .ph-pn') || hmEl.classList.contains('away') || hmDg) return; p0 = [e.clientX, e.clientY];
+    if (e.target.closest('.hm-mn')) return; const ic = e.target.closest('.hm-a'); if (ic) { const go = () => { if (!hmOpenNow() || stack.length || hmMoving || hmTop() || phG && phG.on || hmSw && hmSw.on || !ic.isConnected) return; hmEdit(true); hmGrab(ic, e); }; if (hmEdOn()) go(); else t = setTimeout(go, 480); return; }
     if (e.target.closest('button') || hmEdOn()) return; t = setTimeout(() => { if (!hmOpenNow() || stack.length || hmSw && hmSw.on) return; haptic('light'); hmStyle(); const eat = x => { x.stopPropagation(); x.preventDefault(); }; addEventListener('click', eat, true); addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', eat, true), 80), { once: true }); /* 指を離したときの「押した」で、出したばかりのシートが閉じないように */ }, 520); });
   hmEl.addEventListener('touchmove', e => { if (hmDg) e.preventDefault(); }, { passive: false }); hmEl.addEventListener('contextmenu', e => e.preventDefault());
   // 並べ替えのあいだは、押してもアプリは開かない
-  hmEl.addEventListener('click', e => { const b = e.target.closest('.hm-eb button'), just = Date.now() - hmDgAt < 400; if (!hmEdOn() && !just) return; e.stopPropagation(); e.preventDefault(); if (b) { if (b.dataset.k === 'reset') { haptic('light'); hmSet({ order: null }); } else hmEdit(false); } else if (!just && !hmDg && !e.target.closest('.hm-a')) hmEdit(false); }, true);
+  hmEl.addEventListener('click', e => { const b = e.target.closest('.hm-eb button'), just = Date.now() - hmDgAt < 400; if (!hmEdOn() && !just) return; e.stopPropagation(); e.preventDefault(); const mn = hmEdOn() && !just && e.target.closest('.hm-mn'); if (mn) return hmOff(mn.closest('.hm-a').dataset.k); if (b) { if (b.dataset.k === 'reset') { haptic('light'); hmSet({ order: null }); } else hmEdit(false); } else if (!just && !hmDg && !e.target.closest('.hm-a')) hmEdit(false); }, true);
   hmEl.addEventListener('pointermove', e => { if (hmDg) { if (!hmDg.end && e.pointerId === hmDg.id) hmDragTo(e); return; } if (p0 && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 10) stop(); }); for (const k of ['pointerup', 'pointercancel']) hmEl.addEventListener(k, e => { stop(); if (hmDg && e.pointerId === hmDg.id) hmDrop(); });
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => hmDraw());
   phGesture(); hmDraw(); return hmEl;
@@ -8358,14 +8383,14 @@ function hmForgetAll(L) {
 }
 function hmQuit(apps, keep) { const D = NATIVE && DEVP(); if (apps.length && D && D.edgeQuit) D.edgeQuit({ apps, keep: !!keep }).catch(() => {}); }
 // iPhone のメモリが足りないとき：しまってあるアプリの中身を片づける
-function hmLow() { for (const k of Object.keys(HM_PANES)) { const p = HM_PANES[k]; if (p.el && p.el() && !p.open()) hmDrop(k); } }
+function hmLow() { for (const k of Object.keys(HM_PANES)) { const p = HM_PANES[k]; if (p.el && p.el() && !p.open()) hmTrash(k); } }
 // 一覧から消す。中身も終わらせる（次は最初から）
 function hmForget(k, all) {
   if (!all && HM_APPS[k] && HM_APPS[k].native) hmQuit([k]);
   hmRecent = hmRecent.filter(x => x !== k); delete hmShots[k]; try { localStorage.setItem('hibi.recent', JSON.stringify(hmRecent)); } catch (e) {}
-  hmDrop(k);
+  hmTrash(k);
 }
-function hmDrop(k) {
+function hmTrash(k) {
   const p = HM_PANES[k]; if (!p || !p.el() || p.open()) return;
   p.el().remove(); if (k === 'pdf') pdEl = null; else if (k === 'camera') kmEl = null; else if (k === 'mathspace') ksEl = null; else if (k === 'tuner') tnEl = null; else if (k === 'kou') asEl = null; else if (k === 'one') itiEl = null; else if (k === 'heya') hyEl = null;
 }
@@ -8475,7 +8500,7 @@ const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
 function phDrList(q = '') {
   const k = phHira(q), hit = phAll().filter(x => !k || phHira(HM_APPS[x].n + '|' + phKana[x]).includes(k)), rec = k ? [] : hmRecent.slice(0, 4);
-  $('.ph-dl', phDrEl).innerHTML = (rec.length ? `<h5>最近</h5>${phIcons(rec)}<h5>すべて</h5>` : '') + (hit.length ? phIcons(hit) : '<p>見つかりません</p>');
+  $('.ph-dl', phDrEl).innerHTML = (rec.length ? `<h5>最近</h5>${phIcons(rec)}<h5>すべて</h5>` : '') + (hmS().tip || k ? '' : '<h6>長押しすると、ホーム画面に置けます</h6>') + (hit.length ? phIcons(hit) : '<p>見つかりません</p>');
 }
 function phPut(el) { // 板を用意する。指についてくるよう、まず画面の外に置く
   hmEl.append(el); void el.offsetWidth; el.addEventListener('transitionend', e => { if (e.target === el && !el.classList.contains('in')) el.style.visibility = ''; }); return el;
