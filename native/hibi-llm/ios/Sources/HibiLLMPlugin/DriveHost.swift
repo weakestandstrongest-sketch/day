@@ -403,6 +403,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             if let car { map.removeAnnotation(car); self.car = nil }
             if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
         case "speak": voice.say((m["text"] as? String) ?? "", now: flag("now"), voice: (m["voice"] as? String) ?? "", rate: n("rate"))
+        case "sound": if let d = Data(base64Encoded: (m["data"] as? String) ?? "") { voice.play(d, hz: Int(n("hz")), now: flag("now"), rate: n("rate")) }
         case "hush": voice.stop()
         case "voices": send("voices", ["list": DriveVoice.list()])
         case "saved":
@@ -1298,7 +1299,7 @@ final class DriveFiles: NSObject, WKURLSchemeHandler {
             let root = Bundle.main.bundleURL.appendingPathComponent("public", isDirectory: true).standardizedFileURL
             let file = root.appendingPathComponent(url.path).standardizedFileURL
             let data = file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file, options: .mappedIfSafe) : nil
-            let type = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png"][file.pathExtension] ?? "application/octet-stream"
+            let type = ["html": "text/html", "js": "text/javascript", "mjs": "text/javascript", "wasm": "application/wasm", "css": "text/css", "png": "image/png"][file.pathExtension] ?? "application/octet-stream"
             DispatchQueue.main.async { self.finish(task, id, data == nil ? 404 : 200, data, type) }
         }
     }
@@ -1317,13 +1318,56 @@ final class DriveFiles: NSObject, WKURLSchemeHandler {
 
 /// 音声の案内：iPhone に入っている声で読む。音の出口をアプリと分けて、案内のあいだだけ、鳴っている曲を iPhone が小さくする
 @MainActor
-final class DriveVoice {
+final class DriveVoice: NSObject, AVAudioPlayerDelegate {
+    private var player: AVAudioPlayer?, waiting: [(Data, Float)] = []
     private let synth = AVSpeechSynthesizer()
 
-    init() { synth.usesApplicationAudioSession = false }
+    override init() { super.init(); synth.usesApplicationAudioSession = false }
+
+    /// michi の中で作った声（16ビット・モノラル）を鳴らす。続けて来たものは、順に
+    func play(_ pcm: Data, hz: Int, now: Bool, rate: Double) {
+        guard pcm.count > 1, (8000...96000).contains(hz) else { return }
+        if now { waiting = []; player?.stop(); player = nil; if synth.isSpeaking { synth.stopSpeaking(at: .immediate) } }
+        waiting.append((Self.wav(pcm, hz), Float(rate > 0 ? min(1.5, max(0.7, rate)) : 1)))
+        if player == nil { next() }
+    }
+
+    private func next() {
+        let s = AVAudioSession.sharedInstance()
+        while !waiting.isEmpty {
+            let (d, r) = waiting.removeFirst()
+            guard let p = try? AVAudioPlayer(data: d) else { continue }
+            try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+            try? s.setActive(true)
+            p.delegate = self
+            p.enableRate = true
+            p.rate = r
+            player = p
+            if p.play() { return }
+            player = nil
+        }
+        // 小さくしていた曲を、もとの大きさへ
+        try? s.setActive(false, options: .notifyOthersOnDeactivation)
+        try? s.setCategory(.playback, options: .mixWithOthers)
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
+        let id = ObjectIdentifier(p)
+        DispatchQueue.main.async { MainActor.assumeIsolated { if let q = self.player, ObjectIdentifier(q) == id { self.player = nil; self.next() } } }
+    }
+
+    private static func wav(_ pcm: Data, _ hz: Int) -> Data {
+        var d = Data()
+        func n(_ v: Int, _ size: Int) { for i in 0..<size { d.append(UInt8((v >> (8 * i)) & 255)) } }
+        d.append(contentsOf: Array("RIFF".utf8)); n(36 + pcm.count, 4); d.append(contentsOf: Array("WAVEfmt ".utf8))
+        n(16, 4); n(1, 2); n(1, 2); n(hz, 4); n(hz * 2, 4); n(2, 2); n(16, 2)
+        d.append(contentsOf: Array("data".utf8)); n(pcm.count, 4); d.append(pcm)
+        return d
+    }
 
     func say(_ text: String, now: Bool, voice id: String, rate: Double) {
         guard !text.isEmpty else { return }
+        if now, player != nil { waiting = []; player?.stop(); player = nil }
         if now, synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         let u = AVSpeechUtterance(string: text)
         u.voice = (id.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: id)) ?? Self.voices().first ?? AVSpeechSynthesisVoice(language: "ja-JP")
@@ -1331,7 +1375,11 @@ final class DriveVoice {
         synth.speak(u)
     }
 
-    func stop() { synth.stopSpeaking(at: .immediate) }
+    func stop() {
+        synth.stopSpeaking(at: .immediate)
+        waiting = []
+        if player != nil { player?.stop(); player = nil; next() }
+    }
 
     /// 日本語の声。質のよいものから
     private static func voices() -> [AVSpeechSynthesisVoice] {
