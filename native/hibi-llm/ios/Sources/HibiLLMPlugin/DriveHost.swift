@@ -458,10 +458,12 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         let d: CLLocationDistance = foot ? 430 : big ? 1100 : 620, r = course * .pi / 180, c = puck.coordinate
         // 自分の印は、見えているところのまんなかより下。ミュージックの板で見えるところが狭いときは、かくれないようにまんなかへ寄せる
         let tall = Double(map.bounds.height), seen = tall - Double(map.layoutMargins.top + map.layoutMargins.bottom)
-        let ahead = d * 0.17 * (tall > 0 ? max(0, min(1, (seen / 2 - 34) / (tall * 0.22))) : 1)
+        // 画面で下げたい量（pt）から、地図の上の長さ（m）を、傾けたカメラの見え方で逆に求める
+        let tilt = foot ? 0.0 : big ? 30.0 : 48.0, a = tilt * .pi / 180, u = max(0, seen / 2 - 42) * 0.9 / (max(1, tall) * 1.866)
+        let ahead = min(d * 0.17, u * d / (cos(a) + u * sin(a)))
         let k = 111_320.0
         let at = CLLocationCoordinate2D(latitude: c.latitude + cos(r) * ahead / k, longitude: c.longitude + sin(r) * ahead / (k * max(0.2, cos(c.latitude * .pi / 180))))
-        return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: foot ? 0 : big ? 30 : 48, heading: course)
+        return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: tilt, heading: course)
     }
 
     private func place3D(animated: Bool) {
