@@ -82,7 +82,7 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path == '/storm': STORM[0] = True; o = 1
         elif u.path.endswith('targetTimes_N1.json'): o = [slot(NOW - timedelta(minutes=5 * i), NOW - timedelta(minutes=5 * i), ['hrpns']) for i in range(37)]
         elif u.path.endswith('targetTimes_N2.json'): o = [slot(NOW, NOW + timedelta(minutes=5 * i), ['hrpns']) for i in range(1, 13)]
-        elif 'rasrf/targetTimes' in u.path: o = [slot(hr - timedelta(hours=i), hr - timedelta(hours=i), ['rasrf']) for i in range(12)] + [slot(hr, hr + timedelta(hours=i), ['rasrf']) for i in range(1, 16)]
+        elif 'rasrf/targetTimes' in u.path: o = [slot(hr - timedelta(hours=i), hr - timedelta(hours=i), ['rasrf']) for i in range(12)] + [slot(NOW, NOW + timedelta(hours=i), ['rasrf'], 'immed') for i in range(1, 7)] + [slot(hr, hr + timedelta(hours=i), ['rasrf']) for i in range(7, 16)]
         elif 'wdist/targetTimes' in u.path: b0 = hr - timedelta(hours=hr.hour % 3); o = [slot(b0, b0 + timedelta(hours=3 * i), ['temp'] + (['wm'] if i else [])) for i in range(12)]
         elif 'snow/targetTimes' in u.path: o = [slot(hr - timedelta(hours=i), hr - timedelta(hours=i), ['snowd']) for i in range(24)] + [slot(hr, hr + timedelta(hours=i), ['snowd']) for i in range(1, 7)]
         elif 'targetTimes_fd' in u.path: t = NOW - timedelta(minutes=NOW.minute % 10 + 10); o = [slot(t - timedelta(minutes=10 * i), t - timedelta(minutes=10 * i), []) for i in range(144)]
