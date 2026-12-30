@@ -63,6 +63,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "ctxArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeQuit", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -367,8 +368,14 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
+    private var lowMemory: NSObjectProtocol?
     @MainActor private func watchEdge() {
         if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
+        if lowMemory == nil {
+            lowMemory = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { EdgeAppHost.sweep(low: true); self?.notifyListeners("lowmem", data: [:]) }
+            }
+        }
         let o = EdgeApps.orbit, m = EdgeApps.music
         if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
@@ -400,7 +407,11 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                     d.events = events
                 }
                 if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target { h.close(to: target == nil ? rect : nil) }
+                let front = EdgeAppHost.top
+                if target == nil { front?.close(to: rect) } // しまうだけ：動かすのはいちばん上だけ
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target && !(target == nil && h === front) {
+                    if h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
+                }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
@@ -411,6 +422,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { apps: 名前の並び, keep }：最近使ったアプリの一覧から消した。中身を終わらせてメモリを空ける。keep：曲が鳴っているミュージックは、そのまま
+    @objc func edgeQuit(_ call: CAPPluginCall) {
+        let names = (call.getArray("apps") ?? []).compactMap { $0 as? String }, keep = call.getBool("keep") ?? false
+        Task { @MainActor in
+            for n in names { // ひとつずつ（まとめて片づけると、そのあいだ画面が止まる）
+                guard let h = EdgeApps.host(n), !(keep && n == "music" && MuHost.playing) else { continue }
+                await h.quit()
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            call.resolve()
         }
     }
 

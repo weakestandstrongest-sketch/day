@@ -47,13 +47,26 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    private lazy var web: WKWebView = {
+    private var made: WKWebView?
+    private var web: WKWebView { if let made { return made }; let w = makeWeb(); made = w; return w }
+    /// 終わらせる：ページを片づける（ログインは残る。次に開くと読み込み直す）
+    func unload() {
+        guard isViewLoaded, let w = made else { return }
+        w.stopLoading()
+        w.configuration.userContentController.removeAllScriptMessageHandlers()
+        w.navigationDelegate = nil; w.uiDelegate = nil
+        for c in children { c.willMove(toParent: nil); c.view.removeFromSuperview(); c.removeFromParent() }
+        made = nil; tabBar = nil
+        for s in [empty, spinner] as [UIView] { s.removeFromSuperview() }
+        view = nil
+    }
+    private func makeWeb() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         config.preferences.isFraudulentWebsiteWarningEnabled = true
-        if barSpec != nil { config.userContentController.add(self, contentWorld: .defaultClient, name: "edgeBar") }
+        if barSpec != nil { config.userContentController.add(MuWeakHandler(self), contentWorld: .defaultClient, name: "edgeBar") }
         if let spec = barSpec { config.userContentController.addUserScript(WKUserScript(source: Self.barScript(spec), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
         let w = WKWebView(frame: .zero, configuration: config)
         w.navigationDelegate = self
@@ -64,7 +77,7 @@ final class EdgeWebController: UIViewController, WKNavigationDelegate, WKUIDeleg
         w.backgroundColor = .systemBackground
         w.scrollView.backgroundColor = .systemBackground
         return w
-    }()
+    }
     /// URL が入っていない・読み込めなかったときの案内（真っ黒の画面にしない）
     private let empty = UILabel()
     private let spinner = UIActivityIndicatorView(style: .large)

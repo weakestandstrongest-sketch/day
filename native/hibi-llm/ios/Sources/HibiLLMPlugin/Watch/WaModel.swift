@@ -293,6 +293,12 @@ final class WaModel {
     // MARK: 開く・閉じる
 
     func opened() { open = true; rest(); if tab == .short, !reels { showShort() } }
+    func shut() {
+        closed()
+        desk.shut(); film.shut()
+        for s in sites.values { s.shut() }
+        sites = [:]
+    }
     func closed() { open = false; rest(); pause() }
 
     private func moved(from old: Tab) {
