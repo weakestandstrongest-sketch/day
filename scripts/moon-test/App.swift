@@ -59,7 +59,7 @@ final class Base: UIViewController {
             }
             _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/storm")!)
             await m.maps.load(force: true); await wait(6); say("storms \(m.maps.storms.count) \(m.maps.storms.first?.name ?? "") \(m.maps.storms.first?.points.count ?? 0)"); await shot("map-typhoon")
-            m.tab = .news; await wait(3); say("news near \(m.news.near.count) land \(m.news.land.count) now \(m.news.now.map { $0.0.name }) wide \(m.news.wide) blind \(m.news.blind) trouble \(m.news.trouble) titles \(m.news.near.map { $0.title })"); await shot("news")
+            m.tab = .news; await wait(3); say("news near \(m.news.near.count) land \(m.news.land.count) now \(m.news.now.map { $0.0.name }) wide \(m.news.wide) blind \(m.news.blind) trouble \(m.news.trouble) titles \(m.news.near.map { $0.title })"); let t0 = CACurrentMediaTime(); await shot("news"); say("shot took \(Int((CACurrentMediaTime() - t0) * 1000))ms"); await shot("news-b"); await wait(3); await shot("news-c"); await m.fetchNews(force: true); await wait(1); await shot("news-again")
             m.news.here = false; await wait(1.5); await shot("news-land")
             m.news.picked = m.news.land.first { $0.title == "地震" }; await wait(4); await shot("news-quake"); say("back detail \(m.back()) \(m.news.picked == nil)"); await wait(1.5)
             m.news.picked = m.news.land.first { $0.title.contains("解説") }; await wait(2.5); await shot("news-info"); _ = m.back(); await wait(1.5)
