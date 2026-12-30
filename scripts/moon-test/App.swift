@@ -46,6 +46,7 @@ final class Base: UIViewController {
             let songs = (0..<14).map { n in var i = MuItem(); i.id = "test\(n)"; i.title = ["夜明けの環状線", "海沿いのサービスエリア", "Slow Exit", "雨上がりの料金所"][n % 4] + " \(n + 1)"; i.artists = [.init(name: "見本の歌手", id: "")]; i.dur = 214; return i }
             OrbitEmbed.defaults.set(try? JSONEncoder().encode(songs), forKey: "mu.queue"); OrbitEmbed.defaults.set(2, forKey: "mu.index")
             OrbitEmbed.defaults.set(["ドライブ 洋楽", "作業用"], forKey: "mu.searches")
+            await dumpRoutes()
             await opening(EdgeApps.drive, "drive")
             guard let web = webIn(DriveController.shared.view) else { say("no web"); say("DONE"); return }
             @MainActor func js(_ s: String) async -> String {
@@ -85,5 +86,21 @@ final class Base: UIViewController {
             d.testTune("full"); await wait(3); say("top \(EdgeAppHost.top?.name ?? "-") \(EdgeAppHost.count)"); await shot("full")
             say("DONE")
         }
+    }
+}
+
+/// Apple の経路の区切り：文が、区切りの「はじめ」の曲がり角か「おわり」の曲がり角かを確かめる
+@MainActor func dumpRoutes() async {
+    func rad(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
+    for (a, b) in [((35.6840, 139.7745), (35.7101, 139.8107)), ((34.7025, 135.4959), (34.6524, 135.5063)), ((35.1709, 136.8815), (35.1552, 136.9660))] {
+        let r = MKDirections.Request(); r.source = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: a.0, longitude: a.1))); r.destination = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: b.0, longitude: b.1))); r.transportType = .automobile
+        guard let route = try? await MKDirections(request: r).calculate().routes.first else { say("STEP none"); continue }
+        func pts(_ l: MKPolyline) -> [MKMapPoint] { (0..<l.pointCount).map { l.points()[$0] } }
+        let P = pts(route.polyline), k = MKMapPointsPerMeterAtLatitude(a.0); var c = [0.0]; for i in 1..<P.count { c.append(c[i - 1] + P[i].distance(to: P[i - 1])) }
+        func at(_ s: Double) -> MKMapPoint { let i = max(1, c.firstIndex { $0 >= s } ?? P.count - 1), t = c[i] > c[i - 1] ? max(0, min(1, (s - c[i - 1]) / (c[i] - c[i - 1]))) : 0; return MKMapPoint(x: P[i - 1].x + (P[i].x - P[i - 1].x) * t, y: P[i - 1].y + (P[i].y - P[i - 1].y) * t) }
+        func turn(_ s: Double) -> Int { let p = at(s - 25), q = at(s - 6), u = at(s + 6), v = at(s + 25); return Int(rad(atan2(v.y - u.y, v.x - u.x) - atan2(q.y - p.y, q.x - p.x)) * 180 / .pi) }
+        func pos(_ m: MKMapPoint) -> Double { c[P.indices.min { P[$0].distance(to: m) < P[$1].distance(to: m) }!] }
+        say("STEP route \(Int(route.distance))m points \(P.count) k \(Int(k)) steps \(route.steps.count)")
+        for (i, t) in route.steps.enumerated() { let q = pts(t.polyline); guard let f = q.first, let l = q.last else { say("STEP \(i) empty \(t.instructions)"); continue }; let x = pos(f), y = pos(l); say("STEP \(i) dist \(Int(t.distance)) from \(Int(x)) to \(Int(y)) turnAtStart \(turn(x)) turnAtEnd \(turn(y)) | \(t.instructions)") }
     }
 }
