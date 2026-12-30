@@ -347,7 +347,8 @@ final class SkyTiles: MKTileOverlay {
         canReplaceMapContent = false
         minimumZ = 2
         maximumZ = 16
-        tileSize = CGSize(width: 256, height: 256)
+        // 気象庁の点は 250m〜5km。iPhone の細かさに合わせると読む枚数が4倍になるだけなので、大きめのタイルで受ける
+        tileSize = l == .space || l == .storm ? CGSize(width: 256, height: 256) : CGSize(width: 512, height: 512)
     }
 
     override func loadTile(at p: MKTileOverlayPath, result: @escaping (Data?, Error?) -> Void) {
