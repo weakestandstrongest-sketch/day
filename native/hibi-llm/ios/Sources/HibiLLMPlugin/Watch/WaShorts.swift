@@ -8,7 +8,7 @@ struct WaShorts: View {
     var body: some View {
         ZStack(alignment: .top) {
             if model.reels { reels.ignoresSafeArea() } else { pager.ignoresSafeArea() }
-            if !model.hideShorts { WaSwitch(options: [(false, "ショート"), (true, "リール")], now: model.reels) { model.reels = $0 }.padding(.top, 4) }
+            if !model.trail.isEmpty, !model.reels { HStack { MuCircle(symbol: "chevron.backward", label: "もどる", size: 44) { model.back() }; Spacer() }.padding(.horizontal, 16).padding(.top, 4) } else if !model.hideShorts { WaSwitch(options: [(false, "ショート"), (true, "リール")], now: model.reels) { model.reels = $0 }.padding(.top, 4) }
         }
         .task { if model.shorts.count < 3 { await model.loadShorts() }; if model.shortID == nil { model.shortID = model.shorts.first?.id } }
     }
@@ -53,7 +53,6 @@ struct WaShortPage: View {
     /// 時計やカメラの部分の高さ
     let top: CGFloat
     @State private var talk = false
-    @State private var channel = false
     @State private var flash = false
     @State private var freeAt = Date.distantPast
     @State private var tall: CGFloat = 0
@@ -87,7 +86,6 @@ struct WaShortPage: View {
         .sheet(isPresented: $talk) { WaCommentSheet(token: item.comments ?? "", tall: tall * 0.6).environment(model) }
         .onChange(of: on) { if !on { talk = false } }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
-        .sheet(isPresented: $channel) { WaChannel(id: item.byId, name: item.by).environment(model) }
     }
 
     private func like(_ to: Bool) {
@@ -101,7 +99,7 @@ struct WaShortPage: View {
         HStack(alignment: .bottom, spacing: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 if !item.by.isEmpty {
-                    Button { Haptic.tap(); channel = true } label: { HStack(spacing: 10) { WaFace(url: item.byArt, size: 36); Text(item.by).font(.subheadline.weight(.bold)).lineLimit(1) } }.buttonStyle(MuPress()).disabled(item.byId.isEmpty)
+                    Button { Haptic.tap(); model.channel(item.byId, item.by, item.byArt) } label: { HStack(spacing: 10) { WaFace(url: item.byArt, size: 36); Text(item.by).font(.subheadline.weight(.bold)).lineLimit(1) } }.buttonStyle(MuPress()).disabled(item.byId.isEmpty)
                 }
                 Text(item.title).font(.subheadline).lineLimit(2)
             }

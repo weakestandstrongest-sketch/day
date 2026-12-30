@@ -12,6 +12,9 @@ struct WaRoot: View {
                 ForEach(WaModel.Tab.allCases, id: \.self) { tab in
                     if seen.contains(tab) { screen(tab, geo.safeAreaInsets).opacity(model.tab == tab ? 1 : 0).allowsHitTesting(model.tab == tab).accessibilityHidden(model.tab != tab) }
                 }
+                ForEach(model.path) { p in
+                    WaPane(path: p).allowsHitTesting(p.id == model.path.last?.id).accessibilityHidden(p.id != model.path.last?.id).transition(.move(edge: .trailing))
+                }
                 if !barAway {
                     LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom).frame(height: 130).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
                     WaBar().padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 0 : 10).transition(.move(edge: .bottom).combined(with: .opacity))
@@ -40,7 +43,7 @@ struct WaRoot: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(MuLook.spring) { model.typing = false } }
     }
 
-    private var barAway: Bool { (model.typing && model.tab != .search) || (model.tab == .dm && model.chatting) }
+    private var barAway: Bool { (model.typing && model.tab != .search) || (model.tab == .dm && model.chatting) || model.inStory }
 
     @ViewBuilder private func screen(_ tab: WaModel.Tab, _ insets: EdgeInsets) -> some View {
         switch tab {
@@ -97,7 +100,10 @@ struct WaBar: View {
 
     private func pick(_ tab: WaModel.Tab) {
         Haptic.tick()
+        let away = !model.path.isEmpty
+        model.leaveAll()
         if model.tab == tab {
+            if away { return }
             if tab == .home { model.site(model.place).again() } else if tab == .dm { model.site(.dm).again() }
             return
         }
@@ -157,7 +163,7 @@ struct WaHome: View {
     let foot: CGFloat
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            if !model.inStory { HStack(spacing: 8) {
                 WaSwitch(options: WaPlace.homes.map { ($0, $0.label) }, now: model.place) { p in if p == model.place { model.site(p).again() } else { model.place = p } }
                 Menu {
                     ForEach(model.place.links, id: \.0) { l in Button(l.0, systemImage: l.1) { model.site(model.place).go(l.2) } }
@@ -168,13 +174,13 @@ struct WaHome: View {
                 } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44).contentShape(Circle()) }
                     .glass(Circle(), interactive: true).accessibilityLabel("メニュー")
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 6).transition(.opacity) }
             ZStack {
                 ForEach(WaPlace.homes, id: \.self) { p in
-                    if p == model.place { WaSiteView(site: model.site(p), foot: foot) }
+                    if p == model.place { WaSiteView(site: model.site(p), foot: model.inStory ? 0 : foot) }
                 }
             }
-            .ignoresSafeArea(.container, edges: .bottom)
+            .ignoresSafeArea(.container, edges: model.inStory ? [] : .bottom)
         }
     }
 }
@@ -185,7 +191,8 @@ enum WaHost {
     private(set) static weak var model: WaModel?
     /// 3つのボタンの「戻る」：広げた動画を小さくできたら true
     static func goBack() -> Bool {
-        guard let m = model, m.wide else { return false }
+        guard let m = model else { return false }
+        guard m.wide else { return m.back() }
         withAnimation(MuLook.spring) { m.wide = false }
         return true
     }

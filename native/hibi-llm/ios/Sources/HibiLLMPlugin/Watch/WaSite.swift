@@ -63,10 +63,10 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func moved() {
-        guard place == .dm else { return }
-        // やりとりの画面では、下に入力欄があるので、こちらのバーを引っこめる
-        let path = web.url?.path() ?? ""
-        withAnimation(MuLook.spring) { model?.chatting = path.hasPrefix("/direct/t/") || path.hasPrefix("/direct/new") }
+        // やりとりの画面とストーリーでは、下に入力欄（といいね）があるので、こちらのバーを引っこめる
+        let path = web.url?.path() ?? "", story = path.hasPrefix("/stories/")
+        if place == .instagram, model?.story != story { withAnimation(MuLook.spring) { model?.story = story } }
+        if place == .dm { withAnimation(MuLook.spring) { model?.chatting = story || path.hasPrefix("/direct/t/") || path.hasPrefix("/direct/new") } }
     }
 
     /// 題名の先頭の「(2)」：まだ読んでいない数
