@@ -14253,10 +14253,13 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v335';
+const APP_VER = 'hibi-v336';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.23.1';
+const HIBI_VERSION = '3.23.2';
 const HIBI_CHANGES = [
+  '□ボタンの「すべて消す」で、michi やミュージックなどのアプリを本当に終わらせるようにしました。これまでは名前だけが消えて、うらで動き続けていました',
+  '使っていないアプリは、しばらくすると自動で片づけます。メモリが足りなくなったときも、見ていないアプリから片づけます（鳴っている曲と、案内中の michi は残します）',
+  'michi の上でミュージックを開いているときなど、アプリが重なっていても、すばやくホームへ戻れるようにしました',
   'michi：曲がる向きと逆のウインカーが光ることがあったのを直しました。道の形を見て、曲がる側だけを光らせます。案内の「左折・右折」が1つ早い角のところで出ていたのも直しました',
   'michi：前のライトの光は、ダークモードのときだけにしました',
   'michi：案内中の地図で、自分の車の矢印が左下の到着時刻にかくれないようにしました',
