@@ -13,7 +13,7 @@ jobs:
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
+          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch $P/Sky W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
           python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; sed -i '' 's/private static weak var yoi/static weak var yoi/' W/src/EdgeAppHost.swift; cat scripts/moon-test/hooks.swift >> W/src/DriveHost.swift; sed -i '' -E 's/private (let map |let tune |func openTune|var tuneBox)/\1/' W/src/DriveHost.swift
           cp scripts/moon-test/App.swift W/src/; cp scripts/moon-test/project.yml W/
           cd W; xcodegen -q
@@ -31,8 +31,8 @@ jobs:
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
           xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D start --speed=9 --interval=1 35.6840,139.7745 35.6905,139.7760 35.6985,139.7730 35.7020,139.7728
-          (python3 scripts/moon-test/rail.py || python3 ../scripts/moon-test/rail.py) > /dev/null 2>&1 & sleep 1; curl -s 'localhost:8123/api/nearest?lat=35.6&lng=139' | sed 's/^/TEST stub /'
-          xcrun simctl launch $D test.moon.ui -AppleLanguages "(ja)" -AppleLocale ja_JP -hibi.drive.notiles YES
+          (python3 scripts/moon-test/rail.py || python3 ../scripts/moon-test/rail.py) > /dev/null 2>&1 & (python3 scripts/moon-test/sky.py || python3 ../scripts/moon-test/sky.py) > /dev/null 2>&1 & sleep 1; curl -s 'localhost:8123/api/nearest?lat=35.6&lng=139' | sed 's/^/TEST stub /'
+          xcrun simctl launch $D test.moon.ui -AppleLanguages "(ja)" -AppleLocale ja_JP -hibi.drive.notiles YES -hibi.sky.base http://localhost:8124
           for i in $(seq 1 900); do
             sleep 0.5; grep -q DONE /tmp/moon/log.txt 2>/dev/null && break
             if [ -f /tmp/moon/want ]; then f=$(cat /tmp/moon/want); xcrun simctl io $D screenshot --type=png /tmp/moon/$f.png > /dev/null 2>&1; sips -Z 1100 -s format jpeg -s formatOptions 75 /tmp/moon/$f.png --out /tmp/moon/$f.jpg > /dev/null; rm /tmp/moon/want; fi

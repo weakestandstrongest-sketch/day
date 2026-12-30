@@ -31,43 +31,38 @@ final class Base: UIViewController {
             let b = view.bounds, r = CGRect(x: 40, y: b.height - 130, width: 56, height: 56)
             HibiNav.shared.set(on: true, light: false, height: 48, in: view)
             EdgeAppHost.anyChanged = { say("edge \($0) \($1)") }
-            let at = Date().addingTimeInterval(7200).timeIntervalSince1970 * 1000
-            DriveController.shared.events = [["id": "a", "title": "待ち合わせ", "place": "上野駅", "day": "", "start": at]]
-            DriveController.shared.norikae = URL(string: "http://localhost:8123"); DriveController.shared.toHibi = { say("hibi \($0["do"] ?? "") \(($0["route"] as? [String: Any])?.count ?? 0) \($0["from"] ?? "")") }
-            // 初めて開くとき：板が先に広がり、そのうしろで画面を作る
             @MainActor func opening(_ h: EdgeAppHost, _ name: String) async {
                 let t = CACurrentMediaTime(); h.open(vc: self, from: r); let back = CACurrentMediaTime() - t
                 await wait(0.02)
                 for _ in 0..<200 where !h.isOpen { await wait(0.05) }
                 say("\(name) returned \(Int(back * 1000))ms open \(h.isOpen) \(Int((CACurrentMediaTime() - t) * 1000))ms")
             }
-            // 曲の並びを先に入れておく（YouTube にはつながない）
-            OrbitEmbed.embedded = true
-            let songs = (0..<14).map { n in var i = MuItem(); i.id = "test\(n)"; i.title = ["夜明けの環状線", "海沿いのサービスエリア", "Slow Exit", "雨上がりの料金所"][n % 4] + " \(n + 1)"; i.artists = [.init(name: "見本の歌手", id: "")]; i.dur = 214; return i }
-            OrbitEmbed.defaults.set(try? JSONEncoder().encode(songs), forKey: "mu.queue"); OrbitEmbed.defaults.set(2, forKey: "mu.index")
-            OrbitEmbed.defaults.set(["ドライブ 洋楽", "作業用"], forKey: "mu.searches")
-            say("mem start \(mem())"); let gap = Gap()
-            @MainActor func shoot(_ n: String) { var l: [Int] = []; for _ in 0..<3 { let t = CACurrentMediaTime(); let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true; let k = 300 / view.bounds.width; _ = UIGraphicsImageRenderer(size: CGSize(width: 300, height: view.bounds.height * k), format: f).image { _ in view.drawHierarchy(in: CGRect(x: 0, y: 0, width: 300, height: view.bounds.height * k), afterScreenUpdates: false) }.jpegData(compressionQuality: 0.6); l.append(Int((CACurrentMediaTime() - t) * 1000)) }; say("PERF shot \(n) \(l)ms") }
-            for round in 1...2 {
-                await opening(EdgeApps.drive, "drive"); await wait(8); shoot("drive"); await shot("drive\(round)")
-                weak var d = DriveController.shared; weak var dw = webIn(DriveController.shared.view)
-                gap.reset(); DriveController.shared.testTune("open"); await wait(2); DriveController.shared.testTune("full"); await wait(6); say("PERF open music over drive worst \(gap.worst)ms count \(EdgeAppHost.count)"); shoot("music"); await shot("music\(round)")
-                weak var p = MuHost.ready(), pw = MuHost.ready().engine.webView
-                say("mem both \(mem())")
-                // 四角のボタンと同じ順で、しまう
-                gap.reset(); let t = CACurrentMediaTime(); let front = EdgeAppHost.top; front?.close(to: r); for h in [EdgeApps.watch, EdgeApps.music, EdgeApps.drive] where h !== front { h.closeNow() }
-                say("PERF close call \(Int((CACurrentMediaTime() - t) * 1000))ms"); await wait(0.6); say("PERF close worst \(gap.worst)ms open \(EdgeAppHost.count) \(EdgeApps.drive.isOpen) \(EdgeApps.music.isOpen)"); await shot("closed\(round)")
-                gap.reset(); for n in ["drive", "music"] { let ok = await EdgeApps.host(n)!.quit(); say("quit \(n) \(ok)"); await wait(0.06) }; await wait(1); say("PERF quit worst \(gap.worst)ms")
-                await wait(4); say("GONE drive \(d == nil) web \(dw == nil) player \(p == nil) web \(pw == nil) mem \(mem())")
+            let gap = Gap(); say("mem start \(mem())")
+            SkyHost.seed = SkyPlace(name: "東京", lat: 35.681, lon: 139.767, here: true)
+            await opening(EdgeApps.sky, "sky"); await wait(4)
+            guard let m = SkyHost.model else { say("NO MODEL"); say("DONE"); return }
+            say("cast \(m.cast?.days.count ?? -1) past \(m.cast?.past != nil) trouble \(m.trouble ?? "-") hour \(m.hour) brief \(m.brief.count) alone \(m.alone)")
+            await shot("today")
+            m.hour = 16.5; await wait(0.6); await shot("rain")
+            gap.reset(); for i in 0..<60 { m.hour = Double(i) / 60 * 23; await wait(0.016) }; say("PERF scrub worst \(gap.worst)ms")
+            m.hour = 13; m.raised = true; await wait(1); await shot("panel")
+            m.raised = false; m.day = 2; m.hour = 8; await wait(1); await shot("snowday"); m.toNow()
+            m.tab = .week; await wait(2); await shot("week")
+            m.picking = true; await wait(1.5); await shot("places"); m.picking = false; await wait(0.5)
+            gap.reset(); m.tab = .map; await wait(9); say("PERF map open worst \(gap.worst)ms frames \(m.maps.list.count) at \(m.maps.spot) mem \(mem())"); await shot("map-cloud")
+            m.maps.index[.cloud] = m.maps.list.count - 5; await wait(4); await shot("map-cloud-later")
+            gap.reset(); m.maps.playing = true; let s0 = m.maps.spot; await wait(8); say("PERF play worst \(gap.worst)ms from \(s0) to \(m.maps.spot) mem \(mem())"); m.maps.playing = false
+            for l in [SkyLayer.pixel, .mixed, .wind, .snow, .space, .storm] {
+                gap.reset(); m.maps.layer = l; await wait(8); say("layer \(l.rawValue) frames \(m.maps.list.count) at \(m.maps.spot) worst \(gap.worst)ms trouble \(m.maps.trouble) mem \(mem())"); await shot("map-\(l.rawValue)")
             }
-            for n in ["watch", "yoi", "jam", "gyoukai"] {
-                let h = EdgeApps.host(n)!
-                for k in 1...2 {
-                    await opening(h, n); await wait(5); await shot("\(n)\(k)")
-                    weak var w = self.view.subviews.compactMap { webIn($0) }.last
-                    say("\(n) web \(w != nil) mem \(mem())"); h.close(to: r); let ok = await h.quit(); await wait(4); say("GONE \(n) \(ok) web \(w == nil) mem \(mem())")
-                }
-            }
+            _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/storm")!)
+            await m.maps.load(force: true); await wait(6); say("storms \(m.maps.storms.count) \(m.maps.storms.first?.name ?? "") \(m.maps.storms.first?.points.count ?? 0)"); await shot("map-typhoon")
+            say("back \(m.back()) \(m.tab) \(m.back())")
+            weak var gone = SkyHost.model
+            EdgeApps.sky.close(to: r); await wait(1); await shot("closed"); let ok = await EdgeApps.sky.quit(); await wait(4); say("GONE sky \(ok) \(gone == nil) mem \(mem())")
+            // 3つのボタンがないとき（カレンダーから）
+            HibiNav.shared.set(on: false, light: false, height: 48, in: view)
+            EdgeApps.sky.open(vc: self, from: CGRect(x: 260, y: 60, width: 60, height: 40)); await wait(5); say("alone \(SkyHost.model?.alone ?? false)"); await shot("alone")
             say("DONE")
         }
     }
