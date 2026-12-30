@@ -224,6 +224,16 @@ final class TabStore {
         saveSession()
     }
 
+    /// yoi ごと終わらせるとき：いまのタブを覚えてから、音とページを止める（次に開くと、同じタブから）
+    func shut() {
+        saveSession()
+        for tab in tabs {
+            configuration.mediaKeeper.forget(tab.webView)
+            tab.webView.stopLoading()
+            tab.shutDown()
+        }
+    }
+
     func closeAll(in spaceID: UUID) {
         for tab in tabs where tab.spaceID == spaceID && !tab.isPinned { tab.webView.stopLoading() }
         tabs.removeAll { $0.spaceID == spaceID && !$0.isPinned }

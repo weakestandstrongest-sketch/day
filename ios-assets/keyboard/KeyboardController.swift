@@ -31,6 +31,8 @@ final class KeyboardController: UIInputViewController {
 
     private let box = Box()
     /// キーボードの中身。つまむと、この面だけが小さくなって、右か左に寄る
+    /// 地（写真・色）だけの面。上の端を少しずつ透かして、iPhone がキーボードの上に足す帯（LINE など）との境目をなじませる
+    private let back = UIView(), fade = CAGradientLayer()
     private let card = UIView(), move = UIButton(type: .system), grow = UIButton(type: .system)
     private var scale = CGFloat(1), right = true, pinchFrom: CGFloat?
     /// 横の欄（数字など）をしまって、フリックだけを大きく出しているか。候補の段の端のボタンか、2本指で広げて切り替える
@@ -44,8 +46,9 @@ final class KeyboardController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
-        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; card.layer.addSublayer(ground); box.addSubview(card)
-        for v in [photo, shade, pad, segBar, pickBar, panel, list, more, ok] as [UIView] { card.addSubview(v) }
+        ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; back.isUserInteractionEnabled = false; back.layer.cornerCurve = .continuous; back.layer.addSublayer(ground); back.addSubview(photo); back.addSubview(shade); card.addSubview(back); box.addSubview(card)
+        fade.colors = [0, 0.16, 0.5, 0.84, 1].map { UIColor(white: 0, alpha: $0).cgColor }
+        for v in [pad, segBar, pickBar, panel, list, more, ok] as [UIView] { card.addSubview(v) }
         let own = UserDefaults.standard; if let s = own.object(forKey: "scale") as? Double, s < 1 { scale = min(max(CGFloat(s), Self.least), Self.most) }; right = own.object(forKey: "right") as? Bool ?? true
         for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
         move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
@@ -174,7 +177,7 @@ final class KeyboardController: UIInputViewController {
         move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
         // 小さくしたときの余白は、うしろが透けるように、色はキーのある面だけに塗る
         view.backgroundColor = .clear; card.layer.cornerCurve = .continuous
-        card.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
+        back.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
     }
     override func traitCollectionDidChange(_ p: UITraitCollection?) { super.traitCollectionDidChange(p); paint() }
 
@@ -209,11 +212,11 @@ final class KeyboardController: UIInputViewController {
     private func arrange() {
         let all = box.bounds, top: CGFloat = 4, wide = all.width > 560, w = (all.width * scale).rounded()
         card.frame = CGRect(x: right ? all.width - w : 0, y: 0, width: w, height: all.height)
-        card.layer.cornerRadius = scale < 1 ? 24 : 0; let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
+        let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
         for (v, y) in [(grow, all.height / 2 - 30), (move, all.height / 2 + 30)] { v.isHidden = gap < 44 || live; v.bounds.size = CGSize(width: 44, height: 44); v.center = CGPoint(x: mid, y: y) }
         move.setImage(Self.sign(right ? "chevron.left" : "chevron.right"), for: .normal)
         if !live { let small = 1 - (1 - scale) * 0.5; tall.constant = top + barH + pickH + (wide ? 168 : pad.home == .kana ? 216 : 226) * CGFloat(min(max(config.keyH ?? 1, 0.75), 1.4)) * small + 4 }
-        photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit()
+        photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit(); back.frame = b; melt()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
         // 右端：打っているあいだは ⌄（候補の一覧）。横の欄のボタンが右のときは、同じ場所を打っていないあいだに使う
         let left = config.left == true, full = !more.isHidden, on = canSwap && !listing && (left || !full), l: CGFloat = on && left ? 44 : 0, r0: CGFloat = full || (on && !left) ? 44 : 0
@@ -223,6 +226,16 @@ final class KeyboardController: UIInputViewController {
         swap.isHidden = !on; swap.frame = CGRect(x: left ? 0 : b.width - 44, y: top + barH - 3, width: 44, height: 44)
         if on { swap.setImage(Self.sign(left ? "sidebar.left" : "sidebar.right"), for: .normal); swap.accessibilityLabel = alone ? "横の欄を出す" : "横の欄をしまう" }
         let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r
+    }
+
+    /// 地の上の端を透かす。打っているあいだは、語の字にかからないように短く。小さくしたときは1枚の板に見せるので、透かさない
+    private func melt() {
+        let b = back.bounds, small = scale < 1; back.layer.cornerRadius = small ? 24 : 0
+        guard !small, b.height > 0 else { back.layer.mask = nil; return }
+        let was = back.layer.mask === fade, h = (more.isHidden ? 48 : 12) / b.height
+        CATransaction.begin(); CATransaction.setDisableActions(true); fade.frame = b; if !was { back.layer.mask = fade }; CATransaction.commit()
+        CATransaction.begin(); if was { CATransaction.setAnimationDuration(0.2) } else { CATransaction.setDisableActions(true) }
+        fade.locations = [0, 0.25, 0.5, 0.75, 1].map { NSNumber(value: Double($0 * h)) }; CATransaction.commit()
     }
 
     // ---- 本文とのやりとり

@@ -10,8 +10,44 @@ import WebKit
 /// 経路・検索・到着時刻は MapKit、位置は CoreLocation。画面とは JSON でやりとりする（window.__drive ← → messageHandlers.drive）。
 /// 位置は、経路と検索のために Apple へ、電車・バスを調べるときだけ自分の乗換案内へ送る。道の形のために国土地理院へ、そのあたりの場所を問い合わせる。
 @MainActor
-final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, MKMapViewDelegate, CLLocationManagerDelegate {
-    static let shared = DriveController()
+final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, MKMapViewDelegate, CLLocationManagerDelegate, UIGestureRecognizerDelegate {
+    private static var one: DriveController?
+    static var shared: DriveController {
+        if let one { return one }
+        let d = DriveController()
+        one = d
+        return d
+    }
+    /// 案内の途中か
+    static var guiding: Bool { one?.active != nil }
+    /// 終わらせる：ページと地図を手放す（次に開くと作り直す。停めた場所などは保存してある）
+    static func drop() {
+        guard let d = one else { return }
+        one = nil
+        d.shown(false)
+        d.riding?.cancel(); d.searching?.cancel(); d.directing?.cancel()
+        if d.isViewLoaded {
+            d.web.stopLoading()
+            d.web.configuration.userContentController.removeAllScriptMessageHandlers()
+            d.web.navigationDelegate = nil
+            d.web.removeFromSuperview()
+            d.map.delegate = nil
+            d.map.removeOverlays(d.map.overlays)
+            d.map.removeFromSuperview()
+        }
+        d.manager.delegate = nil
+    }
+    /// ミュージックを終わらせたとき：地図の上の板も作り直せるようにする
+    static func dropTune() {
+        guard let d = one, let box = d.tuneBox else { return }
+        if d.tune.open { d.closeTune() }
+        for c in d.children where c.view.isDescendant(of: box) { c.willMove(toParent: nil); c.view.removeFromSuperview(); c.removeFromParent() }
+        box.removeFromSuperview()
+        (d.view as? DriveRoot)?.tune = nil
+        d.tuneBox = nil
+    }
+    /// 上にミュージックが重なっている：見えないので、地図を動かさない
+    private var covered = false
 
     private let map = MKMapView()
     private var web: WKWebView!
@@ -44,6 +80,16 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var course: CLLocationDirection = 0
     private var following = true
     private var mapOn = false
+    /// 追いかけているあいだに、指でつまんで変えた大きさ（1：もと。大きいほど引いて見る）
+    private(set) var zoom = 1.0 { didSet { let on = abs(zoom - 1) > 0.04; if on != zoomed { zoomed = on; send("zoomed", ["on": on]) } } }
+    private var zoomed = false
+    private var zoomFrom = 1.0
+    private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+    private lazy var twice = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+    private lazy var slide = UIPanGestureRecognizer(target: self, action: #selector(slid(_:)))
+    private var pinching: Bool { pinch.state == .began || pinch.state == .changed }
+    /// 自分を追いかけて、地図を自動で動かしているか
+    private var tracking: Bool { following && focus == nil && routes.isEmpty && !aiming && puck.placed }
     private var big = false
     private var on = false
     private var ready = false
@@ -88,6 +134,15 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         map.selectableMapFeatures = [.pointsOfInterest]
         dress()
         map.addAnnotation(puck)
+        pinch.delegate = self
+        twice.numberOfTapsRequired = 2
+        twice.delegate = self
+        slide.maximumNumberOfTouches = 1
+        slide.delegate = self
+        slide.cancelsTouchesInView = false
+        map.addGestureRecognizer(slide)
+        map.addGestureRecognizer(pinch)
+        map.addGestureRecognizer(twice)
         root.addSubview(map)
         glass.isUserInteractionEnabled = false
         glass.frame = root.bounds
@@ -96,7 +151,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(files, forURLScheme: DriveFiles.scheme)
-        config.userContentController.add(self, name: "drive")
+        config.userContentController.add(MuWeakHandler(self), name: "drive")
         web = WKWebView(frame: root.bounds, configuration: config)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
@@ -134,6 +189,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         bar.pick = { [weak self] k in guard let self else { return }; if self.bar.selected != k { self.bar.selected = k }; self.send("view", ["k": k]) }
         bar.music = { [weak self] k in self?.press(k) }
         let h = UIHostingController(rootView: DriveBar(s: bar)), box = HibiPassView()
+        h.safeAreaRegions = .container // キーボードをよけない（検索のあと、バーだけ 31pt 上に残って、右下のボタンと重なっていた）
         h.view.backgroundColor = .clear
         h.view.translatesAutoresizingMaskIntoConstraints = false
         box.backgroundColor = .clear
@@ -168,7 +224,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     private func press(_ k: String) {
         if k == "open" { return openTune() }
-        if k == "full" { closeTune(); openMusic?(); sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+        if k == "full" { closeTune(); openMusic?(); covered = true; sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
     }
 
     private func openTune() {
@@ -244,6 +300,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 出た・しまわれた（EdgeAppHost から）
     func shown(_ v: Bool) {
         on = v
+        if covered { covered = false; if v { place3D(animated: false) } }
         paint()
         awake()
         ticker?.invalidate(); ticker = nil
@@ -312,7 +369,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             basePad = pad
             if tune.open, view.bounds.width > view.bounds.height { padMap() } else if map.layoutMargins != pad { map.layoutMargins = pad }
             let turned = flat != flag("flat") || headUp != flag("head")
-            if flat != flag("flat") { flat.toggle(); dress(); awake(); compass() }
+            if flat != flag("flat") { flat.toggle(); zoom = 1; dress(); awake(); compass() }
             headUp = flag("head")
             big = flag("big")
             map.isHidden = !mapOn
@@ -341,7 +398,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "me": if puck.placed { focus = nil; following = false; map.setCamera(MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: 1800, pitch: 0, heading: 0), animated: true) }
         case "geo": geo(place, id: Int(n("id")))
         case "pos": move(to: place, course: n("course"), speed: n("v"))
-        case "follow": following = true; focus = nil; place3D(animated: true)
+        case "follow": following = true; focus = nil; zoom = 1; place3D(animated: true)
         case "find": find((m["q"] as? String) ?? "", id: Int(n("id")), here: flag("here"))
         case "routes": direct(to: place, name: (m["name"] as? String) ?? "", avoid: flag("avoid"), again: flag("re"), walk: walk, start: flag("go"))
         case "pick": picked = Int(n("i")); drawRoutes(); overview(animated: true)
@@ -412,7 +469,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading h: CLHeading) {
         guard h.headingAccuracy >= 0 else { return }
         let v = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
-        MainActor.assumeIsolated { heading = v; UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { if self.headUp, self.flat, self.following, self.mapOn, self.routes.isEmpty, !self.aiming, self.puck.placed { self.map.camera = self.camera() }; self.turnPuck() } }
+        MainActor.assumeIsolated { heading = v; UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { if self.headUp, self.flat, self.mapOn, self.tracking, !self.pinching { self.map.camera = self.camera() }; self.turnPuck() } }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -444,7 +501,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         guard !first else { puck.coordinate = c; turnPuck(); place3D(animated: false); return }
         UIView.animate(withDuration: 1, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) {
             self.puck.coordinate = c
-            if self.mapOn, self.following, self.routes.isEmpty, !self.aiming { self.map.camera = self.camera() }
+            if self.mapOn, self.tracking, !self.pinching { self.map.camera = self.camera() }
             self.turnPuck()
         }
     }
@@ -452,16 +509,58 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 自分の向き：歩いているとき・止まっているときはコンパス、走っているときは進む向き
     private var way: CLLocationDirection { foot || flat && speed < 2 ? heading ?? course : course }
 
+    // 追いかけているあいだ、地図がもともと持っているつまむ動きは、毎秒の自動の動きに打ち消される。
+    // そこで、そのあいだだけ自分でつまむ動きを受けて、車をまんなかに置いたまま大きさだけを変える。変えた大きさは、そのあとも保つ
+    private var base: CLLocationDistance { flat ? (foot ? 700 : 2200) : foot ? 430 : big ? 1100 : 620 }
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g !== pinch && g !== twice && g !== slide || mapOn && tracking }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+
+    /// 地図がもともと持っている動きを止める・戻す
+    private func hands(_ on: Bool) { map.isZoomEnabled = on; map.isScrollEnabled = on; map.isRotateEnabled = on; map.isPitchEnabled = on }
+
+    @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+        switch g.state {
+        case .began: hands(false); zoomFrom = zoom; resize(zoomFrom / g.scale)
+        case .changed: resize(zoomFrom / g.scale)
+        default: hands(true)
+        }
+    }
+    /// 1本の指でずらしたら、追いかけるのをやめる（走っているあいだは地図がいつも動いているので、地図からの知らせだけでは気づけない）
+    @objc private func slid(_ g: UIPanGestureRecognizer) {
+        guard g.state == .began, tracking, !pinching, g.numberOfTouches == 1 else { return }
+        following = false
+        map.setCamera(map.camera, animated: false) // 1秒かけて動いている途中の動きを止める
+        send("free", [:])
+    }
+    @objc private func tapped(_ g: UITapGestureRecognizer) {
+        zoom = min(max(zoom / 2, 200 / base), 1)
+        map.setCamera(camera(), animated: true)
+    }
+    /// 200m から 400km の高さまで
+    private func resize(_ z: Double) {
+        guard tracking, z.isFinite else { return }
+        zoom = min(max(z, 200 / base), 400_000 / base)
+        map.setCamera(camera(), animated: false)
+        turnPuck()
+    }
+
     private func camera() -> MKMapCamera {
-        if flat { return MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: foot ? 700 : 2200, pitch: 0, heading: headUp ? way : 0) }
-        let d: CLLocationDistance = foot ? 430 : big ? 1100 : 620, r = course * .pi / 180, ahead = d * 0.17, c = puck.coordinate
+        if flat { return MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: base * zoom, pitch: 0, heading: headUp ? way : 0) }
+        let d = base * zoom, r = course * .pi / 180, c = puck.coordinate
+        // 自分の印は、見えているところのまんなかより下。ミュージックの板で見えるところが狭いときは、かくれないようにまんなかへ寄せる
+        let tall = Double(map.bounds.height), seen = tall - Double(map.layoutMargins.top + map.layoutMargins.bottom)
+        // 画面で下げたい量（pt）から、地図の上の長さ（m）を、傾けたカメラの見え方で逆に求める
+        // 遠くから見るほど、まっすぐ見下ろす
+        let tilt = (foot ? 0.0 : big ? 30.0 : 48.0) * min(1, max(0, (9000 - d) / 6500)), a = tilt * .pi / 180, u = max(0, seen / 2 - 42) * 0.9 / (max(1, tall) * 1.866)
+        let ahead = min(d * 0.17, u * d / (cos(a) + u * sin(a)))
         let k = 111_320.0
         let at = CLLocationCoordinate2D(latitude: c.latitude + cos(r) * ahead / k, longitude: c.longitude + sin(r) * ahead / (k * max(0.2, cos(c.latitude * .pi / 180))))
-        return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: foot ? 0 : big ? 30 : 48, heading: course)
+        return MKMapCamera(lookingAtCenter: at, fromDistance: d, pitch: tilt, heading: course)
     }
 
     private func place3D(animated: Bool) {
-        guard mapOn, puck.placed || focus != nil else { return }
+        guard mapOn, !covered, puck.placed || focus != nil else { return }
         if !routes.isEmpty || aiming { return overview(animated: animated) }
         if let focus { return map.setCamera(MKMapCamera(lookingAtCenter: focus, fromDistance: focusFar, pitch: 0, heading: 0), animated: true) }
         guard following else { return }
@@ -511,7 +610,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private static func smooth(_ line: MKPolyline, _ grain: Int) -> [MKMapPoint] {
         let n = line.pointCount
         guard n > 2 else { return Array(UnsafeBufferPointer(start: line.points(), count: n)) }
-        let p = Array(UnsafeBufferPointer(start: line.points(), count: n)), far = pow(2, Double(grain)) * 1.6
+        let p = Array(UnsafeBufferPointer(start: line.points(), count: n)), far = pow(2, Double(grain)) * 1.1
         var keep = [Bool](repeating: false, count: n), todo = [(0, n - 1)]
         keep[0] = true; keep[n - 1] = true
         while let (a, b) = todo.popLast() {
@@ -527,9 +626,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             if most > far { keep[at] = true; todo.append((a, at)); todo.append((at, b)) }
         }
         var q = p.indices.filter { keep[$0] }.map { p[$0] }
-        // 角を丸める。丸めは、画面の 5pt ぶんまで（近くで見たとき、道からはみ出さない）
-        let most = pow(2, Double(grain)) * 5
-        for _ in 0..<2 where q.count > 2 {
+        // 角を丸める。丸めは、画面の 8pt ぶんまで（近くで見たとき、道からはみ出さない）
+        let most = pow(2, Double(grain)) * 8
+        for _ in 0..<3 where q.count > 2 {
             var out = [q[0]]
             for i in 1..<(q.count - 1) {
                 let a = q[i - 1], b = q[i], c = q[i + 1]
@@ -642,7 +741,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     /// 指で地図を動かしたら、追いかけるのをやめる
     func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-        guard following || focus != nil, routes.isEmpty, !aiming, let g = mapView.subviews.first?.gestureRecognizers, g.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
+        guard !pinching, following || focus != nil, routes.isEmpty, !aiming, let g = mapView.subviews.first?.gestureRecognizers, g.contains(where: { ($0.state == .began || $0.state == .changed) && !(tracking && $0.numberOfTouches > 1) }) else { return }
         focus = nil
         guard following else { return }
         following = false
@@ -832,6 +931,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         active = r
         routes = []
         aiming = false
+        if !again { zoom = 1 }
         following = true
         focus = nil
         awake()

@@ -63,6 +63,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "ctxArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeQuit", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -367,8 +368,14 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
+    private var lowMemory: NSObjectProtocol?
     @MainActor private func watchEdge() {
         if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
+        if lowMemory == nil {
+            lowMemory = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { EdgeAppHost.sweep(low: true); self?.notifyListeners("lowmem", data: [:]) }
+            }
+        }
         let o = EdgeApps.orbit, m = EdgeApps.music
         if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
@@ -399,8 +406,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                     if d.toHibi == nil { d.toHibi = { [weak self] o in self?.notifyListeners("drive", data: o) } }
                     d.events = events
                 }
+                if app == "weather" {
+                    SkyHost.from = rect
+                    if let p = call.getObject("place"), let la = (p["lat"] as? NSNumber)?.doubleValue, let lo = (p["lng"] as? NSNumber)?.doubleValue, abs(la) <= 90, abs(lo) <= 180 {
+                        SkyHost.seed = SkyPlace(name: (p["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "現在地", lat: la, lon: lo, here: true)
+                    }
+                    if SkyHost.told == nil { SkyHost.told = { [weak self] p in self?.notifyListeners("sky", data: ["lat": p.lat, "lng": p.lon, "name": p.name]) } }
+                }
                 if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target { h.close(to: target == nil ? rect : nil) }
+                let front = EdgeAppHost.top
+                if target == nil { front?.close(to: rect) } // しまうだけ：動かすのはいちばん上だけ
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive, EdgeApps.sky] where h !== target && !(target == nil && h === front) {
+                    if h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
+                }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
@@ -411,6 +429,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { apps: 名前の並び, keep }：最近使ったアプリの一覧から消した。中身を終わらせてメモリを空ける。keep：曲が鳴っているミュージックは、そのまま
+    @objc func edgeQuit(_ call: CAPPluginCall) {
+        let names = (call.getArray("apps") ?? []).compactMap { $0 as? String }, keep = call.getBool("keep") ?? false
+        Task { @MainActor in
+            for n in names { // ひとつずつ（まとめて片づけると、そのあいだ画面が止まる）
+                guard let h = EdgeApps.host(n), !(keep && n == "music" && MuHost.playing) else { continue }
+                await h.quit()
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            call.resolve()
         }
     }
 
@@ -821,7 +852,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.sky.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }
