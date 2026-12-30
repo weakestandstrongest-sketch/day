@@ -317,7 +317,7 @@ private struct SkyPointer: View {
                 Text(Self.say(model, day, h)).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.trailing).lineLimit(2).frame(width: width * 0.4, alignment: .trailing)
             }
             .shadow(color: .black.opacity(0.4), radius: 8)
-            .frame(width: width - 22, height: 134, alignment: .bottomTrailing)
+            .frame(width: width - 22, height: 134, alignment: above ? .bottomTrailing : .topTrailing)
             .offset(y: above ? y - 140 : y + 2)
         }.allowsHitTesting(false)
     }
