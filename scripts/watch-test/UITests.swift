@@ -101,12 +101,12 @@ extension MuUITests {
         if state().contains("path=[\"") { say("OK \(name)"); tapUp("もどる"); tapUp("戻る"); sleep(1); say("back " + String(state().prefix(60))) }
     }
     func testStory() {
-        start(); tap("ホーム"); sleep(4); try? "1".write(toFile: "/tmp/mu/story.txt", atomically: true, encoding: .utf8); sleep(4); shot("feed"); say(String(state().prefix(80)))
+        start(); sleep(10); go("ホーム", "tab=home"); if !state().contains("tab=home") { p(0.16, 0.913).tap(); sleep(3); say("by place " + String(state().contains("tab=home"))) }; sleep(4); try? "1".write(toFile: "/tmp/mu/story.txt", atomically: true, encoding: .utf8); sleep(4); shot("feed"); say(String(state().prefix(80)))
         let o = app.buttons["ストーリーを開く"]; if !o.waitForExistence(timeout: 8) { say("MISSING open") } else { o.tap() }; sleep(3); shot("story"); say(String(state().prefix(80)))
         let h = app.buttons["いいねする"]; say("heart \(h.exists) \(h.exists ? h.frame : .zero) hittable \(h.isHittable)"); if h.exists { h.tap() }; sleep(2); shot("liked"); say(String(state().prefix(80)))
         app.buttons["ストーリーを閉じる"].tap(); sleep(2); shot("closed"); say(String(state().prefix(80)))
         o.tap(); sleep(2); app.buttons["hibinav-back"].tap(); sleep(3); shot("back"); say(String(state().prefix(110)))
-        tap("動画"); sleep(2); say(String(state().prefix(80))); shot("video")
+        go("動画", "tab=video"); shot("video")
     }
     func testFaceFake() {
         start(); sleep(8)
