@@ -26,7 +26,7 @@ jobs:
           xcodebuild build-for-testing -project Moon.xcodeproj -scheme Moon -destination "id=$D" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
       - name: Run
         run: |
-          cd W; xcrun simctl bootstatus $D -b > /dev/null; ok=0
+          (python3 -m http.server 8126 > /dev/null 2>&1 &); cd W; xcrun simctl bootstatus $D -b > /dev/null; ok=0
           for i in $(seq 1 40); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
