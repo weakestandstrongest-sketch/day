@@ -188,10 +188,16 @@ private struct SkySaved: Codable { var places: [SkyPlace]; var here: SkyPlace?; 
 
 @MainActor @Observable
 final class SkyModel: NSObject, CLLocationManagerDelegate {
-    enum Tab: String, CaseIterable { case today, map, week }
+    enum Tab: String, CaseIterable { case today, map, week, news }
 
-    var tab: Tab = .today { didSet { if tab == .map { mapSeen = true } } }
+    var tab: Tab = .today { didSet { if tab == .map { mapSeen = true }; if tab == .news { newsSeen = true; Task { await fetchNews() } } } }
     private(set) var mapSeen = false
+    private(set) var newsSeen = false
+    let news = SkyNews()
+    /// 予報の番号（都道府県）と、市区町村の名前。日本の外では空
+    private(set) var office = ""
+    @ObservationIgnored private var city = ""
+    @ObservationIgnored private var found = ""
     var places: [SkyPlace] = []
     var here: SkyPlace?
     var place: SkyPlace?
@@ -252,6 +258,7 @@ final class SkyModel: NSObject, CLLocationManagerDelegate {
         if let got, Date().timeIntervalSince(got.1) > 1800 { toNow() }
         if place == nil || place?.here == true { locate() }
         load()
+        if tab == .news { Task { await fetchNews() } }
     }
 
     func locate() {
@@ -273,6 +280,7 @@ final class SkyModel: NSObject, CLLocationManagerDelegate {
         place = p
         cast = nil
         brief = ""
+        office = ""; city = ""; found = ""
         toNow()
         save()
         maps.center = p.spot
@@ -304,6 +312,7 @@ final class SkyModel: NSObject, CLLocationManagerDelegate {
                 if first { toNow() }
                 loading = false
                 await tellBrief(p)
+                if newsSeen { await fetchNews() }
             } catch {
                 if Task.isCancelled { return }
                 loading = false
@@ -312,14 +321,29 @@ final class SkyModel: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// 場所の都道府県と市区町村を調べる（場所が変わったときだけ）
+    private func find(_ p: SkyPlace) async {
+        guard found != p.id + "\(p.lat)" else { return }
+        var o = SkyNet.local != nil ? "130000" : "", c = SkyNet.local != nil ? "千代田区" : ""
+        if o.isEmpty {
+            guard let m = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: p.lat, longitude: p.lon), preferredLocale: Locale(identifier: "ja_JP")).first else { return }
+            if m.isoCountryCode == "JP" { o = SkyOffice.code(m.administrativeArea ?? "", p); c = m.locality ?? "" }
+        }
+        guard place?.id == p.id else { return }
+        office = o; city = c; found = p.id + "\(p.lat)"
+    }
+
+    func fetchNews(force: Bool = false) async {
+        guard let p = place else { return }
+        await find(p)
+        await news.load(office: office, city: city, force: force)
+    }
+
     /// 気象庁の天気概況（都道府県ごと）。日本の外・見つからないときは出さない
     private func tellBrief(_ p: SkyPlace) async {
-        let c = CLLocation(latitude: p.lat, longitude: p.lon)
-        var code = SkyNet.local != nil ? "130000" : ""
-        if code.isEmpty, let m = try? await CLGeocoder().reverseGeocodeLocation(c, preferredLocale: Locale(identifier: "ja_JP")).first, m.isoCountryCode == "JP" {
-            code = SkyOffice.code(m.administrativeArea ?? "", p)
-        }
-        guard !code.isEmpty, let o = try? await SkyNet.json(SkyNet.jma("forecast/data/overview_forecast/\(code).json")) as? [String: Any], place?.id == p.id else { return }
+        await find(p)
+        let code = office
+        guard !code.isEmpty, let o = try? await SkyNet.json(SkyNet.jma("forecast/data/overview_forecast/\(SkyOffice.brief(code)).json")) as? [String: Any], place?.id == p.id else { return }
         brief = [o["headlineText"], o["text"]].compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n\n").replacingOccurrences(of: "\n　", with: "\n")
         let at = (o["reportDatetime"] as? String).map { String($0.dropFirst(11).prefix(5)) } ?? ""
         briefFrom = [(o["publishingOffice"] as? String) ?? "気象庁", at.isEmpty ? "" : "\(at) 発表"].filter { !$0.isEmpty }.joined(separator: "　")
@@ -357,11 +381,14 @@ final class SkyModel: NSObject, CLLocationManagerDelegate {
 enum SkyOffice {
     static let list: [(String, String)] = [("青森", "020000"), ("岩手", "030000"), ("宮城", "040000"), ("秋田", "050000"), ("山形", "060000"), ("福島", "070000"), ("茨城", "080000"), ("栃木", "090000"), ("群馬", "100000"), ("埼玉", "110000"), ("千葉", "120000"), ("東京", "130000"), ("神奈川", "140000"), ("新潟", "150000"), ("富山", "160000"), ("石川", "170000"), ("福井", "180000"), ("山梨", "190000"), ("長野", "200000"), ("岐阜", "210000"), ("静岡", "220000"), ("愛知", "230000"), ("三重", "240000"), ("滋賀", "250000"), ("京都", "260000"), ("大阪", "270000"), ("兵庫", "280000"), ("奈良", "290000"), ("和歌山", "300000"), ("鳥取", "310000"), ("島根", "320000"), ("岡山", "330000"), ("広島", "340000"), ("山口", "350000"), ("徳島", "360000"), ("香川", "370000"), ("愛媛", "380000"), ("高知", "390000"), ("福岡", "400000"), ("佐賀", "410000"), ("長崎", "420000"), ("熊本", "430000"), ("大分", "440000"), ("宮崎", "450000"), ("鹿児島", "460100")]
     /// 北海道と沖縄は広いので、近いところを選ぶ
-    private static let wide: [(String, Double, Double)] = [("011000", 45.4, 141.7), ("012000", 43.8, 142.4), ("013000", 44.0, 144.3), ("014100", 43.0, 144.4), ("015000", 42.3, 141.0), ("016000", 43.1, 141.3), ("017000", 41.8, 140.7), ("471000", 26.2, 127.7), ("472000", 25.8, 131.2), ("473000", 24.8, 125.3), ("474000", 24.3, 124.2)]
+    private static let wide: [(String, Double, Double)] = [("011000", 45.4, 141.7), ("012000", 43.8, 142.4), ("013000", 44.0, 144.3), ("014030", 42.9, 143.2), ("014100", 43.0, 144.4), ("015000", 42.3, 141.0), ("016000", 43.1, 141.3), ("017000", 41.8, 140.7), ("471000", 26.2, 127.7), ("472000", 25.8, 131.2), ("473000", 24.8, 125.3), ("474000", 24.3, 124.2)]
+    /// 天気概況は、となりとまとめて出しているところがある
+    static func brief(_ c: String) -> String { c == "014030" ? "014100" : c == "460040" ? "460100" : c }
     static func code(_ pref: String, _ p: SkyPlace) -> String {
         if pref.contains("北海道") || pref.contains("沖縄") {
             return wide.min { hypot($0.1 - p.lat, ($0.2 - p.lon) * 0.8) < hypot($1.1 - p.lat, ($1.2 - p.lon) * 0.8) }?.0 ?? ""
         }
+        if pref.contains("鹿児島"), p.lat < 29.2 { return "460040" }
         return list.first { pref.contains($0.0) }?.1 ?? ""
     }
 }

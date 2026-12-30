@@ -44,6 +44,7 @@ struct SkyRoot: View {
                     page(.today) { SkyToday(model: model, safe: safe) }
                     if model.mapSeen { page(.map) { SkyMapPage(model: model, maps: model.maps, safe: safe) } }
                     page(.week) { SkyWeek(model: model, safe: safe) }
+                    if model.newsSeen { page(.news) { SkyTimeline(model: model, safe: safe) } }
                     SkyTabs(model: model).padding(.horizontal, 24).padding(.bottom, max(safe.bottom, 12) + 4)
                 }
                 if model.alone { closer.padding(.top, safe.top + 4) }
@@ -83,12 +84,12 @@ struct SkyRoot: View {
 /// 下の3つのタブ
 private struct SkyTabs: View {
     @Bindable var model: SkyModel
-    private static let list: [(SkyModel.Tab, String, String)] = [(.today, "今日", "sun.max"), (.map, "地図", "map"), (.week, "週間", "calendar")]
+    private static let list: [(SkyModel.Tab, String, String)] = [(.today, "今日", "sun.max"), (.map, "地図", "map"), (.week, "週間", "calendar"), (.news, "情報", "list.bullet.below.rectangle")]
     var body: some View {
         if #available(iOS 26.0, *) {
             LensTabs(tabs: Self.list.map { LensTab(id: $0.0.rawValue, title: $0.1, symbol: $0.2) }, selected: model.tab.rawValue, tint: .white) { k in
                 if let t = SkyModel.Tab(rawValue: k) { model.tab = t }
-            }.frame(maxWidth: 330)
+            }.frame(maxWidth: 372)
         } else {
             HStack(spacing: 4) {
                 ForEach(Self.list, id: \.0) { t, n, s in
@@ -97,7 +98,7 @@ private struct SkyTabs: View {
                             .frame(maxWidth: .infinity).frame(height: 52).background(model.tab == t ? Color.white.opacity(0.18) : .clear, in: Capsule()).contentShape(Capsule())
                     }.accessibilityAddTraits(model.tab == t ? .isSelected : [])
                 }
-            }.buttonStyle(.plain).padding(5).glass(Capsule()).frame(maxWidth: 330)
+            }.buttonStyle(.plain).padding(5).glass(Capsule()).frame(maxWidth: 372)
         }
     }
 }
@@ -317,7 +318,7 @@ private struct SkyPointer: View {
                 Text(Self.say(model, day, h)).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.trailing).lineLimit(2).frame(width: width * 0.4, alignment: .trailing)
             }
             .shadow(color: .black.opacity(0.4), radius: 8)
-            .frame(width: width - 22, height: 134, alignment: .bottomTrailing)
+            .frame(width: width - 22, height: 134, alignment: above ? .bottomTrailing : .topTrailing)
             .offset(y: above ? y - 140 : y + 2)
         }.allowsHitTesting(false)
     }
