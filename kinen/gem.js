@@ -14,14 +14,14 @@ function cutPlanes(kind) {
     return P;
   }
   const tb = .56, g = .018, hc = (1 - tb) * Math.tan(34.5 * D) + g; pl(0, 0, 0, hc);
-  for (let i = 0; i < 8; i++) { const p = i * 45; pl(34.5, p, 1, g); pl(21.5, p + 22.5, tb * Math.cos(22.5 * D), hc); pl(139.25, p, 1, -g); for (const s of [-1, 1]) { const q = p + s * 11.25, k = Math.cos(11.25 * D); pl(40.5, q, k, g); pl(137.8, q, k, -g); pl(90, q, .995, 0); } }
+  for (let i = 0; i < 8; i++) { const p = i * 45; pl(34.5, p, 1, g); pl(21.5, p + 22.5, tb * Math.cos(22.5 * D), hc); pl(139.25, p, 1, -g); for (const s of [-1, 1]) { const q = p + s * 11.25, k = Math.cos(11.25 * D); pl(40.5, q, k, g); pl(137.8, q, k, -g); for (const e of [-1, 1]) pl(90, q + e * 5.625, .998, 0); } }
   if (kind === 'oval') return P.map(([x, y, z, d]) => { const a = x / .76, l = Math.hypot(a, y, z); return [a / l, y / l, z / l, d / l]; });
   return P;
 }
 const VS = `#version 300 es
 in vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
 const FS = `#version 300 es
-precision highp float;out vec4 o;uniform vec4 P[76];uniform int N;uniform vec2 res,jit;uniform vec3 X,Y,Z,sig;uniform float ior,dsp,zoom,pearl,mist;
+precision highp float;out vec4 o;uniform vec4 P[92];uniform int N;uniform vec2 res,jit;uniform vec3 X,Y,Z,sig;uniform float ior,dsp,zoom,pearl,mist;
 float sb(vec3 d,vec3 n,float w,float h,float s){n=normalize(n);float k=dot(d,n);if(k<=0.)return 0.;vec3 a=abs(n.y)>.95?vec3(0,0,-1):vec3(0,1,0),r=normalize(cross(a,n)),u=cross(n,r);float x=abs(dot(d,r)/k),y=abs(dot(d,u)/k);return(1.-smoothstep(w-s,w+s,x))*(1.-smoothstep(h-s,h+s,y));}
 vec3 env(vec3 d){vec3 c=vec3(.012,.013,.016);
 c+=5.5*vec3(1,.98,.95)*sb(d,vec3(-.7,1,.55),.34,.5,.04)+4.2*vec3(.93,.97,1)*sb(d,vec3(.9,.75,.2),.18,.6,.03)+3.*sb(d,vec3(.1,1,-.9),.7,.16,.04)+2.2*vec3(.9,.95,1)*sb(d,vec3(-1,.25,-.5),.12,.7,.03)+1.6*vec3(1,.95,.9)*sb(d,vec3(.2,.35,1),.5,.1,.03);
@@ -42,7 +42,7 @@ if(mist>0.){float g=.5+.5*dot(W(n),normalize(vec3(-.4,1,.5)));c=mix(c,exp(-sig*.
 o=vec4(c*al,al);}`;
 const FS2 = `#version 300 es
 precision highp float;out vec4 o;uniform sampler2D A;uniform vec2 res;vec3 t(vec2 u){return texture(A,u).rgb;}
-void main(){vec2 u=gl_FragCoord.xy/res;vec4 q=texture(A,u);vec3 c=q.rgb,g=vec3(0);for(int i=0;i<18;i++){float a=float(i)*2.4,r=(.004+.055*pow(float(i)/18.,1.4));g+=max(textureLod(A,u+vec2(cos(a),sin(a))*r,2.).rgb-1.2,0.)*(1.-float(i)/20.);}c+=min(g/9.,vec3(3.))*.13;
+void main(){vec2 u=gl_FragCoord.xy/res;vec4 q=texture(A,u);vec3 c=q.rgb,g=vec3(0);float L=log2(min(res.x,res.y)*.016);for(int i=0;i<24;i++){float a=float(i)*2.4,r=.062*sqrt((float(i)+.5)/24.);g+=max(textureLod(A,u+vec2(cos(a),sin(a))*r,L).rgb-.9,0.)*exp(-r*r*700.);}c+=min(g/9.,vec3(2.))*.12;
 c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));float a=max(q.a,max(c.r,max(c.g,c.b)));o=vec4(c,a);}`;
 export class Gem {
   constructor(cv) {
