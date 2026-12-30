@@ -12,6 +12,9 @@ struct CommandBarView: View {
     /// 欄に実際に入力できるようになった
     @State private var began = false
     @State private var urlField: UITextField?
+    /// まるごと選ばれた文字に、もう一度触った（1回目はコピーなどのメニューを出すので、選択は外さない）
+    @State private var tappedOnce = false
+    @State private var copied = false
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isCurrentURL: Bool { app.tabs.current?.url?.absoluteString == trimmed || (!trimmed.isEmpty && URLParser.searchWords(app.tabs.current?.url) == trimmed) }
@@ -104,13 +107,16 @@ struct CommandBarView: View {
                         .keyboardType(.webSearch)
                         .submitLabel(.go)
                         .onSubmit(submit)
-                        // まるごと選ばれているときに触ったら、選択を外してそこにカーソルを置く（長い URL は触った所が選択の上なので、ふつうは外れない）
+                        // まるごと選ばれているとき：1回目は選択を残したまま、標準のメニュー（コピー・ペースト）にまかせる。2回目は選択を外して、触った所にカーソルを置く
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
                             guard let field = urlField, let range = field.selectedTextRange, !range.isEmpty,
-                                  range.start == field.beginningOfDocument, range.end == field.endOfDocument,
-                                  let spot = field.closestPosition(to: tap.location) else { return }
+                                  range.start == field.beginningOfDocument, range.end == field.endOfDocument else { tappedOnce = false; return }
+                            guard tappedOnce else { tappedOnce = true; return }
+                            tappedOnce = false
+                            guard let spot = field.closestPosition(to: tap.location) else { return }
                             DispatchQueue.main.async { field.selectedTextRange = field.textRange(from: spot, to: spot) }
                         })
+                        .onChange(of: text) { tappedOnce = false; copied = false }
                     if !text.isEmpty {
                         Button {
                             text = ""
@@ -146,11 +152,12 @@ struct CommandBarView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
             began = true
-            guard selectsURL, let field = note.object as? UITextField else { return }
+            guard let field = note.object as? UITextField else { return }
+            urlField = field
+            guard selectsURL else { return }
             selectsURL = false
             // 始まった瞬間はカーソルが末尾に置き直されるので、そのあとで選ぶ
             DispatchQueue.main.async { field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) }
-            urlField = field
         }
     }
 
@@ -225,11 +232,55 @@ struct CommandBarView: View {
                 .accessibilityAddTraits(engine == now ? .isSelected : [])
             }
             Spacer(minLength: 0)
+<<<<<<< HEAD
+=======
+            clips
+>>>>>>> claude/keyboard
         }
         .padding(.horizontal, 14)
         .animation(.snappy(duration: 0.25), value: now)
     }
 
+<<<<<<< HEAD
+=======
+    /// コピーとペースト。一部だけ選んでいればそこだけ、選んでいなければ全部をコピーする
+    @ViewBuilder private var clips: some View {
+        if !text.isEmpty {
+            Button {
+                var words = text
+                if let field = urlField, let range = field.selectedTextRange, !range.isEmpty, let part = field.text(in: range), !part.isEmpty { words = part }
+                UIPasteboard.general.string = words
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                copied = true
+                Task { try? await Task.sleep(for: .seconds(1.6)); copied = false }
+            } label: {
+                Label(copied ? "完了" : "コピー", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("yoi.copy")
+        }
+        // 標準のペーストボタン：「ペーストを許可しますか」と毎回聞かれない
+        PasteButton(payloadType: String.self) { items in
+            guard let first = items.first else { return }
+            let words = first.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            Task { @MainActor in
+                guard !words.isEmpty else { return }
+                if let field = urlField, field.isFirstResponder { field.insertText(words) } else { text = words; focused = true }
+            }
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonBorderShape(.capsule)
+        .tint(Color(.systemGray3))
+        .accessibilityIdentifier("yoi.paste")
+    }
+
+>>>>>>> claude/keyboard
     private func section<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {

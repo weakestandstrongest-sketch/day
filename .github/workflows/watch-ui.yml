@@ -1,11 +1,11 @@
 name: Watch UI test
 on:
   push:
-    branches: [claude/watch-test6]
+    branches: [claude/watch-test7]
 permissions: { contents: read }
 jobs:
   ui:
-    strategy: { fail-fast: false, matrix: { tests: ["testFaceFake","testFaceReal"] } }
+    strategy: { fail-fast: false, matrix: { tests: ["testStory"] } }
     runs-on: macos-26
     timeout-minutes: 40
     steps:

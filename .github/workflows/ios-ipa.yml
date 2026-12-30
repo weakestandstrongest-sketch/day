@@ -13,6 +13,7 @@ on:
       - sw.js
       - privacy.html
       - icons/**
+      - drive/**
       - startup/**
       - ios-assets/**
       - package.json
@@ -69,6 +70,15 @@ jobs:
         run: |
           ls native/hibi-llm/ios/llama.xcframework
           find native/hibi-llm/ios/llama.xcframework -name llama.h | head -1 | xargs grep -c llama_model_load_from_file
+
+      # yoi を開くときの動きの描画（MoonOpen.swift の中のシェーダー）は、アプリの中で組み立てるので、ここで先に確かめて絵にする
+      - name: Check the yoi opening shader
+        run: swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift moon-frames
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moon-frames
+          path: moon-frames
+          retention-days: 7
 
       - uses: actions/setup-node@v5
         with:
@@ -144,6 +154,11 @@ jobs:
           test -d "$APP/PlugIns/HibiWidgets.appex"
           for f in "$APP"/Frameworks/*; do codesign -f -s - "$f"; done
           codesign -f -s - --entitlements ios-assets/hibi-widgets.entitlements "$APP/PlugIns/HibiWidgets.appex"
+          test -d "$APP/PlugIns/HibiKeys.appex"
+          find "$APP/PlugIns/HibiKeys.appex" -name "english.txt" | grep -q .
+          find "$APP/PlugIns/HibiKeys.appex" -type d -name Dictionary | grep -q .
+          du -sh "$APP/PlugIns/HibiKeys.appex"
+          codesign -f -s - --entitlements ios-assets/hibi-keys.entitlements "$APP/PlugIns/HibiKeys.appex"
           codesign -f -s - --entitlements ios-assets/hibi.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -c application-groups
           rm -rf Payload hibi-unsigned.ipa
@@ -154,6 +169,7 @@ jobs:
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/Info.plist$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/Frameworks/llama.framework/llama$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/PlugIns/HibiWidgets.appex/HibiWidgets$'
+          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/PlugIns/HibiKeys.appex/HibiKeys$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/ja.lproj/InfoPlist.strings$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/public/index.html$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/public/hibi2/ai/mainichi-ai.js$'

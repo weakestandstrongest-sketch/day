@@ -162,6 +162,9 @@ final class WaModel {
     /// 文字を打っている・やりとりの画面を開いているあいだは、下のバーを引っこめる
     var typing = false
     var chatting = false
+    /// Instagram のストーリーを見ている（ホーム）：下に返信といいねの段があるので、こちらのバーを引っこめて、画面を広く使う
+    var story = false
+    var inStory: Bool { story && tab == .home && place == .instagram && path.isEmpty }
     var unread = 0
     private(set) var open = false
     private(set) var toast: String?
@@ -262,6 +265,10 @@ final class WaModel {
 
     /// 1つ戻る。戻るものがなければ false
     @discardableResult func back() -> Bool {
+<<<<<<< HEAD
+=======
+        if inStory { let s = site(.instagram); if s.web.canGoBack { s.web.goBack() } else { s.go(WaPlace.instagram.url) }; return true }
+>>>>>>> claude/keyboard
         if !path.isEmpty {
             withAnimation(MuLook.spring) { _ = path.removeLast() }
             if path.isEmpty, tab == .short, !reels { showShort() }

@@ -35,11 +35,13 @@ final class Base: UIViewController {
                 try? await Task.sleep(for: .milliseconds(200))
                 if !mocked, let m = WaHost.model { mocked = true; m.film.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }
                 if let m = WaHost.model, let r = m.sites[.reels], !faked { faked = true; r.web.stopLoading(); r.web.loadHTMLString(fake, baseURL: URL(string: "https://www.instagram.com/reels/")!) }
+                if let m = WaHost.model, FileManager.default.fileExists(atPath: "/tmp/mu/story.txt") { try? FileManager.default.removeItem(atPath: "/tmp/mu/story.txt"); let r = m.site(.instagram); r.web.stopLoading(); r.web.loadHTMLString(storyPage, baseURL: URL(string: "https://www.instagram.com/")!) }
                 if let m = WaHost.model, let id = try? String(contentsOfFile: "/tmp/mu/do.txt", encoding: .utf8) { try? FileManager.default.removeItem(atPath: "/tmp/mu/do.txt"); m.play(try! JSONDecoder().decode(WaItem.self, from: Data(#"{"kind":"video","id":"\#(id)","title":"試験の動画","by":"だれか","byId":"","byArt":"","art":"","dur":"","views":"","when":"","live":false}"#.utf8))) }
                 guard let m = WaHost.model else { try? "music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen)".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8); continue }
+                let hearts = m.sites[.instagram] == nil ? "-" : ((try? await m.site(.instagram).web.callAsyncJavaScript("return String(window.hearts||0)+'/'+innerHeight+'/'+location.pathname", arguments: [:], in: nil, contentWorld: .page) as? String) ?? "-")
                 let film = (try? await m.film.run("var a=[].map.call(document.querySelectorAll('#movie_player'),function(p){return (p.className||'mock').slice(0,30)});return JSON.stringify({s:window.__mu&&JSON.parse(__mu.state()),err:window.__playErr,loads:window.__loads,players:a,up:document.querySelectorAll('[mu-up]').length,url:location.href})") as? String) ?? "-"
                 let home = m.homeState + " order=" + m.genres.map(\.title).joined(separator: "/") + " items=\(m.home.items.count) given=\(m.given.count) rows=" + m.rows.map { "\($0.key):\($0.value.items.count)" }.sorted().joined(separator: ",")
-                try? "path=\(m.path.map { "\($0.kind):\($0.title)" }) trail=\(m.trail.count) seen=\(m.seenLog.count) chapters=\(m.chapters.count) trouble=\(m.trouble) music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen) tab=\(m.tab) cur=\(m.current?.id ?? "-") wide=\(m.wide) play=\(m.playing) wait=\(m.waiting) shown=\(m.shown) t=\(String(format: "%.1f", m.position))/\(String(format: "%.1f", m.duration)) short=\(m.shortID ?? "-") of \(m.shorts.count) detail=\(m.detail?.items.count ?? -1) sharp=\(m.sharp) home=\(home) film=\(film.prefix(520))".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8)
+                try? "inStory=\(m.inStory) hearts=\(hearts) path=\(m.path.map { "\($0.kind):\($0.title)" }) trail=\(m.trail.count) seen=\(m.seenLog.count) chapters=\(m.chapters.count) trouble=\(m.trouble) music=\(EdgeApps.music.isOpen) watch=\(EdgeApps.watch.isOpen) tab=\(m.tab) cur=\(m.current?.id ?? "-") wide=\(m.wide) play=\(m.playing) wait=\(m.waiting) shown=\(m.shown) t=\(String(format: "%.1f", m.position))/\(String(format: "%.1f", m.duration)) short=\(m.shortID ?? "-") of \(m.shorts.count) detail=\(m.detail?.items.count ?? -1) sharp=\(m.sharp) home=\(home) film=\(film.prefix(520))".write(toFile: "/tmp/mu/state.txt", atomically: true, encoding: .utf8)
             }
         }
     }
@@ -62,3 +64,10 @@ final class LogWindow: UIWindow {
         let t0 = Date(); super.sendEvent(e); let d = Date().timeIntervalSince(t0); if d > 0.3 { mark("sendEvent took \(String(format: "%.2f", d))") }
     }
 }
+
+/// ストーリーの見本：たて長の絵と、その下の返信・いいねの段
+let storyPage = #"""
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0;background:#000;color:#fff;font:17px -apple-system}#s{display:none;position:fixed;inset:0;flex-direction:column}#c{margin:0 8px;aspect-ratio:9/16;border-radius:8px;background:linear-gradient(#456,#b87);position:relative}#r{display:flex;gap:16px;align-items:center;padding:8px 20px;height:46px}#r i{flex:1;height:44px;border:1px solid #888;border-radius:22px}button{font-size:26px;background:none;border:0;color:#fff}</style>
+<div id=f style="padding:30px"><button id=o aria-label="ストーリーを開く">ストーリーを開く</button></div><div id=s><div id=c><button id=x aria-label="ストーリーを閉じる" style="position:absolute;right:8px;top:12px">×</button></div><div id=r><i></i><button id=h aria-label="いいねする">♡</button><button>➤</button></div></div>
+<script>hearts=0;var S=document.getElementById('s');function g(){S.style.display=location.pathname.indexOf('/stories/')==0?'flex':'none'}onpopstate=g;document.getElementById('o').onclick=function(){history.pushState(0,'','/stories/mihon/1/');g()};document.getElementById('x').onclick=function(){history.pushState(0,'','/');g()};document.getElementById('h').onclick=function(){hearts++;this.textContent='♥'}</script>
+"""#
