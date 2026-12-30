@@ -46,7 +46,6 @@ final class Base: UIViewController {
             let songs = (0..<14).map { n in var i = MuItem(); i.id = "test\(n)"; i.title = ["夜明けの環状線", "海沿いのサービスエリア", "Slow Exit", "雨上がりの料金所"][n % 4] + " \(n + 1)"; i.artists = [.init(name: "見本の歌手", id: "")]; i.dur = 214; return i }
             OrbitEmbed.defaults.set(try? JSONEncoder().encode(songs), forKey: "mu.queue"); OrbitEmbed.defaults.set(2, forKey: "mu.index")
             OrbitEmbed.defaults.set(["ドライブ 洋楽", "作業用"], forKey: "mu.searches")
-            await dumpRoutes()
             await opening(EdgeApps.drive, "drive")
             guard let web = webIn(DriveController.shared.view) else { say("no web"); say("DONE"); return }
             @MainActor func js(_ s: String) async -> String {
