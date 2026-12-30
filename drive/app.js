@@ -45,7 +45,7 @@ let sentBack = null;
 function tellMap() {
   seeTell();
   const cb = !!sheet || view !== 'run' || ['pick', 'list', 'place', 'arr'].includes(phase) || phase === 'free' && show3; if (cb !== sentBack) { sentBack = cb; tell('canback', { on: cb }); }
-  const r = rects().m, on = mapOn(), low = on && $('.opt'), top = on && $('.find,.nav'), foot = FOOT() + 4, side = low && land() ? Math.round(low.getBoundingClientRect().right) : 0, pad = low && !side ? Math.min(r[3] * .72, FOOT() + oT) : foot + (musH && !land() && phase === 'nav' ? 58 : 0), tp = top ? top.getBoundingClientRect().bottom - r[1] + (phase === 'free' && full() ? 52 : 0) : full() ? ins.t : 0;
+  const r = rects().m, on = mapOn(), low = on && $('.opt'), top = on && $('.find,.nav'), foot = FOOT() + 4, side = low && land() ? Math.round(low.getBoundingClientRect().right) : 0, pad = low && !side ? Math.min(r[3] * .72, FOOT() + oT) : foot + (!land() && phase === 'nav' ? 62 : 0), tp = top ? top.getBoundingClientRect().bottom - r[1] + (phase === 'free' && full() ? 52 : 0) : full() ? ins.t : 0;
   const m = { x: r[0], y: r[1], w: r[2], h: r[3], on, pad: Math.round(pad), top: Math.round(Math.max(0, tp)), left: side, big: split < SN()[0] + 60, flat: full() && !(phase === 'nav'), head: headUp }, k = JSON.stringify(m); if (k !== sentRect) { sentRect = k; tell('rect', m); }
   const box4 = e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(v => Math.round(v * 2) / 2); }, bl = on ? [...document.querySelectorAll('[data-b],[data-g]')].map(box4).filter(q => q[2]) : [], b = JSON.stringify(bl); if (b !== sentBlock) { sentBlock = b; tell('block', { list: bl }); }
   // ガラス：形だけをここで決めて、iPhone の本物のガラス（Liquid Glass）を、この下・地図の上に敷いてもらう
