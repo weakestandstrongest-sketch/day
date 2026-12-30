@@ -59,6 +59,10 @@ final class Base: UIViewController {
             }
             _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/storm")!)
             await m.maps.load(force: true); await wait(6); say("storms \(m.maps.storms.count) \(m.maps.storms.first?.name ?? "") \(m.maps.storms.first?.points.count ?? 0)"); await shot("map-typhoon")
+            m.tab = .news; await wait(3); say("news near \(m.news.near.count) land \(m.news.land.count) now \(m.news.now.map { $0.0.name }) wide \(m.news.wide) blind \(m.news.blind) trouble \(m.news.trouble) titles \(m.news.near.map { $0.title })"); await shot("news")
+            func tap(_ v: UIView, _ l: String) -> Bool { for e in (v.accessibilityElements ?? []) { if let o = e as? NSObject, o.accessibilityLabel?.contains(l) == true { return o.accessibilityActivate() }; if let w = e as? UIView, tap(w, l) { return true } }; for w in v.subviews where tap(w, l) { return true }; return false }
+            say("tap \(tap(view, "全国"))"); await wait(1.5); await shot("news-land")
+            say("tap quake \(tap(view, "見本県沖"))"); await wait(3); await shot("news-quake"); presentedViewController?.dismiss(animated: false); view.window?.rootViewController?.dismiss(animated: false); await wait(1)
             say("back \(m.back()) \(m.tab) \(m.back())")
             weak var gone = SkyHost.model
             EdgeApps.sky.close(to: r); await wait(1); await shot("closed"); let ok = await EdgeApps.sky.quit(); await wait(4); say("GONE sky \(ok) \(gone == nil) mem \(mem())")
