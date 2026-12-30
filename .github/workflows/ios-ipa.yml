@@ -14,6 +14,7 @@ on:
       - privacy.html
       - icons/**
       - drive/**
+      - kinen/**
       - startup/**
       - ios-assets/**
       - package.json
