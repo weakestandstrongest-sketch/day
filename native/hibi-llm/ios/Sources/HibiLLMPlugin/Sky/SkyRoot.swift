@@ -133,7 +133,7 @@ private struct SkyToday: View {
     var body: some View {
         GeometryReader { g in
             let foot = max(safe.bottom, 12) + 4
-            let low = g.size.height - foot - 62 - 210 // しまってあるときの板の上
+            let low = g.size.height - foot - 62 - 184 // しまってあるときの板の上
             let top = safe.top + 78, step = (low - 26 - top) / 23
             ZStack(alignment: .topLeading) {
                 if let d = model.shown {
@@ -258,7 +258,7 @@ private struct SkyBand: View, Equatable {
                     p.closeSubpath()
                     var g = c
                     g.addFilter(.blur(radius: 20))
-                    g.fill(p, with: .linearGradient(Gradient(colors: [(snow ? SkyLook.c(0xE9E2FF) : SkyLook.c(0x4DA3FF)).opacity(0.12), (snow ? SkyLook.c(0xE9E2FF) : SkyLook.c(0x4DA3FF)).opacity(0.85)]), startPoint: CGPoint(x: w * 0.5, y: 0), endPoint: CGPoint(x: w, y: 0)))
+                    g.fill(p, with: .linearGradient(Gradient(colors: [(snow ? SkyLook.c(0xE9E2FF) : SkyLook.c(0x4DA3FF)).opacity(0.12), (snow ? SkyLook.c(0xE9E2FF) : SkyLook.c(0x4DA3FF)).opacity(snow ? 0.5 : 0.85)]), startPoint: CGPoint(x: w * 0.5, y: 0), endPoint: CGPoint(x: w, y: 0)))
                 }
             }
             // 時刻
@@ -314,11 +314,11 @@ private struct SkyPointer: View {
             Circle().fill(.white).frame(width: 15, height: 15).shadow(color: .black.opacity(0.3), radius: 4).offset(x: x - 7.5, y: y - 7.5)
             VStack(alignment: .trailing, spacing: -2) {
                 Text("\(Int(day.at(h, \.temp).rounded()))°").font(.system(size: 78, weight: .thin)).tracking(-3).contentTransition(.numericText())
-                Text(Self.say(model, day, h)).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text(Self.say(model, day, h)).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.trailing).lineLimit(2).frame(width: width * 0.4, alignment: .trailing)
             }
-            .shadow(color: .black.opacity(0.28), radius: 8)
-            .frame(width: width - 22, height: 116, alignment: .bottomTrailing)
-            .offset(y: above ? y - 124 : y + 4)
+            .shadow(color: .black.opacity(0.4), radius: 8)
+            .frame(width: width - 22, height: 134, alignment: .bottomTrailing)
+            .offset(y: above ? y - 140 : y + 2)
         }.allowsHitTesting(false)
     }
 
@@ -330,10 +330,10 @@ private struct SkyPointer: View {
         let wet = { (x: SkyHour) in x.rain >= 0.2 }
         let kind = { (x: SkyHour) in x.snowy ? "雪" : "雨" }
         if wet(o) {
-            if let n = all[(i + 1)...].prefix(6).firstIndex(where: { !wet($0) }) { return "\(o.rain >= 3 && !o.snowy ? "本降りの雨" : word)、\(n - i)時間でやみます" }
-            return o.rain >= 3 && !o.snowy ? "本降りの雨が続きます" : "\(word)が続きます"
+            if let n = all[(i + 1)...].prefix(6).firstIndex(where: { !wet($0) }) { return "\(o.rain >= 3 && !o.snowy ? "本降りの雨" : word)\n\(n - i)時間でやみます" }
+            return o.rain >= 3 && !o.snowy ? "本降りの雨\n続きます" : "\(word)\n続きます"
         }
-        if let n = all[(i + 1)...].prefix(6).firstIndex(where: wet) { return n - i <= 1 ? "まもなく\(kind(all[n]))" : "\(word)、\(n - i)時間後に\(kind(all[n]))" }
+        if let n = all[(i + 1)...].prefix(6).firstIndex(where: wet) { return n - i <= 1 ? "まもなく\(kind(all[n]))" : "\(word)\n\(n - i)時間後に\(kind(all[n]))" }
         return word
     }
 }
@@ -521,7 +521,7 @@ private struct SkyMapPage: View {
                 HStack(spacing: 8) {
                     ForEach(SkyLayer.allCases) { l in
                         let on = maps.layer == l
-                        Button { UISelectionFeedbackGenerator().selectionChanged(); maps.layer = l; withAnimation { r.scrollTo(l.id, anchor: .center) } } label: {
+                        Button { UISelectionFeedbackGenerator().selectionChanged(); maps.layer = l } label: {
                             HStack(spacing: 6) { Image(systemName: l.symbol).font(.system(size: 14, weight: .semibold)); Text(l.name).font(.system(size: 15, weight: .semibold)) }
                                 .foregroundStyle(on ? SkyLook.c(0x0B1626) : .white).padding(.horizontal, 15).frame(height: 44)
                                 .background { if on { Capsule().fill(.white.opacity(0.94)) } }.contentShape(Capsule())
@@ -529,6 +529,7 @@ private struct SkyMapPage: View {
                     }
                 }.padding(.horizontal, 14).padding(.vertical, 3).padding(.trailing, model.alone ? 50 : 0)
             }.scrollClipDisabled()
+            .onChange(of: maps.layer) { _, l in withAnimation { r.scrollTo(l.id, anchor: .center) } }
         }.environment(\.colorScheme, .dark)
     }
 
@@ -693,9 +694,9 @@ private struct SkyWeek: View {
         let s = SkyClock.split(d.date), span = max(1, hi - lo)
         return Button { withAnimation(SkyLook.spring) { seen = d.id } } label: {
             HStack(spacing: 8) {
-                Text(i == 0 ? "今日" : "\(s.1)（\(s.2)）").font(.system(size: 17, weight: .medium)).foregroundStyle(s.3 == 0 ? SkyLook.c(0xFFB3A8) : s.3 == 6 ? SkyLook.c(0xA9D0FF) : .white).frame(width: 68, alignment: .leading)
+                Text(i == 0 ? "今日" : "\(s.1)（\(s.2)）").font(.system(size: 17, weight: .medium)).foregroundStyle(s.3 == 0 ? SkyLook.c(0xFFB3A8) : s.3 == 6 ? SkyLook.c(0xA9D0FF) : .white).lineLimit(1).minimumScaleFactor(0.8).frame(width: 78, alignment: .leading)
                 SkyIcon(code: d.code, day: true, size: 20).frame(width: 30)
-                Text(d.chance >= 10 ? "\(Int((d.chance / 10).rounded()) * 10)%" : "").font(.system(size: 14, weight: .medium)).foregroundStyle(SkyLook.rain).frame(width: 44, alignment: .trailing)
+                Text(d.chance >= 10 ? "\(Int((d.chance / 10).rounded()) * 10)%" : "").font(.system(size: 14, weight: .medium)).foregroundStyle(SkyLook.rain).lineLimit(1).frame(width: 46, alignment: .trailing)
                 Text("\(Int(d.low.rounded()))°").font(.system(size: 17)).opacity(0.72).frame(width: 40, alignment: .trailing)
                 GeometryReader { g in
                     let a = g.size.width * (d.low - lo) / span, b = g.size.width * (d.high - lo) / span
