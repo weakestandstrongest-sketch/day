@@ -134,5 +134,12 @@ final class KeyUITests: XCTestCase {
         }
         open(["-qwerty"]); let pad = app.descendants(matching: .any)["pad"].firstMatch; if pad.exists { pad.pinch(withScale: 0.5, velocity: -1); sleep(2); cache = [:]; for c in "yoru" { tap(String(c)) }; shot("89-qwerty"); say("89 pad=\(pad.frame) text=\(text)"); pad.pinch(withScale: 2.2, velocity: 1); sleep(2); say("89 wide pad=\(pad.frame)") }
     }
+    /// 上の端の透かし：打つ前・打っているあいだ・消したあと・小さくしたとき
+    func testFade() {
+        for (n, a) in [("71-photo-bar", ["-real", "-photo", "-light", "-share", "f1", "-bar"]), ("72-photo", ["-real", "-photo", "-share", "f2"]), ("73-skin-bar", ["-real", "-skin1", "-share", "f3", "-bar"]), ("74-plain-bar", ["-real", "-share", "f4", "-bar"])] {
+            open(a); sleep(2); let pad = app.descendants(matching: .any)["pad"].firstMatch; say("\(n) pad=\(pad.exists ? "\(pad.frame)" : "none")"); shot("\(n)-0idle")
+            kana("わたし"); sleep(1); shot("\(n)-1typing"); say("\(n) text=\(text)"); if n.hasPrefix("71") { tap("消す"); tap("消す"); tap("消す"); sleep(1); shot("\(n)-2empty"); pad.pinch(withScale: 0.5, velocity: -1); sleep(2); shot("\(n)-3small"); say("\(n) small=\(pad.frame)") }
+        }
+    }
     func testHeights() { for i in 0..<5 { open(["-real"]); sleep(2); tap("あ"); sleep(2); shot("6\(i)-height") } }
 }

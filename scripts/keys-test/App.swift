@@ -14,6 +14,7 @@ final class Main: UIViewController {
             let t = UILabel(frame: CGRect(x: 16, y: 360, width: 380, height: 60)); t.numberOfLines = 0; t.font = .systemFont(ofSize: 12); t.accessibilityIdentifier = "state"; view.addSubview(t)
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in t.text = (UserDefaults.standard.string(forKey: "shared") ?? "") + " seen=" + (HibiGroup.newest(HibiGroup.keysSeen).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "-") }
         }
+        if ProcessInfo.processInfo.arguments.contains("-bar") { let t = UIToolbar(frame: CGRect(x: 0, y: 0, width: 420, height: 44)); t.items = [UIBarButtonItem(title: "bar", style: .plain, target: nil, action: nil)]; f.inputAccessoryView = t }
         f.font = .systemFont(ofSize: 22); f.accessibilityIdentifier = "field"; f.autocorrectionType = .no; view.addSubview(f)
     }
     override func viewWillLayoutSubviews() { f.frame = CGRect(x: 16, y: 80, width: view.bounds.width - 32, height: 260) }
