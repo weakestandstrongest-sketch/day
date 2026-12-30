@@ -49,11 +49,13 @@ final class Base: UIViewController {
             m.raised = false; m.day = 2; m.hour = 8; await wait(1); await shot("snowday"); m.toNow()
             m.tab = .week; await wait(2); await shot("week")
             m.picking = true; await wait(1.5); await shot("places"); m.picking = false; await wait(0.5)
-            gap.reset(); m.tab = .map; await wait(9); say("PERF map open worst \(gap.worst)ms frames \(m.maps.list.count) at \(m.maps.spot) mem \(mem())"); await shot("map-cloud")
+            _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/served")!); gap.reset(); m.tab = .map; await wait(9); say("PERF map open worst \(gap.worst)ms frames \(m.maps.list.count) at \(m.maps.spot) mem \(mem())"); await shot("map-cloud")
+            _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/served")!)
             m.maps.index[.cloud] = m.maps.list.count - 5; await wait(4); await shot("map-cloud-later")
             gap.reset(); m.maps.playing = true; let s0 = m.maps.spot; await wait(8); say("PERF play worst \(gap.worst)ms from \(s0) to \(m.maps.spot) mem \(mem())"); m.maps.playing = false
+            @MainActor func served(_ n: String) async { say("tiles \(n) settled \(m.maps.settled)"); _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/served")!) }
             for l in [SkyLayer.pixel, .mixed, .wind, .snow, .space, .storm] {
-                gap.reset(); m.maps.layer = l; await wait(8); say("layer \(l.rawValue) frames \(m.maps.list.count) at \(m.maps.spot) worst \(gap.worst)ms trouble \(m.maps.trouble) mem \(mem())"); await shot("map-\(l.rawValue)")
+                gap.reset(); m.maps.layer = l; await wait(8); say("layer \(l.rawValue) frames \(m.maps.list.count) at \(m.maps.spot) worst \(gap.worst)ms trouble \(m.maps.trouble) mem \(mem())"); await served(l.rawValue); await shot("map-\(l.rawValue)")
             }
             _ = try? await URLSession.shared.data(from: URL(string: "http://localhost:8124/storm")!)
             await m.maps.load(force: true); await wait(6); say("storms \(m.maps.storms.count) \(m.maps.storms.first?.name ?? "") \(m.maps.storms.first?.points.count ?? 0)"); await shot("map-typhoon")

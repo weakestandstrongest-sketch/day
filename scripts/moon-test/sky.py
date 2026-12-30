@@ -19,11 +19,11 @@ def tile(kind, valid, z, x, y):
     k = (kind, valid, z, x, y)
     if k in MEMO: return MEMO[k]
     t = (datetime.strptime(valid, '%Y%m%d%H%M%S').replace(tzinfo=Z) - NOW).total_seconds() / 3600
-    n = 2 ** z; px = bytearray(256 * 1024); S = 4
+    n = 2 ** z; px = bytearray(256 * 1024); S = 8
     for j in range(0, 256, S):
-        la = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + (j + 2) / 256) / n))))
+        la = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + (j + S / 2) / 256) / n))))
         for i in range(0, 256, S):
-            lo = (x + (i + 2) / 256) / n * 360 - 180; a = 255
+            lo = (x + (i + S / 2) / 256) / n * 360 - 180; a = 255
             u, v = lo - t * .35, la - t * .12
             w = noise(u * 1.1, v * 1.4) * .6 + noise(u * 4, v * 5) * .3 + noise(u * 14, v * 16) * .1
             if kind in ('hrpns', 'rasrf'):
@@ -66,7 +66,7 @@ def fc(q):
         for k, v in dict(time=day.strftime('%Y-%m-%d'), weather_code=max(C), temperature_2m_max=round(max(T), 1), temperature_2m_min=round(min(T), 1), precipitation_sum=round(sum(R), 1), precipitation_probability_max=min(95, round(max(R) * 40 + 5)), sunrise=day.strftime('%Y-%m-%dT06:50'), sunset=day.strftime('%Y-%m-%dT16:36')).items(): D[k].append(v)
     return {'utc_offset_seconds': 32400, 'hourly': H, 'daily': D}
 def slot(b, v, e, m='none'): return {'basetime': st(b), 'validtime': st(v), 'member': m, 'elements': e}
-STORM = [False]
+STORM = [False]; SERVED = {}
 def tc():
     J = timezone(timedelta(hours=9)); p = []
     for i, h in enumerate([0, 1, 24, 48, 72]):
@@ -79,6 +79,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); p = u.path.strip('/').split('/'); q = {k: v[0] for k, v in parse_qs(u.query).items()}; b = None; o = None; ct = 'application/json'
         if u.path == '/v1/forecast': o = fc(q)
+        elif u.path == '/served': o = dict(SERVED); SERVED.clear(); open('/tmp/moon/log.txt', 'a').write('served ' + json.dumps(o) + '\n')
         elif u.path == '/storm': STORM[0] = True; o = 1
         elif u.path.endswith('targetTimes_N1.json'): o = [slot(NOW - timedelta(minutes=5 * i), NOW - timedelta(minutes=5 * i), ['hrpns']) for i in range(37)]
         elif u.path.endswith('targetTimes_N2.json'): o = [slot(NOW, NOW + timedelta(minutes=5 * i), ['hrpns']) for i in range(1, 13)]
@@ -91,7 +92,7 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path.endswith('TC2699/specifications.json'): o = [{'part': 'title', 'typhoonNumber': '2699', 'name': {'jp': 'ミホン'}}, {'part': '実況', 'advancedHours': 0, 'scale': '大型', 'intensity': '強い', 'pressure': '965', 'maximumWind': {'sustained': {'m/s': '35'}, 'gust': {'m/s': '50'}}}]
         elif 'overview_forecast' in u.path: o = {'publishingOffice': '見本気象台', 'reportDatetime': '2026-12-30T16:35:00+09:00', 'targetArea': '見本', 'headlineText': '', 'text': '　本州付近は、低気圧や前線の影響を受けています。\n\n　見本の地方は、昼すぎまで晴れ、夕方から雨となるでしょう。\n　明日は、高気圧におおわれて晴れる見込みです。'}
         elif len(p) > 8 and p[-1].split('.')[0].isdigit():
-            y = int(p[-1].split('.')[0]); x, z, k = int(p[-2]), int(p[-3]), p[-4]; v = [s for s in p if len(s) == 14 and s.isdigit()][-1]; b = tile(k, v, z, x, y); ct = 'image/png'
+            y = int(p[-1].split('.')[0]); x, z, k = int(p[-2]), int(p[-3]), p[-4]; v = [s for s in p if len(s) == 14 and s.isdigit()][-1]; b = tile(k, v, z, x, y); SERVED[f'{k} z{z}'] = SERVED.get(f'{k} z{z}', 0) + 1; ct = 'image/png'
         if o is not None: b = json.dumps(o, ensure_ascii=False).encode()
         self.send_response(200 if b else 404); self.send_header('content-type', ct); self.send_header('content-length', str(len(b or b''))); self.end_headers(); self.wfile.write(b or b'')
     def log_message(self, f, *a):
