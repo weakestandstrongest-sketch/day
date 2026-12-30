@@ -134,10 +134,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         bar.pick = { [weak self] k in guard let self else { return }; if self.bar.selected != k { self.bar.selected = k }; self.send("view", ["k": k]) }
         bar.music = { [weak self] k in self?.press(k) }
         let h = UIHostingController(rootView: DriveBar(s: bar)), box = HibiPassView()
-<<<<<<< HEAD
-=======
         h.safeAreaRegions = .container // キーボードをよけない（検索のあと、バーだけ 31pt 上に残って、右下のボタンと重なっていた）
->>>>>>> claude/keyboard
         h.view.backgroundColor = .clear
         h.view.translatesAutoresizingMaskIntoConstraints = false
         box.backgroundColor = .clear

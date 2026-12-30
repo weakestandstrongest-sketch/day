@@ -232,17 +232,12 @@ struct CommandBarView: View {
                 .accessibilityAddTraits(engine == now ? .isSelected : [])
             }
             Spacer(minLength: 0)
-<<<<<<< HEAD
-=======
             clips
->>>>>>> claude/keyboard
         }
         .padding(.horizontal, 14)
         .animation(.snappy(duration: 0.25), value: now)
     }
 
-<<<<<<< HEAD
-=======
     /// コピーとペースト。一部だけ選んでいればそこだけ、選んでいなければ全部をコピーする
     @ViewBuilder private var clips: some View {
         if !text.isEmpty {
@@ -280,7 +275,6 @@ struct CommandBarView: View {
         .accessibilityIdentifier("yoi.paste")
     }
 
->>>>>>> claude/keyboard
     private func section<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
