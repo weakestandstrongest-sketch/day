@@ -20,10 +20,11 @@ final class MoonUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-hibi.drive.notiles", "YES"]; app.launch(); sleep(14)
         let map = app.maps.firstMatch; say("map \(map.exists) \(map.exists ? "\(map.frame)" : "")")
         say("buttons \(app.buttons.allElementsBoundByIndex.prefix(24).map(\.label))")
-        let e: XCUIElement = map.exists ? map : app
+        let pad = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'PAD'")).firstMatch; say("pad \(pad.exists) \(pad.exists ? "\(pad.frame) hit \(pad.isHittable)" : "")"); let e: XCUIElement = pad.exists ? pad : map.exists ? map : app
         pinch("flat", e)
         let back = app.buttons["もとの大きさに戻す"]; say("back button \(back.exists)"); if back.exists { back.tap(); sleep(3); tell("reset"); shot("reset"); say("back gone \(!back.exists)") }
-        let d3 = app.buttons.matching(NSPredicate(format: "label CONTAINS '3D' OR label CONTAINS '車'")).firstMatch; say("d3 \(d3.exists) \(d3.exists ? d3.label : "")"); if d3.exists { d3.tap(); sleep(6); shot("d3"); pinch("d3", e) }
+        let d3 = app.buttons.matching(NSPredicate(format: "label CONTAINS '3D'")).firstMatch; say("d3 \(d3.exists) \(d3.exists ? d3.label : "")"); if d3.exists { d3.tap(); sleep(6); shot("d3"); pinch("d3", e) }
+        pinch("again", e)
         let a = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); a.press(forDuration: 0.05, thenDragTo: e.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4))); sleep(3); tell("panned (free)"); shot("panned")
         say("DONE")
     }
