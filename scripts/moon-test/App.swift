@@ -58,16 +58,15 @@ final class Base: UIViewController {
             @MainActor func tap(_ q: String) async { let r = await js("var e=document.querySelector('\(q)');e&&e.click();return e?1:0"); if r != "1" { say("MISSING \(q)") } }
             @MainActor func opt() async -> String { await js("return document.querySelector('.opt')?.innerText.slice(0,300)") }
             let d = DriveController.shared, S = "JSON.stringify(__s())"
-            await tap("[data-do=day]"); await wait(2); await shot("free")
-            _ = await js("document.querySelector('[data-do=find]').click();return 1"); await wait(0.15); await shot("finding"); await wait(2); await shot("find")
-            await tap("[data-do=close]"); await wait(1.5); await shot("closed")
-            // キーボードを出してしまう：前の作り（よける）と、いまの作り（よけない）
-            let f = UITextField(frame: CGRect(x: 40, y: 300, width: 200, height: 40)); d.view.addSubview(f)
-            let hosts = d.children.compactMap { $0 as? UIHostingController<DriveBar> }; say("hosts \(hosts.count)")
-            for (n, r) in [("new", SafeAreaRegions.container), ("old", .all)] {
-                hosts.forEach { $0.safeAreaRegions = r }
-                say("focus \(f.becomeFirstResponder())"); await wait(3); await shot("keys-" + n); f.resignFirstResponder(); await wait(0.4); await shot("soon-" + n); await wait(3); await shot("after-" + n)
+            _ = await js("document.querySelector('[data-do=find]').click();return 1"); await wait(1.5)
+            _ = await js("var q=document.querySelector('#q');q.value='東京スカイツリー';q.dispatchEvent(new Event('input',{bubbles:true}));return 1"); await wait(5)
+            await tap("[data-hit=\"0\"]"); await wait(4); await tap("[data-do=route]"); await wait(8); await tap("[data-do=start]"); await wait(7)
+            @MainActor func focus(_ n: String) async {
+                await shot(n); let r = await js("var a=document.querySelector('.eta').getBoundingClientRect(),n=document.querySelector('.nav').getBoundingClientRect();return [a.top,a.right,n.bottom,innerWidth].map(Math.round).join()")
+                if let m = d.testMap, let k = m.annotations.first(where: { String(describing: type(of: $0)).contains("Puck") }) { let q = m.convert(k.coordinate, toPointTo: d.view); say("FOCUS \(n) puck \(Int(q.x)),\(Int(q.y)) eta top,right,nav bottom,width \(r)") } else { say("FOCUS none") }
             }
+            await focus("navhalf"); await tap("[data-do=here]"); await wait(2); await focus("navhere"); await tap("[data-do=day]"); await wait(2); await focus("navday")
+            await tap("[data-do=grow]"); await wait(2); await focus("navfull"); if let m = d.testMap { m.setCenter(CLLocationCoordinate2D(latitude: 35.72, longitude: 139.78), animated: false) }; await wait(1); await tap("[data-do=here]"); await wait(3); await focus("navfullhere")
             say("DONE"); return
             _ = await js("var q=document.querySelector('#q');q.value='東京スカイツリー';q.dispatchEvent(new Event('input',{bubbles:true}));return 1"); await wait(5)
             await tap("[data-hit=\"0\"]"); await wait(4); await tap("[data-do=route]"); await wait(8)
