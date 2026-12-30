@@ -16,12 +16,14 @@ final class VoiceNotes {
         var lines: [Line], marks: [Double]
         /// ok：文字にし終えた・part：途中まで・none：文字にできない
         var text: String
+        /// どれで聞き取ったか（haas・long・old）。よりよいものが入ったら、読みなおす
+        var by: String?
     }
 
     var tell: (([String: Any]) -> Void)?
     private var note: Note?, live = "", paused = false, why = ""
     private var engine: AVAudioEngine?, sink: Sink?, ear: Ear?, timer: Timer?, saved = 0.0
-    private var reading: Task<Void, Never>?, readingID = "", wrapping = Set<String>()
+    private var reading: Task<Void, Never>?, readingID = "", readingP = 0.0, wrapping = Set<String>(), tried = Set<String>()
 
     static let folder: URL = {
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Voice", isDirectory: true)
@@ -52,16 +54,18 @@ final class VoiceNotes {
         case "stop": return ["note": await stop().map(Self.dict) ?? NSNull()]
         case "mark": mark()
         case "state": return state()
-        case "list": rescue(); return ["list": all().map(Self.dict), "state": state()]
+        case "list": wake(); rescue(); better(); return ["list": all().map(Self.dict), "state": state()]
+        case "dataGet": wake(); HaasStore.shared.get()
+        case "dataCut": HaasStore.shared.remove()
         case "patch":
             if var n = read(id) { if let t = m["title"] as? String { n.title = String(t.prefix(80)) }; write(n) }
             if note?.id == id, let t = m["title"] as? String { note?.title = String(t.prefix(80)) }
         case "delete":
             guard note?.id != id, let n = read(id) else { return [:] }
-            if readingID == id { reading?.cancel() }
+            if readingID == id { reading?.cancel(); readingID = "" }
             for f in [n.file, id + ".json"] { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(f)) }
         case "url": if let n = read(id) { return ["path": Self.folder.appendingPathComponent(n.file).absoluteString] }
-        case "read": if let n = read(id), note == nil { again(n) }
+        case "read": if let n = read(id), note == nil { tried.remove(id); again(n) }
         case "share": share(id, audio: (m["audio"] as? NSNumber)?.boolValue ?? false)
         default: break
         }
@@ -69,29 +73,58 @@ final class VoiceNotes {
     }
 
     private func state() -> [String: Any] {
-        guard let n = note else { return ["on": false, "reading": readingID] }
-        return ["on": true, "paused": paused, "note": Self.dict(n), "live": live, "why": why, "sec": sink?.seconds ?? n.len]
+        guard let n = note else { return ["on": false, "reading": readingID, "readingP": readingP, "data": HaasStore.shared.state()] }
+        return ["on": true, "paused": paused, "note": Self.dict(n), "live": live, "why": why, "data": HaasStore.shared.state(), "sec": sink?.seconds ?? n.len]
     }
+
+    /// 聞き取りの準備：受け取りの続きと、Apple の新しい聞き取りを入れておくこと
+    private var woke = false
+    private func wake() {
+        let s = HaasStore.shared
+        s.changed = { [weak self] in
+            guard let self else { return }
+            self.tell?(["k": "data", "data": s.state()])
+            if s.step == "ready" { self.tried = []; self.better() }
+        }
+        if woke { return }
+        woke = true
+        s.wake()
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), !HaasStore.ready { Task { if await LongEar.ready(), self.note == nil { self.better() } } }
+        #endif
+    }
+
+    /// 前の聞き取りで文字にしたものを、いま使えるいちばんよいもので読みなおす。新しいものから1つずつ
+    private func better() {
+        guard note == nil, readingID.isEmpty else { return }
+        Task {
+            let k = await Ear.best()
+            guard note == nil, readingID.isEmpty, let n = all().first(where: { $0.file.hasSuffix(".m4a") && !tried.contains($0.id) && (Self.rank($0.by) < Self.rank(k) || $0.text == "part") }) else { return }
+            again(n)
+        }
+    }
+    private static func rank(_ s: String?) -> Int { s == "haas" ? 3 : s == "long" ? 2 : s == "old" ? 1 : s == nil ? 1 : 0 }
 
     // MARK: - 録る
 
     private func start(title: String) async -> [String: Any] {
         if note != nil { return state() }
         guard await AVAudioApplication.requestRecordPermission() else { return ["err": "mic"] }
-        reading?.cancel()
+        reading?.cancel(); readingID = ""
         let now = Date(), f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss"
         let id = f.string(from: now) + "-" + String(UUID().uuidString.prefix(4)).lowercased()
         var n = Note(id: id, title: title, at: now.timeIntervalSince1970 * 1000, len: 0, file: id + ".aac", lines: [], marks: [], text: "part")
         do {
             let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP, .defaultToSpeaker])
+            try s.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP, .defaultToSpeaker])
             try s.setActive(true)
             let e = AVAudioEngine(), form = e.inputNode.outputFormat(forBus: 0)
             guard form.sampleRate > 0, form.channelCount > 0 else { throw NSError(domain: "voice", code: 1) }
             let k = try Sink(Self.folder.appendingPathComponent(n.file))
             let ear = await Ear.open { [weak self] line, final in self?.heard(line, final) }
             if ear == nil { n.text = "none" }
+            n.by = ear?.name
             k.ear = ear
             sink = k; self.ear = ear; engine = e; note = n; paused = false; live = ""; why = ""; saved = 0
             Self.busy = true
@@ -168,7 +201,8 @@ final class VoiceNotes {
         note?.len = k.seconds
         await ear?.finish()
         guard var n = note else { return nil }
-        if ear != nil { n.text = ear?.failed == true ? "part" : "ok" }
+        // Haas は、録り終えてから頭から読みなおす（つづきの文がわかるぶん、録りながらより正しい）
+        if ear != nil { n.text = ear?.failed == true || ear is FineEar ? "part" : "ok" }
         ear = nil; sink = nil; note = nil; live = ""; paused = false
         Self.busy = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -207,18 +241,32 @@ final class VoiceNotes {
 
     /// 録り終えた音から、文字にしなおす（画面を消しているあいだに止まったときなど）
     private func again(_ n: Note) {
-        reading?.cancel(); readingID = n.id
+        reading?.cancel(); readingID = n.id; readingP = 0; tried.insert(n.id)
         reading = Task { [weak self] in
-            let r = await Ear.whole(Self.folder.appendingPathComponent(n.file))
+            var bg = UIBackgroundTaskIdentifier.invalid
+            bg = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(bg); bg = .invalid }
+            let u = Self.folder.appendingPathComponent(n.file)
+            var got: ([Line], String)?
+            if HaasStore.ready {
+                let r = try? await Haas.whole(u) { p in self?.passed(n.id, p) }
+                if let r { got = (r, "haas") }
+            }
+            if got == nil, !Task.isCancelled { got = await Ear.whole(u) }
+            if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
             guard let self else { return }
             if !Task.isCancelled, var m = self.read(n.id) {
-                if let r { m.lines = r; m.text = "ok" } else { m.text = m.lines.isEmpty ? "none" : "part" }
+                if let got { m.lines = got.0; m.by = got.1; m.text = "ok" } else { m.text = m.lines.isEmpty ? "none" : "part" }
                 self.write(m)
             }
-            if self.readingID == n.id { self.readingID = "" }
+            if self.readingID == n.id, !Task.isCancelled { self.readingID = ""; self.better() }
             self.tell?(["k": "list"])
         }
         tell?(["k": "list"])
+    }
+    private func passed(_ id: String, _ p: Double) {
+        guard readingID == id else { return }
+        readingP = p
+        tell?(["k": "read", "id": id, "p": p])
     }
 
     // MARK: - しまう
@@ -311,11 +359,21 @@ final class VoiceNotes {
 class Ear: @unchecked Sendable {
     typealias Got = @MainActor ([VoiceNotes.Line], Bool) -> Void
     var failed = false
+    var name: String { self is FineEar ? "haas" : self is OldEar ? "old" : "long" }
+    /// いま使えるいちばんよいもの
+    static func best() async -> String {
+        if HaasStore.ready { return "haas" }
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), await LongEar.here() { return "long" }
+        #endif
+        return "old"
+    }
     func feed(_ b: AVAudioPCMBuffer) {}
     func finish() async {}
     func cancel() {}
 
-    static func open(_ got: @escaping Got) async -> Ear? {
+    static func open(_ got: @escaping Got, plain: Bool = false) async -> Ear? {
+        if !plain, HaasStore.ready { return FineEar(got) }
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), let e = await LongEar.make(got) { return e }
         #endif
@@ -323,9 +381,9 @@ class Ear: @unchecked Sendable {
     }
 
     /// ファイルを頭から読んで、ぜんぶ文字にする
-    static func whole(_ u: URL) async -> [VoiceNotes.Line]? {
+    static func whole(_ u: URL) async -> ([VoiceNotes.Line], String)? {
         let box = await MainActor.run { Box() }
-        guard let f = try? AVAudioFile(forReading: u), let e = await open({ l, final in if final { box.lines += l } }) else { return nil }
+        guard let f = try? AVAudioFile(forReading: u), let e = await open({ l, final in if final { box.lines += l } }, plain: true) else { return nil }
         while f.framePosition < f.length, !Task.isCancelled {
             guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 16384), (try? f.read(into: b)) != nil, b.frameLength > 0 else { break }
             e.feed(b)
@@ -333,7 +391,7 @@ class Ear: @unchecked Sendable {
         }
         if Task.isCancelled { e.cancel(); return nil }
         await e.finish()
-        return await MainActor.run { e.failed && box.lines.isEmpty ? nil : box.lines }
+        return await MainActor.run { e.failed && box.lines.isEmpty ? nil : (box.lines, e.name) }
     }
     @MainActor final class Box { var lines: [VoiceNotes.Line] = [] }
 
@@ -358,15 +416,24 @@ final class LongEar: Ear, @unchecked Sendable {
     private let analyzer: SpeechAnalyzer, form: AVAudioFormat, go: AsyncStream<AnalyzerInput>.Continuation
     private var task: Task<Void, Never>?, conv: AVAudioConverter?, from: AVAudioFormat?
 
+    private static func module() async -> SpeechTranscriber? {
+        guard SpeechTranscriber.isAvailable, let loc = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ja-JP")) else { return nil }
+        return SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])
+    }
+    static func here() async -> Bool { guard let t = await module() else { return false }; return await AssetInventory.status(forModules: [t]) == .installed }
+    /// 日本語の聞き取りに使うものを、録音より前に Apple から入れておく
+    static func ready() async -> Bool {
+        guard let t = await module() else { return false }
+        if await AssetInventory.status(forModules: [t]) == .installed { return true }
+        guard let r = try? await AssetInventory.assetInstallationRequest(supporting: [t]) else { return false }
+        return (try? await r.downloadAndInstall()) != nil
+    }
+
     static func make(_ got: @escaping Got) async -> Ear? {
         guard SpeechTranscriber.isAvailable, let loc = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ja-JP")) else { return nil }
         let t = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])
-        // はじめの1回だけ、日本語の聞き取りに使うものを Apple から入れる。入るまでは前からある聞き取りを使う
-        if await AssetInventory.status(forModules: [t]) != .installed {
-            guard let r = try? await AssetInventory.assetInstallationRequest(supporting: [t]) else { return nil }
-            Task.detached { try? await r.downloadAndInstall() }
-            return nil
-        }
+        // まだ入っていないときは、前からある聞き取りを使う（入れるのは ready()）
+        guard await AssetInventory.status(forModules: [t]) == .installed else { return nil }
         guard let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { return nil }
         let (s, c) = AsyncStream<AnalyzerInput>.makeStream(), a = SpeechAnalyzer(modules: [t]), e = LongEar(a, f, c)
         e.task = Task {

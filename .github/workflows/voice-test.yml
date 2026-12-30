@@ -4,15 +4,19 @@ permissions: { contents: read }
 jobs:
   t:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src; cp native/hibi-llm/ios/Sources/HibiLLMPlugin/VoiceNotes.swift W/src/; cat scripts/voice-test/hook.swift >> W/src/VoiceNotes.swift; cp scripts/voice-test/App.swift W/src/; cp scripts/voice-test/project.yml W/
-          say -v Kyoko -o W/t.aiff "弦の長さを半分にすると、音はちょうど一オクターブ高くなります。ここは試験に出します。" || say -o W/t.aiff "one two three"
-          afconvert -f WAVE -d LEI16@48000 W/t.aiff W/src/talk.wav
+          mkdir -p W/src; cp native/hibi-llm/ios/Sources/HibiLLMPlugin/VoiceNotes.swift W/src/; cp native/hibi-llm/ios/Sources/HibiLLMPlugin/HaasEar.swift W/src/; cat scripts/voice-test/hook.swift >> W/src/VoiceNotes.swift; cp scripts/voice-test/App.swift W/src/; cp scripts/voice-test/project.yml W/
+          say -v Kyoko -o W/1.aiff "弦の長さを半分にすると、音はちょうど一オクターブ高くなります。ここは試験に出します。三分の二にすると、五度上の音です。"
+          say -v Kyoko -o W/2.aiff "来週の火曜日は、午後三時から会議があります。資料は、前の日までに共有フォルダへ入れてください。参加できない人は、早めに連絡をお願いします。"
+          say -v Kyoko -r 260 -o W/3.aiff "えっと、昨日ね、新宿の駅前で友だちに会って、それから一緒にご飯を食べたんだけど、そのお店がすごくおいしくて、また行きたいなって思ってるんだよね。"
+          T="光合成は、植物が光のエネルギーを使って、二酸化炭素と水から糖を作るはたらきです。葉緑体の中で行われます。このとき、酸素が外に出ます。昼は光合成がさかんですが、夜は呼吸だけになります。では、教科書の四十二ページを開いてください。"
+          say -v Kyoko -o W/4.aiff "$T $T $T $T"
+          for i in 1 2 3 4; do afconvert -f WAVE -d LEI16@48000 W/$i.aiff W/src/talk$i.wav; done
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
@@ -23,5 +27,5 @@ jobs:
           xcrun simctl bootstatus $D -b > /dev/null; xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Voice.app
           for s in microphone speech-recognition; do xcrun simctl privacy $D grant $s test.voice || true; done
           xcrun simctl launch $D test.voice; F=$(xcrun simctl get_app_container $D test.voice data)/Documents/log.txt
-          for i in $(seq 1 60); do sleep 3; grep -q DONE $F 2>/dev/null && break; done; sed 's/^/TEST /' $F
+          for i in $(seq 1 400); do sleep 3; grep -q DONE $F 2>/dev/null && break; done; sed 's/^/TEST /' $F
           for f in ~/Library/Logs/DiagnosticReports/Voice*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
