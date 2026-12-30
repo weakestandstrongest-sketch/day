@@ -565,6 +565,26 @@ enum EdgeApps {
         return h
     }()
 
+    /// 天気（Sky/）
+    static let sky: EdgeAppHost = {
+        weak var me: EdgeAppHost?
+        let h = EdgeAppHost { SkyHost.make() }
+        me = h
+        h.name = "weather"; h.dark = true
+        h.back = { SkyHost.model?.back() ?? false }
+        h.onQuit = { SkyHost.quit() }
+        h.restful = 900
+        h.onChange = { open in
+            guard let m = SkyHost.model else { return }
+            if open {
+                m.alone = HibiNav.shared.extra == 0 // 3つのボタンが出ていないところ（カレンダー）から開いた
+                m.close = { me?.close(to: SkyHost.from) }
+            }
+            m.show(open)
+        }
+        return h
+    }()
+
     /// Jam（リポジトリ communication のウェブアプリ）
     static let jam = named("jam", withBar(EdgeAppHost { EdgeWebController.jam }, EdgeWebController.jam), EdgeWebController.jam)
 
@@ -587,6 +607,7 @@ enum EdgeApps {
         case "jam": jam
         case "gyoukai": gyoukai
         case "drive": drive
+        case "weather": sky
         default: nil
         }
     }

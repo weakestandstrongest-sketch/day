@@ -7964,7 +7964,7 @@ const HM_APPS = {
   alarm: { n: 'アラーム', c: '#f0a03c' },
   calc: { n: '計算機', c: '#5a5f6a' },
   settings: { n: '設定', c: '#7d8590' },
-  weather: { n: '天気', c: '#3d8ee0' },
+  weather: { n: '天気', c: '#3d8ee0', native: NATIVE }, // アプリ版は iPhone の部品の天気（Sky/）。ブラウザ版は、これまでのシート
   heya: { n: '部屋', c: '#8a6fc8' },
   yoi: { n: 'yoi', c: '#9a86e8', native: true },
   music: { n: 'ミュージック', c: '#ff4560', native: true },
@@ -8264,7 +8264,7 @@ async function hmLaunch(k, o = {}) {
     haptic('light'); hmPush(k); hmNat = k;
     // yoi：アイコンの月がそのまま空へ浮かぶので、元の絵は空におおわれるまで隠しておく（MoonOpen.swift）
     const mi = k === 'yoi' && hmEl && $('.hm-a[data-k="yoi"]>i', hmEl); if (mi && !matchMedia('(prefers-reduced-motion:reduce)').matches) { mi.style.opacity = 0; setTimeout(() => { mi.style.opacity = ''; }, 800); }
-    try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents(), norikae: nkBase() } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
+    try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents(), norikae: nkBase() } : k === 'weather' && S.settings.wxLoc ? { place: { lat: S.settings.wxLoc.lat, lng: S.settings.wxLoc.lng, name: S.settings.wxLoc.name || '' } } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
     hmNavSync(); await new Promise(z => setTimeout(z, 480)); return;
   }
   haptic('light'); hmPush(k); hmMoving++; let el, pl = null;
@@ -8377,7 +8377,7 @@ let hmNavHash = '';
 function hmNavSync() {
   const R = document.documentElement, on = (hmOpenNow() || PH()) && hmNavOn() && !(hyOpenNow() && hyClk) && !document.querySelector('#splash:not(.out), #alRing, #lock:not([hidden]), #cam, .story, .wrap');
   R.style.setProperty('--nav-h', hmNavH() + 'px');
-  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, music: 1, watch: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
+  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, music: 1, watch: 1, weather: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
   fbSync(); const D = NATIVE && DEVP(); if (!D || !D.navSet) return;
   R.classList.add('hm-nnav');
   const s = { on, light, height: hmNavH(), clock: on && !hmNat ? (light ? 'dark' : 'light') : '' }, h = JSON.stringify(s); if (h === hmNavHash) return; hmNavHash = h;
@@ -8393,6 +8393,8 @@ if (NATIVE) setTimeout(() => {
       if (e.do === 'nk' && e.to) hmRun(async () => { if (hmNat) await hmLeave(); await hmLaunch('norikae', { q: { from: e.from, to: e.to, date: e.date, time: e.time, type: e.type } }); });
       if (e.do === 'add' && nkRouteOk(e.route)) { const ev = nkRouteEvent(e.route); if (!S.events.some(x => x.route && x.date === ev.date && x.start === ev.start && x.title === ev.title)) { S.events.push(ev); save(); if (!stack.length) render(); } }
     });
+    // 天気アプリで現在地がわかった：カレンダー右上の天気も、同じ場所にする
+    D.addListener('sky', e => { if (!e || !isFinite(e.lat) || !isFinite(e.lng)) return; S.settings.wxLoc = { at: Date.now(), lat: +e.lat, lng: +e.lng, name: String(e.name || '') }; save(true); wxFetch(true).then(updWxBtn).catch(() => {}); });
     D.addListener('edge', e => { if (!e || !e.app) return; if (e.open) { hmNat = e.app; if (PH() && HM_APPS[e.app]) hmPush(e.app); } else if (hmNat === e.app) hmNat = null; hmNavSync(); });
   } catch (e) {}
 }, 900);
@@ -8643,7 +8645,7 @@ function fbPress(k) {
       if (k === 'recents' && hmRecEl) return hmRecClose();
       fbClear(); const top = hmTop(); fbUnder(!!top || k === 'recents'); if (top) await hmLeave(true); if (k === 'recents') hmRecOpen(null); return;
     }
-    if (k === 'weather') { if (hmNat) await fbBase(); if (!topSheet() || topSheet().dataset.kind !== 'wx') ACT.weather(); return; }
+    if (k === 'weather') { if (HM_APPS.weather.native) return fbLaunch(k); if (hmNat) await fbBase(); if (!topSheet() || topSheet().dataset.kind !== 'wx') ACT.weather(); return; }
     await fbBase();
     if (TABDEF.some(x => x[0] === k)) { if (st.tab !== k) ACT.tab({ dataset: { tab: k } }); }
     else if (k === 'newEntry') openEntry(null, todayISO());
@@ -12253,7 +12255,9 @@ const ACT = {
   lockOff: () => showLock('verify', () => { S.settings.lock = { on: false }; save(); rerenderSettings(); toast('ロックをやめました'); }),
   lockDelay: t => { S.settings.lock = Object.assign({}, LK(), { delay: +t.dataset.k }); save(); topSheet().querySelectorAll('[data-act="lockDelay"]').forEach(b => b.setAttribute('aria-pressed', b === t)); },
   wrapped: t => openWrapped(+t.dataset.y),
-  weather: () => { const sh = openSheet(wxSheet(), 'full'); sh.dataset.kind = 'wx'; if (S.settings.wxLoc && !inFrame) { setTimeout(drawRadar, 60); wxFetch().then(rerenderWx).catch(() => rerenderKind('wx', wxSheet)); } },
+  weather: t => {
+    if (HM_APPS.weather.native && DEVP() && DEVP().edgeOpen) { const b = t && t.getBoundingClientRect ? t.getBoundingClientRect() : null; return void hmRun(() => hmTop() === 'weather' ? 0 : hmLaunch('weather', b && b.width ? { rect: { x: b.left, y: b.top, w: b.width, h: b.height } } : {})); }
+    const sh = openSheet(wxSheet(), 'full'); sh.dataset.kind = 'wx'; if (S.settings.wxLoc && !inFrame) { setTimeout(drawRadar, 60); wxFetch().then(rerenderWx).catch(() => rerenderKind('wx', wxSheet)); } },
   wxLocate: t => { t.disabled = true; wxLocate().then(() => { rerenderKind('wx', wxSheet); return wxFetch(true); }).then(() => { rerenderWx(); updWxBtn(); S.settings.wxFill = ''; wxBackfill(); }).catch(e => { t.disabled = false; if (e && e.message === 'data' || wxErr) rerenderKind('wx', wxSheet); else toast(`位置情報を使えませんでした。iPhoneの「設定 → ${NATIVE ? 'ひび手帳' : 'Safari'} → 位置情報」を確認してください`); }); },
   wxReload: () => { wxFetch(true).then(rerenderWx).catch(() => rerenderKind('wx', wxSheet)); },
   radarPlay: t => { if (!RAD) return; if (RAD.timer) { radarStop(); return; } t.innerHTML = ico('pause'); RAD.timer = setInterval(() => radarShow((RAD.idx + 1) % RAD.frames.length), 650); },
