@@ -902,6 +902,7 @@ html.al-drag #alShade{transition:none}
 .sheet.full{height:calc(100% - 24px - env(safe-area-inset-top,0px))}
 .sheet.mn{display:flex;flex-direction:column;padding:0 14px}
 .sheet.mna{--bg:#000;--accent:#f3f2ef;padding-left:0;padding-right:0;background:#000!important;color:#f3f2ef;color-scheme:dark}
+.sheet.hmf.bare.mna{padding-top:0}
 .sheet.mna>.sh-bar{padding-left:18px;padding-right:18px}
 .mn-frame{flex:1;min-height:0;width:100%;border:0;border-radius:0 0 22px 22px;background:var(--bg)}
 .sheet.small{max-width:460px;border-radius:24px;margin:0 12px calc(16px + var(--sab,env(safe-area-inset-bottom,0px)));padding-bottom:16px}
@@ -6412,7 +6413,7 @@ function rtAltApply(x) {
 const mainichiURL = () => new URL(NATIVE ? 'hibi2/index.html?tab=ai&embed=1' : '../hibi2/?tab=ai&embed=1', location.href.split(/[?#]/)[0]).href;
 function openMainichi() {
   openSheet(`<div class="sh-bar"><span></span><b>AI</b><button class="r" data-act="close">閉じる</button></div><iframe class="mn-frame" title="まいにちのAI" src="${esc(mainichiURL() + (hmNavOn() ? '&nb=1' : ''))}"></iframe>`, 'full mn mna');
-  topSheet()._light = false; hmNavSync(); // いつも黒い画面なので、下の3つのボタンは白
+  const sh = topSheet(); sh._light = false; apBare(sh); $('.mn-frame', sh).addEventListener('load', () => edgeTell(sh)); hmNavSync(); // いつも黒い画面なので、下の3つのボタンは白
 }
 
 /* ================= leave time: when to set off for a plan with a destination station ================= */
@@ -7293,7 +7294,7 @@ function nbAppFrame(src) { for (const [k, sel] of Object.entries(NB_APPS)) { con
 // 相手が「上のあき」を受けとれたら（hibi:edge-ok）時計の下まで広げる。返事がない古い版のときは、時計のぶんだけあけておく
 const apBare = sh => { if (PH()) sh.classList.add('hmf', 'bare'); };
 function edgeTell(sh) {
-  const f = sh && sh.classList.contains('bare') && NB_APPS[sh.dataset.kind] && $(NB_APPS[sh.dataset.kind], sh); if (!f) return;
+  const f = sh && sh.classList.contains('bare') && (sh.classList.contains('mna') ? $('.mn-frame', sh) : NB_APPS[sh.dataset.kind] && $(NB_APPS[sh.dataset.kind], sh)); if (!f) return;
   const p = document.createElement('div'); p.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)'; document.body.append(p); const top = parseFloat(getComputedStyle(p).paddingTop) || 0; p.remove();
   try { f.contentWindow.postMessage({ type: 'hibi:edge', top }, '*'); } catch (e) {}
 }
@@ -14370,10 +14371,11 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v343';
+const APP_VER = 'hibi-v344';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.28.0';
+const HIBI_VERSION = '3.29.0';
 const HIBI_CHANGES = [
+  'まいにちのAI：送ると谷がはじけて、銀河をまとったブラックホールと光の海になり、画面の上に色の光が広がります。答えが来るともう一度はじけて、書き終わると黒い画面に答えだけが残ります。',
   'まいにちのAI：画面を作りなおしました。黒い画面に、光の粒で描いた夜の谷が7種類、開くたびに変わります。送ると粒がほどけ、答えが来るとまた谷に戻ります。上のモデル名を押すとAIを選べて、左上から前の会話に戻れます。',
   'tsumugi：聞き取りを大きく見直しました。一覧の「もっと正確に聞き取る」で「入れる」を押すと、日本語専用の聞き取り（622MB・1回だけ）が入ります。録り終えると頭から読みなおし、前の録音も順に読みなおします。文字にするのは、これまでどおりiPhoneの中だけです。「えー」などは省いて書きます。',
   'tsumugi：イヤホンをつないでいても、iPhoneのマイクで録るようにしました（電話用の音質になって、聞き取りにくくなるのを防ぐため）。',
