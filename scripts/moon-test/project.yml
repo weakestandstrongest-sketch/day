@@ -7,5 +7,13 @@ targets:
     platform: iOS
     sources: [src, { path: public, type: folder }]
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.moon.ui, INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: test, INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight, INFOPLIST_KEY_UILaunchScreen_Generation: "YES", INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES" } }
+  MoonUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [tests]
+    dependencies: [{ target: Moon }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.moon.uitests } }
 schemes:
-  Moon: { build: { targets: { Moon: all } } }
+  Moon:
+    build: { targets: { Moon: all, MoonUITests: [test] } }
+    test: { targets: [MoonUITests] }
