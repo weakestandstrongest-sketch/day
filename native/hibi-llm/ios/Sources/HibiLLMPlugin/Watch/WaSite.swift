@@ -55,6 +55,7 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
         if web.url == nil { go(place.url) }
     }
 
+    func shut() { watching = []; web.stopLoading(); web.navigationDelegate = nil; web.uiDelegate = nil; web.removeFromSuperview() }
     func go(_ url: URL) { web.load(URLRequest(url: url)) }
 
     /// もう一度押したとき：上へ戻る。いちばん上なら最初のページへ

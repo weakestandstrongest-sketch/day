@@ -8348,12 +8348,24 @@ function hmRecOpen(from) {
   const up = () => { if (!d) return; const { c, dy, t, on } = d; d = null; if (!on) return; c._drag = Date.now(); c.style.transition = '';
     if (dy < -110 || (dy < -30 && -dy / Math.max(1, Date.now() - t) > .5)) { c.style.transform = 'translateY(-90vh)'; c.style.opacity = 0; hmForget(c.dataset.k); setTimeout(() => { c.remove(); if (!hmRecent.length) hmRecClose(); }, 220); } else c.style.transform = ''; };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  el.addEventListener('click', e => { if (e.target.closest('.hm-rx')) { for (const k of [...hmRecent]) hmForget(k); return hmRecClose(); } const c = e.target.closest('.hm-rc'); if (c) { if (Date.now() - (c._drag || 0) > 350) hmRun(() => hmRecPick(c.dataset.k)); } else hmRecClose(); });
+  el.addEventListener('click', e => { if (e.target.closest('.hm-rx')) { const L = [...hmRecent]; haptic('light'); hmRecClose(); hmForgetAll(L); return; } const c = e.target.closest('.hm-rc'); if (c) { if (Date.now() - (c._drag || 0) > 350) hmRun(() => hmRecPick(c.dataset.k)); } else hmRecClose(); });
   requestAnimationFrame(() => el.classList.add('in')); hmNavSync();
 }
-// 一覧から消す。このページの中のアプリは、中身も終わらせる（次は最初から）
-function hmForget(k) {
+// すべて消す：先に一覧を閉じてから、裏でひとつずつ終わらせる（まとめて片づけると、押したあと画面が止まる）。鳴っている曲は止めない
+function hmForgetAll(L) {
+  hmQuit(L.filter(k => HM_APPS[k] && HM_APPS[k].native), true); hmRecent = hmRecent.filter(k => !L.includes(k)); try { localStorage.setItem('hibi.recent', JSON.stringify(hmRecent)); } catch (e) {}
+  let i = 0; const next = () => { const k = L[i++]; if (k === undefined) return; if (hmTop() !== k) hmForget(k, true); setTimeout(next, 50); }; setTimeout(next, 260);
+}
+function hmQuit(apps, keep) { const D = NATIVE && DEVP(); if (apps.length && D && D.edgeQuit) D.edgeQuit({ apps, keep: !!keep }).catch(() => {}); }
+// iPhone のメモリが足りないとき：しまってあるアプリの中身を片づける
+function hmLow() { for (const k of Object.keys(HM_PANES)) { const p = HM_PANES[k]; if (p.el && p.el() && !p.open()) hmDrop(k); } }
+// 一覧から消す。中身も終わらせる（次は最初から）
+function hmForget(k, all) {
+  if (!all && HM_APPS[k] && HM_APPS[k].native) hmQuit([k]);
   hmRecent = hmRecent.filter(x => x !== k); delete hmShots[k]; try { localStorage.setItem('hibi.recent', JSON.stringify(hmRecent)); } catch (e) {}
+  hmDrop(k);
+}
+function hmDrop(k) {
   const p = HM_PANES[k]; if (!p || !p.el() || p.open()) return;
   p.el().remove(); if (k === 'pdf') pdEl = null; else if (k === 'camera') kmEl = null; else if (k === 'mathspace') ksEl = null; else if (k === 'tuner') tnEl = null; else if (k === 'kou') asEl = null; else if (k === 'one') itiEl = null; else if (k === 'heya') hyEl = null;
 }
@@ -8375,6 +8387,7 @@ if (NATIVE) setTimeout(() => {
   const D = DEVP(); if (!D) return;
   try {
     D.addListener('nav', e => hmNavPress(e.key, e.shot ? 'data:image/jpeg;base64,' + e.shot : ''));
+    D.addListener('lowmem', hmLow);
     // ドライブの「電車・バス」から：乗換案内を開く・経路を予定に入れる
     D.addListener('drive', e => {
       if (e.do === 'nk' && e.to) hmRun(async () => { if (hmNat) await hmLeave(); await hmLaunch('norikae', { q: { from: e.from, to: e.to, date: e.date, time: e.time, type: e.type } }); });

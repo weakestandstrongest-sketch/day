@@ -11,7 +11,43 @@ import WebKit
 /// 位置は、経路と検索のために Apple へ、電車・バスを調べるときだけ自分の乗換案内へ送る。道の形のために国土地理院へ、そのあたりの場所を問い合わせる。
 @MainActor
 final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, MKMapViewDelegate, CLLocationManagerDelegate {
-    static let shared = DriveController()
+    private static var one: DriveController?
+    static var shared: DriveController {
+        if let one { return one }
+        let d = DriveController()
+        one = d
+        return d
+    }
+    /// 案内の途中か
+    static var guiding: Bool { one?.active != nil }
+    /// 終わらせる：ページと地図を手放す（次に開くと作り直す。停めた場所などは保存してある）
+    static func drop() {
+        guard let d = one else { return }
+        one = nil
+        d.shown(false)
+        d.riding?.cancel(); d.searching?.cancel(); d.directing?.cancel()
+        if d.isViewLoaded {
+            d.web.stopLoading()
+            d.web.configuration.userContentController.removeAllScriptMessageHandlers()
+            d.web.navigationDelegate = nil
+            d.web.removeFromSuperview()
+            d.map.delegate = nil
+            d.map.removeOverlays(d.map.overlays)
+            d.map.removeFromSuperview()
+        }
+        d.manager.delegate = nil
+    }
+    /// ミュージックを終わらせたとき：地図の上の板も作り直せるようにする
+    static func dropTune() {
+        guard let d = one, let box = d.tuneBox else { return }
+        if d.tune.open { d.closeTune() }
+        for c in d.children where c.view.isDescendant(of: box) { c.willMove(toParent: nil); c.view.removeFromSuperview(); c.removeFromParent() }
+        box.removeFromSuperview()
+        (d.view as? DriveRoot)?.tune = nil
+        d.tuneBox = nil
+    }
+    /// 上にミュージックが重なっている：見えないので、地図を動かさない
+    private var covered = false
 
     private let map = MKMapView()
     private var web: WKWebView!
@@ -96,7 +132,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(files, forURLScheme: DriveFiles.scheme)
-        config.userContentController.add(self, name: "drive")
+        config.userContentController.add(MuWeakHandler(self), name: "drive")
         web = WKWebView(frame: root.bounds, configuration: config)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
@@ -169,7 +205,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
 
     private func press(_ k: String) {
         if k == "open" { return openTune() }
-        if k == "full" { closeTune(); openMusic?(); sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
+        if k == "full" { closeTune(); openMusic?(); covered = true; sight.set(on: false, preview: false, side: side); send("shown", ["on": false]); HibiNav.shared.coverStyle = .unspecified } else { MuHost.press(k); tellMusic(force: false) }
     }
 
     private func openTune() {
@@ -245,6 +281,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 出た・しまわれた（EdgeAppHost から）
     func shown(_ v: Bool) {
         on = v
+        if covered { covered = false; if v { place3D(animated: false) } }
         paint()
         awake()
         ticker?.invalidate(); ticker = nil
@@ -467,7 +504,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     }
 
     private func place3D(animated: Bool) {
-        guard mapOn, puck.placed || focus != nil else { return }
+        guard mapOn, !covered, puck.placed || focus != nil else { return }
         if !routes.isEmpty || aiming { return overview(animated: animated) }
         if let focus { return map.setCamera(MKMapCamera(lookingAtCenter: focus, fromDistance: focusFar, pitch: 0, heading: 0), animated: true) }
         guard following else { return }
