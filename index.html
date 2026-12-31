@@ -426,12 +426,12 @@ html.cam-thru #camApp,html.cam-thru #camApp iframe{background:transparent;box-sh
 #ksApp .ks-edge{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:2;touch-action:none}
 
 /* ---- 写真をPDFに：カメラを出した状態で、もう一度右端から左へスワイプ。右から出て、左端から右へでカメラに戻る */
-#pdApp{position:fixed;inset:0;z-index:97;background:var(--bg);transform:translateX(calc((1 - var(--dp,0)) * 100%));box-shadow:0 0 36px rgba(0,0,0,.35);
+#pdApp{position:fixed;inset:0;z-index:97;background:#000;transform:translateX(calc((1 - var(--dp,0)) * 100%));box-shadow:0 0 36px rgba(0,0,0,.35);
   transition:transform .42s cubic-bezier(.32,.72,0,1);visibility:hidden}
 #pdApp.on{visibility:visible}
 #pdApp.open{--dp:1}
 #pdApp.drag{transition:none}
-#pdApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);display:block}
+#pdApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block}
 #pdApp .pd-edge{position:absolute;left:0;top:0;bottom:0;width:22px;z-index:2;touch-action:none}
 
 /* ---- 部屋（heya/）：アラームの左端から。右端から左へで戻る */
@@ -7411,7 +7411,7 @@ function nbState0() {
   const base = { tint: cssHex(r.getPropertyValue('--accent')), fabInk: cssHex(r.getPropertyValue('--accent-ink')), scheme: S.settings.theme === 'light' || S.settings.theme === 'dark' ? S.settings.theme : '' };
   const top = nbTop(), other = document.documentElement.classList.contains('al-on') || !!document.querySelector('#splash:not(.out), #alRing, #cam, .wrap, .story, #lock:not([hidden]), #camApp.on') || (document.documentElement.classList.contains('calc-on') && !hmOn()); // 起動のアニメーション中も出さない
   // Mathspace・写真をPDFに：画面いっぱいに開くので、下のバーは出さない（計算機の上にかぶっていた）。ガラスはいつも暗いほう
-  if (document.querySelector('#ksApp.on, #pdApp.on, #knApp.on, #tqApp.on, #rcApp.on, #mpApp.on')) return { ...base, tabs: [], selected: '', fab: 'plus', fabLabel: '', fabShown: false, hidden: true, scheme: document.querySelector('#ksApp.on, #knApp.on, #tqApp.on') || mpOpenNow() && !mpLight ? 'dark' : base.scheme };
+  if (document.querySelector('#ksApp.on, #pdApp.on, #knApp.on, #tqApp.on, #rcApp.on, #mpApp.on')) return { ...base, tabs: [], selected: '', fab: 'plus', fabLabel: '', fabShown: false, hidden: true, scheme: document.querySelector('#ksApp.on, #pdApp.on, #knApp.on, #tqApp.on') || mpOpenNow() && !mpLight ? 'dark' : base.scheme };
   // 候 KŌ（タイムラインでアラームのあと、左端から）：開いているあいだは「候・遊」のタブ。出入りのとちゅうは隠す
   if (typeof asEl !== 'undefined' && asEl && asEl.classList.contains('on')) {
     const bb = asOpenNow() && !asEl.classList.contains('drag') ? byBar() : null;
@@ -7785,24 +7785,8 @@ function pdPane() {
   pdEl.querySelector('.pd-edge').addEventListener('touchstart', e => { if (!pdOpenNow()) return; pdSw = { x: e.touches[0].clientX, y: e.touches[0].clientY, close: true, on: false, dx: 0 }; }, { passive: true });
   return pdEl;
 }
-// ひび手帳と同じ見た目（ライト・ダーク・モノクロ）と、上下のあき
-function pdFit() {
-  let d = null; try { d = pdEl.querySelector('iframe').contentDocument; } catch (e) {} if (!d || !d.documentElement) return;
-  hibiFrameFit(d);
-  const h = d.documentElement, th = document.documentElement.dataset.theme;
-  if (th) h.dataset.theme = th; else delete h.dataset.theme;
-  h.classList.toggle('mono', MONO());
-  // Liquid Glass：ページの ↑・↓・ゴミ箱は丸いガラス、「PDFを作って保存・送る」は色つきのガラスのカプセル
-  // （「写真を選ぶ」は、指で直接押さないと iPhone が写真を選ぶ画面を出さないので、そのまま）
-  const PD_SYM = { '上へ': 'chevron.up', '下へ': 'chevron.down', '削除': 'trash' };
-  const mark = () => {
-    for (const b of d.querySelectorAll('#list .ops button')) { const sym = PD_SYM[b.getAttribute('aria-label')]; if (sym && b.dataset.glass !== sym) b.dataset.glass = sym; }
-    const sh = d.getElementById('share'); if (sh && sh.dataset.glass == null) { sh.dataset.glass = 'square.and.arrow.up'; sh.dataset.glassTitle = 'PDFを作って保存・送る'; sh.dataset.glassTint = '--accent'; }
-    glKick();
-  };
-  if (!d.__hibiObs) { d.__hibiObs = new MutationObserver(mark); d.__hibiObs.observe(d.body, { subtree: true, childList: true }); }
-  mark();
-}
+// 見た目はカメラと同じ（いつも黒）。上下のあきだけ知らせる
+function pdFit() { let d = null; try { d = pdEl.querySelector('iframe').contentDocument; } catch (e) {} if (d && d.documentElement) hibiFrameFit(d); }
 // camera/（QR コード）から呼ばれる：読み取った URL をアプリ内のブラウザで開く（電話・メールなどは、そのアプリで）・コピー・ふるえ
 window.hibiOpenURL = url => {
   if (/^https?:/i.test(url)) { if (NATIVE) capOpen(url); else window.open(url, '_blank', 'noopener'); }
@@ -8595,7 +8579,7 @@ document.addEventListener('touchend', hmSwEnd, { capture: true }); document.addE
 // ---- アプリを開く・しまう。アイコンの場所から広がって、同じ場所へしまわれる
 // このページの中のアプリ（iframe）：el＝板、open＝出ているか、settle＝出す・しまう（スワイプと同じ）、v＝位置の変数
 const HM_PANES = {
-  pdf: { make: () => pdPane(), el: () => pdEl, open: () => pdOpenNow(), settle: o => pdSettle(o), v: '--dp', prep: () => pdFit() },
+  pdf: { make: () => pdPane(), el: () => pdEl, open: () => pdOpenNow(), settle: o => pdSettle(o), v: '--dp', prep: () => pdFit(), inside: w => w.pdfBack() },
   camera: { make: () => kmPane(), el: () => kmEl, open: () => kmOpenNow(), settle: o => kmSettle(o), v: '--kp', prep: () => { kmOpenedAt = Date.now(); kmTell(true); }, leave: () => { if (kmLive) { try { kmEl.querySelector('iframe').contentWindow.postMessage({ type: 'hibi:cam-still' }, location.origin); } catch (e) {} kmThru(); } } },
   one: { make: () => itiPane(), el: () => itiEl, open: () => itiOpenNow(), settle: o => { if (!o) return itiClose(); itiEl.classList.remove('drag'); itiEl.style.removeProperty('--ip'); itiFit(); setTimeout(itiReady, 30); }, v: '--ip', prep: () => itiFit(), leave: () => itiEl.classList.remove('ready'), back: d => [d.getElementById('wsClose')] },
   mathspace: { make: () => ksPane(), el: () => ksEl, open: () => ksOpenNow(), settle: o => ksSettle(o), v: '--sp', prep: () => ksFit(), back: d => ['gClose', 'grClose', 'holoClose', 'histClose'].map(i => d.getElementById(i)) },
@@ -8622,7 +8606,7 @@ function hmZoom(el, r, open) {
 }
 // そのアプリを初めて開くとき：中身を作るあいだ動きが止まって見えないように、先に同じ色の板をアイコンから広げ、
 // そのうしろで中身を作って、広がりきったら入れかえる
-const hmSeen = new Set(), HM_DARK = { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, ai: 1 };
+const hmSeen = new Set(), HM_DARK = { camera: 1, pdf: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, ai: 1 };
 function hmPlate(k, r) {
   if (hmSeen.has(k) || matchMedia('(prefers-reduced-motion:reduce)').matches) return null; hmSeen.add(k);
   const p = document.createElement('div'), n = $('#hmNav'); p.className = 'hm-plate' + (HM_DARK[k] ? ' k' : ''); n ? n.before(p) : document.body.append(p);
@@ -8765,7 +8749,7 @@ let hmNavHash = '';
 function hmNavSync() {
   const R = document.documentElement, on = (hmOpenNow() || PH()) && hmNavOn() && !(hyOpenNow() && hyClk) && !document.querySelector('#splash:not(.out), #alRing, #lock:not([hidden]), #cam, .story, .wrap');
   R.style.setProperty('--nav-h', hmNavH() + 'px');
-  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, music: 1, watch: 1, weather: 1, ai: 1 } ? false : k === 'map' ? mpLight : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
+  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, pdf: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, music: 1, watch: 1, weather: 1, ai: 1 } ? false : k === 'map' ? mpLight : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
   fbSync(); const D = NATIVE && DEVP(); if (!D || !D.navSet) return;
   R.classList.add('hm-nnav');
   const s = { on, light, height: hmNavH(), clock: on && !hmNat ? (light || k === 'kinen' && knLight && !hmRecEl ? 'dark' : 'light') : '' }, h = JSON.stringify(s); if (h === hmNavHash) return; hmNavHash = h;
@@ -14654,6 +14638,7 @@ const HIBI_CHANGES = [
   'tadori：赤いボタンで、通った道を記録できます。「たどる」で、その日の道順を動かして見られます（iPhoneのアプリ版は、画面を閉じても記録が続きます）',
   'tadori：場所を「お気に入り・行きたい・気になる」で保存できます。さがすか、地図を長押ししてください',
   'ミュージックを聴いているあいだ、tadori の街がジャケットの色に染まります。地図を見たまま、曲の操作もできます（iPhoneのアプリ版）',
+  '「写真をPDFに」を、カメラと同じデザインにしました。ページを大きく見ながら、左右に送って、回す・入れかえる・外すができます。右下のカメラから、書類をそのままスキャンして足せます（iPhoneのアプリ版）',
   'タイマーを足しました。ホーム画面から開けます。見た目は、部屋・砂時計・雨・夜明け・オーロラ・水・光の輪の7つ。砂時計は、押すとひっくり返ります。しまっても進み、時間になると知らせます',
   'Fire の動画で、右はしを2回タップすると10秒すすみ、左はしを2回タップすると10秒もどるようにしました。続けてタップすると、20秒、30秒と足していきます（iPhoneのアプリ版）',
   'Fire の短い動画に、TikTok を足しました。ショートとリールのあいだのボタンで切り替えます（iPhoneのアプリ版）',
