@@ -21,9 +21,7 @@ jobs:
       matrix:
         include:
           - { n: mt3-1.8b, u: tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf }
-          - { n: mt3-1.8b-q8, u: tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q8_0.gguf }
           - { n: mt3-7b, u: tencent/Hy-MT3-7B-GGUF/resolve/main/Hy-MT3-7B-Q4_K_M.gguf }
-          - { n: e4b-qat42, u: unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -33,4 +31,4 @@ jobs:
           chmod +x llama-server; ./llama-server -m m.gguf -c 4096 -t 4 --jinja --port 8080 > s.log 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 2; done
           (ulimit -v 4500000; timeout 60 ./llama-server -m m.gguf -c 4096 -t 4 --port 8099 2>&1 | grep -iE 'mmap|alloc|error|fail' | head -8 | sed 's/^/TEST LIM /') || true
-          python3 scripts/ai-test/ask.py ${{ matrix.n }}; grep -iE "error|unknown" s.log | head -5 | sed 's/^/TEST LOG /' || true
+          python3 scripts/ai-test/raw.py; grep -iE "error|unknown" s.log | head -5 | sed 's/^/TEST LOG /' || true
