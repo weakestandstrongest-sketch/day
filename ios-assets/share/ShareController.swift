@@ -18,9 +18,16 @@ final class ShareController: UIViewController {
 
 @MainActor
 final class ShareModel: ObservableObject {
-    @Published var url: URL?, title = "", image: UIImage?, looking = true, failed = false
-    @Published var genre = "", tags: [String] = [], memo = ""
-    @Published var genres: [String] = [], allTags: [String] = []
+    @Published var url: URL?
+    @Published var title = ""
+    @Published var image: UIImage?
+    @Published var looking = true
+    @Published var failed = false
+    @Published var genre = ""
+    @Published var tags: [String] = []
+    @Published var memo = ""
+    @Published var genres: [String] = []
+    @Published var allTags: [String] = []
     var close: () -> Void = {}
     private let store = UserDefaults.standard
     var lastGenre: String { store.string(forKey: "g") ?? "" }
@@ -82,7 +89,9 @@ final class ShareModel: ObservableObject {
 
 struct ShareSheet: View {
     @ObservedObject var model: ShareModel
-    @State private var asking = "", word = "", ask = false
+    @State private var asking = ""
+    @State private var word = ""
+    @State private var ask = false
     @FocusState private var typing: Bool
 
     var body: some View {
