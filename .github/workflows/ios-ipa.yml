@@ -16,6 +16,7 @@ on:
       - drive/**
       - kinen/**
       - timer/**
+      - map/**
       - startup/**
       - ios-assets/**
       - package.json

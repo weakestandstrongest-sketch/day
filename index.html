@@ -409,6 +409,12 @@ html.cam-thru #camApp,html.cam-thru #camApp iframe{background:transparent;box-sh
 #tqApp.open{--qp:1}
 #tqApp.drag{transition:none}
 #tqApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block}
+/* ---- 地図（行った場所）：ホーム画面から。kinen と同じ置きかた */
+#mpApp{position:fixed;inset:0;z-index:96;background:#d6dde2;transform:translateX(calc((1 - var(--mpp,0)) * 100%));transition:transform .42s cubic-bezier(.32,.72,0,1);visibility:hidden}
+#mpApp.on{visibility:visible}
+#mpApp.open{--mpp:1}
+#mpApp.drag{transition:none}
+#mpApp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#d6dde2;display:block}
 /* ---- keisanki（Mathspace）：ホーム画面から。左端から右へで戻る */
 #ksApp{position:fixed;inset:0;z-index:96;background:#000;transform:translateX(calc((1 - var(--sp,0)) * 100%));box-shadow:0 0 36px rgba(0,0,0,.35);
   transition:transform .42s cubic-bezier(.32,.72,0,1);visibility:hidden}
@@ -4506,8 +4512,17 @@ function trailPut(d, pts) {
   trails[d] = a;
 }
 function trailSave() {
-  const old = addDays(todayISO(), -TR_DAYS); for (const d of Object.keys(trails)) if (d < old) { delete trails[d]; trC.delete(d); }
-  for (;;) { try { localStorage.setItem(TR_KEY, JSON.stringify(trails)); return; } catch (e) { const ks = Object.keys(trails).sort(); if (ks.length < 2) return; delete trails[ks[0]]; trC.delete(ks[0]); } }
+  const old = addDays(todayISO(), -TR_DAYS); mpKeep(Object.keys(trails).filter(d => d < old)); for (const d of Object.keys(trails)) if (d < old) { delete trails[d]; trC.delete(d); }
+  for (;;) { try { localStorage.setItem(TR_KEY, JSON.stringify(trails)); return; } catch (e) { const ks = Object.keys(trails).sort(); if (ks.length < 2) return; mpKeep([ks[0]]); delete trails[ks[0]]; trC.delete(ks[0]); } }
+}
+/* 地図アプリの「開けた所」：120日をすぎて消える道は、通った六角形の番号だけを残す（map/city.js の HEX と同じ数えかた） */
+const MP_OLD = 'hibi.map.old';
+function mpOld() { let n = 0; try { return (localStorage.getItem(MP_OLD) || '').split('.').filter(Boolean).map(x => n += parseInt(x, 36)); } catch (e) { return []; } }
+function mpKeep(days) {
+  if (!days.length) return; const K = new Set(mpOld()), n0 = K.size, R = 31, q3 = Math.sqrt(3), to = p => { const r = p.lat * Math.PI / 180; return [(p.lng + 180) / 360 * 16777216, (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * 16777216]; };
+  const put = (X, Y) => { const q = (q3 / 3 * X - Y / 3) / R, r = (2 / 3 * Y) / R, s = -q - r; let a = Math.round(q), b = Math.round(r); const c = Math.round(s), d = Math.abs(a - q), e = Math.abs(b - r), f = Math.abs(c - s); if (d > e && d > f) a = -b - c; else if (e > f) b = -a - c; K.add((a + 1048576) * 4194304 + b + 1048576); };
+  for (const d of days) { let l = null; for (const p of trailOf(d)) { const x = to(p); if (l && p.t - l[2] < 6e5) { const n = Math.ceil(Math.hypot(x[0] - l[0], x[1] - l[1]) / 24); for (let i = 1; i < n; i++) put(l[0] + (x[0] - l[0]) * i / n, l[1] + (x[1] - l[1]) * i / n); } put(x[0], x[1]); l = [x[0], x[1], p.t]; } }
+  if (K.size === n0) return; let last = 0; try { localStorage.setItem(MP_OLD, [...K].sort((a, b) => a - b).map(v => { const x = (v - last).toString(36); last = v; return x; }).join('.')); } catch (e) {}
 }
 // まっすぐなところの点をへらす（12m までのずれは気にしない。3分に1点は残す）
 function trailThin(pts) {
@@ -6057,7 +6072,7 @@ function asSheet() {
    野球速報 and 乗換案内 are on other sites, which this page cannot read: a small page of theirs (hibi-bridge.html, which
    answers only ひび手帳) hands their data over. ひび手帳 keeps that copy in its own data (S.ext), so backup files and the
    daily snapshots carry it, and sends it back to them after a restore (again later if they could not be reached). */
-const LOCAL_APPS = { asterism: 'my-universe:', nagi: 'mynews:', one: 'hitotsu', orbit: 'orbit-app:', tuner: 'tuner-metro', keisanki: 'mathscape-', beauty: 'asobi.', mind: 'shizuku', wallet: 'hibi.wallet', kinen: 'hibi.kinen', timer: 'hibi.timer', wish: 'hibi.wish' }; // beauty の「遊」は asobi. に保存する。mind（しずく）は画面をなくしたあとも、記録だけ残しておく
+const LOCAL_APPS = { asterism: 'my-universe:', nagi: 'mynews:', one: 'hitotsu', orbit: 'orbit-app:', tuner: 'tuner-metro', keisanki: 'mathscape-', beauty: 'asobi.', mind: 'shizuku', wallet: 'hibi.wallet', kinen: 'hibi.kinen', timer: 'hibi.timer', map: 'hibi.map', wish: 'hibi.wish' }; // beauty の「遊」は asobi. に保存する。mind（しずく）は画面をなくしたあとも、記録だけ残しておく
 // one（カレンダーの左端から）も同じ場所に保存する（hitotsu・hitotsu-history）。書いたら Googleドライブにも
 window.addEventListener('storage', e => { if (e.key && e.key.startsWith('hitotsu')) { gdSoon(); if (e.key === 'hitotsu') oneToTodo(); } });
 /* one で「今日の1つ」を決めたら、カレンダーの「やること」にも入れる（期限は今日。丸いボタンは one の色）。
@@ -7230,8 +7245,8 @@ const stepsOf = d => (S.more && S.more.steps && S.more.steps[d]) || null;
 const stepsChip = d => { const x = NATIVE && iosS().steps ? stepsOf(d) : null; return x && x.n ? `<span class="steps-chip">${ico('walk')}<b class="num">${x.n.toLocaleString()}</b>歩・<span class="num">${(x.m / 1000).toFixed(1)}</span>km</span>` : ''; };
 
 // ---- アプリを閉じているあいだの場所 → 「この1週間の動き」
-async function iosBgTake() {
-  const D = DEVP(); if (!D || !iosS().bgLoc) return;
+async function iosBgTake(force) {
+  const D = DEVP(); if (!D || !iosS().bgLoc && !force) return;
   try {
     const r = await D.bgLocTake(), road = trailAdd(r.trail), pts = (r.points || []).filter(p => Number.isFinite(+p.lat) && Number.isFinite(+p.lng) && +p.t > 0);
     if (!pts.length) return road;
@@ -7396,7 +7411,7 @@ function nbState0() {
   const base = { tint: cssHex(r.getPropertyValue('--accent')), fabInk: cssHex(r.getPropertyValue('--accent-ink')), scheme: S.settings.theme === 'light' || S.settings.theme === 'dark' ? S.settings.theme : '' };
   const top = nbTop(), other = document.documentElement.classList.contains('al-on') || !!document.querySelector('#splash:not(.out), #alRing, #cam, .wrap, .story, #lock:not([hidden]), #camApp.on') || (document.documentElement.classList.contains('calc-on') && !hmOn()); // 起動のアニメーション中も出さない
   // Mathspace・写真をPDFに：画面いっぱいに開くので、下のバーは出さない（計算機の上にかぶっていた）。ガラスはいつも暗いほう
-  if (document.querySelector('#ksApp.on, #pdApp.on, #knApp.on, #tqApp.on, #rcApp.on')) return { ...base, tabs: [], selected: '', fab: 'plus', fabLabel: '', fabShown: false, hidden: true, scheme: document.querySelector('#ksApp.on, #knApp.on, #tqApp.on') ? 'dark' : base.scheme };
+  if (document.querySelector('#ksApp.on, #pdApp.on, #knApp.on, #tqApp.on, #rcApp.on, #mpApp.on')) return { ...base, tabs: [], selected: '', fab: 'plus', fabLabel: '', fabShown: false, hidden: true, scheme: document.querySelector('#ksApp.on, #knApp.on, #tqApp.on') || mpOpenNow() && !mpLight ? 'dark' : base.scheme };
   // 候 KŌ（タイムラインでアラームのあと、左端から）：開いているあいだは「候・遊」のタブ。出入りのとちゅうは隠す
   if (typeof asEl !== 'undefined' && asEl && asEl.classList.contains('on')) {
     const bb = asOpenNow() && !asEl.classList.contains('drag') ? byBar() : null;
@@ -7983,6 +7998,64 @@ function tqSync() {
 window.tqHost = { sync: tqSync, haptic, hush: tqHush, wake: on => { if (on === tqAwake) return; tqAwake = on; if (on) wakeReq(); else if (!stack.some(o => o.firstElementChild.dataset.kind === 'timer')) releaseWake(); } };
 setTimeout(tqSync, 1500);
 
+/* ---- 地図（行った場所）：ホーム画面から ----
+   map/（画面と立体の地図）。記録は「この1週間の動き」と同じもの（S.places・S.spots・通った道）を使い、
+   地図だけのもの（保存した場所・見た目）は map/ が localStorage の hibi.map に書く。
+   iPhone では MapHost.swift（いまいる所・場所をさがす・ミュージック）と PlaceRecorder.swift（記録ボタン）が答える */
+let mpEl = null, mpLight = true, mpHear = null, mpOn = false, mpC = new Map(), mpG = '', mpWeb = null;
+const mpOpenNow = () => !!(mpEl && mpEl.classList.contains('open'));
+function mpPane() {
+  if (mpEl) return mpEl;
+  mpEl = document.createElement('div'); mpEl.id = 'mpApp'; mpEl.setAttribute('role', 'dialog'); mpEl.setAttribute('aria-label', '地図');
+  mpEl.innerHTML = '<iframe src="map/index.html" title="地図" allow="geolocation"></iframe>';
+  document.body.append(mpEl); mpEl.querySelector('iframe').addEventListener('load', () => { mpFit(); if (mpOpenNow()) mpTell(true); });
+  return mpEl;
+}
+const mpWin = () => { try { return mpEl.querySelector('iframe').contentWindow; } catch (e) { return null; } };
+function mpFit() {
+  let d = null; try { d = mpWin().document; } catch (e) {} if (!d || !d.documentElement) return;
+  hibiFrameFit(d, false); const r = d.documentElement.style; r.setProperty('--gap', hmNavOn() ? hmNavH() + 6 + 'px' : `max(8px, calc(var(--hibi-sa-bottom, 0px) - 12px))`);
+}
+const mpTell = on => { const w = mpEl && mpWin(); try { if (w && w.mapOn) w.mapOn(on); } catch (e) {} };
+function mpSettle(open) {
+  const el = mpPane(); el.classList.remove('drag'); el.style.removeProperty('--mpp');
+  if (open) { el.classList.add('on', 'open'); haptic('light'); mpFit(); mpTell(true); }
+  else { el.classList.remove('open'); mpTell(false); setTimeout(() => { if (!mpOpenNow()) el.classList.remove('on'); nbSync(); glNow(); }, 440); }
+  nbSync(); glNow();
+}
+addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'map:top' && mpEl && e.source === mpWin()) { mpLight = !!e.data.light; hmNavSync(); } });
+// 1日ずつの記録：止まった場所と、あいだの道（通った道・電車の駅・道に沿った線・まっすぐ）。変わっていない日は作り直さない
+function mpDays() {
+  const by = new Map(), get = d => by.get(d) || by.set(d, []).get(d), g = [mpSpotSig(), Object.keys(roads).length, Object.keys(stPos).length].join('#'); if (g !== mpG) { mpG = g; mpC = new Map(); }
+  for (const p of S.places) get(iso(new Date(p.t))).push(p); for (const d of Object.keys(trails)) get(d);
+  const out = new Map(); for (const d of [...by.keys()].sort()) {
+    const raw = by.get(d).sort((a, b) => a.t - b.t), n = raw.length + (trails[d] || []).length / 3, k = `${n}|${raw.length ? raw[raw.length - 1].t : 0}|${raw.length ? raw[0].t : 0}`, c = mpC.get(d); if (c && c.k === k) { out.set(d, c); continue; }
+    let pts = railTrack(d, cleanPts(raw)); if (!pts.length) { const t = trailOf(d); if (!t.length) continue; pts = [t[0], t[t.length - 1]]; }
+    const st = stopsOf(pts), gaps = new Map(roadGaps(d, st).map(x => [x.i, x])), legs = st.map((s, i) => { const b = st[i + 1], tr = trailGap(d, st, i); if (tr) return { k: 't', p: tr, m: 0 }; if (!b) return null; if (s.via && b.via) return { k: 'v', p: [], m: hav(s, b) }; const x = gaps.get(i), r = x && roads[x.key]; return Array.isArray(r) ? { k: 'r', p: r.slice(1, -1).map(([lat, lng]) => ({ lat, lng })), m: 0 } : { k: 's', p: [], m: hav(s, b) }; });
+    const o = { d, k, pts: n, m: dayLen(d, st), stops: st.map(s => ({ id: s.spot ? s.spot.id : '', n: s.spot ? s.spot.name : s.name || '', icon: s.spot ? s.spot.icon : '', st: s.spot ? s.spot.st || '' : '', lat: s.lat, lng: s.lng, from: s.from, to: s.to, via: s.via })), legs }; o.sig = `${d}|${k}|${legs.reduce((a, l) => a + (l ? l.p.length + 1 : 0), 0)}`; mpC.set(d, o); out.set(d, o);
+  }
+  return out;
+}
+const mpSpotSig = () => S.spots.map(s => `${s.id}:${s.name}:${s.st || ''}:${s.icon}:${s.lat},${s.lng}`).join('|');
+// ブラウザ版：いまいる所はページの機能で。記録は、開いているあいだだけ
+function mpWebCall(o) {
+  const G = navigator.geolocation; if (o.do === 'off') { if (mpWeb && !mpWeb.rec) { G.clearWatch(mpWeb.id); mpWeb = null; } return {}; }
+  if (o.do !== 'on' && o.do !== 'rec') return {}; if (!G) return { ok: false, auth: 'denied' }; if (!mpWeb && (o.do === 'rec' || o.ask)) { mpWeb = { rec: false, out: [], first: 0 }; mpWeb.id = G.watchPosition(p => { const c = p.coords, w = mpWeb; if (!w) return; if (w.rec && c.accuracy <= 65) { w.out.push([p.timestamp, c.latitude.toFixed(5), c.longitude.toFixed(5)]); w.last = { t: p.timestamp, lat: +c.latitude.toFixed(5), lng: +c.longitude.toFixed(5), acc: Math.round(c.accuracy) }; if (w.first) { w.first = 0; S.places.push(w.last); save(); } } if (mpHear) mpHear({ t: 'loc', lat: c.latitude, lng: c.longitude, acc: c.accuracy, speed: c.speed ?? -1, course: c.heading ?? -1 }); }, e => { if (e.code !== 1) return; if (mpWeb) { G.clearWatch(mpWeb.id); mpWeb = null; } if (mpHear) mpHear({ t: 'auth', auth: 'denied' }); }, { enableHighAccuracy: true, maximumAge: 5000 }); }
+  if (o.do === 'on') return { rec: !!(mpWeb && mpWeb.rec) };
+  if (o.on) { mpWeb.rec = true; mpWeb.first = 1; } else if (mpWeb) { mpWeb.rec = false; if (mpWeb.last) { S.places.push({ ...mpWeb.last, t: Date.now() }); save(); mvSoon(); mpWeb.last = null; } } return { ok: true, rec: !!o.on };
+}
+window.mapHost = {
+  native: !!(NATIVE && DEVP() && DEVP().map), haptic, old: mpOld, days: mpDays, spots: () => S.spots, spotSig: mpSpotSig, auto: () => !!(NATIVE && iosS().bgLoc), full: () => iosEdge(DEVP(), 'music', '', true),
+  call: o => window.mapHost.native ? DEVP().map(o) : Promise.resolve(mpWebCall(o)),
+  on: f => { mpHear = f; if (!mpOn && window.mapHost.native) { mpOn = true; DEVP().addListener('map', d => { try { if (mpHear) mpHear(d); } catch (e) {} }); } },
+  // まだ受け取っていない記録を受け取る
+  take: async () => { if (window.mapHost.native) return !!(await iosBgTake(true)); if (!mpWeb || !mpWeb.out.length) return false; const a = mpWeb.out; mpWeb.out = []; return trailAdd(a.map(x => x.join(',')).join('\n')); },
+  // その日の電車の駅と道に沿った線を、乗換案内から取っておく
+  fill: async d => { try { const n = await stLoad([d]), st = stopsOf(dayPts(d)); if (await roadLoad([{ d, stops: st }]) || n) if (mpHear) mpHear({ t: 'days' }); } catch (e) {} },
+  spot: o => { const x = o.id && S.spots.find(s => s.id === o.id), name = String(o.name || '').trim().slice(0, 20); if (!name) return null; const gi = guessIcon(name), icon = gi === 'star' ? 'pin' : gi; if (x) { Object.assign(x, { icon: x.name === name ? x.icon : icon, name, st: o.st, u: Date.now() }); save(); mvSoon(); return x; } const s = { id: uid(), name, icon, lat: o.lat, lng: o.lng, st: o.st, u: Date.now() }; S.spots.push(s); save(); mvSoon(); return s; },
+  visit: o => { S.places.push({ t: o.t, lat: o.lat, lng: o.lng, acc: 0 }); S.places.sort((a, b) => a.t - b.t); if (o.n && !S.spots.some(s => hav(s, o) < 60)) window.mapHost.spot({ name: o.n, st: o.st, lat: o.lat, lng: o.lng }); save(); mvSoon(); },
+};
+
 /* ---- tsumugi（録音）：ホーム画面から ----
    rec/（画面）と VoiceNotes.swift（録る・iPhone の中だけで文字にする・しまう）。録音は、画面をしまっても続く */
 if (NATIVE) window.hibiVoice = { call: o => DEVP().voice(o), on: f => { rcHear = f; if (!rcOn) { rcOn = true; DEVP().addListener('voice', d => { try { if (rcHear) rcHear(d); } catch (e) {} }); } } };
@@ -8259,6 +8332,7 @@ const HM_APPS = {
   kinen: { n: 'kinen', c: '#17181c' },
   rec: { n: 'tsumugi', c: '#17181c' },
   timer: { n: 'タイマー', c: '#17181c' },
+  map: { n: '地図', c: '#2b6f8f' },
   tuner: { n: 'チューナー', c: '#3a8fd0' },
   kou: { n: '候', c: '#7a8f4e' },
   jam: { n: 'Jam', c: '#f08a3c', native: true },
@@ -8277,6 +8351,7 @@ const HM_APPS = {
 const CUT = 'var(--hc)';
 const hmBurst = f => Array.from({ length: 12 }, (_, i) => f(i, i * 30)).join(''); // Fire の花火：12本の光
 const HM_THEMED = {
+  map: '<path d="M50 15 80 32.500v35L50 85 20 67.500v-35z" opacity=".28"/><path d="M32 62c0-9 9-8 15-12s2-13 10-15" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="62" r="5"/><circle cx="63" cy="35" r="8.500"/>', // 開いた六角形と、歩いた道（仮）
   drive: '<path d="M50 20q3 0 4.500 3.500l20 46q2.500 7-4.500 5L50 67z"/><path d="M50 20q-3 0-4.500 3.500l-20 46q-2.500 7 4.500 5L50 67z" opacity=".5"/>',
   timer: `<path d="M28 21h44q3 0 3 3v2q0 3-3 3H28q-3 0-3-3v-2q0-3 3-3zM28 71h44q3 0 3 3v2q0 3-3 3H28q-3 0-3-3v-2q0-3 3-3z"/><path d="M31 31h38c0 11-7 14.500-15 19 8 4.500 15 8 15 19H31c0-11 7-14.500 15-19-8-4.500-15-8-15-19z" opacity=".3"/><path d="M35.500 39h29c-2.500 5-8 7.500-14.500 11.500C43.500 46.500 38 44 35.500 39zM50 56c6 1.500 14 5.500 16 13H34c2-7.500 10-11.500 16-13z"/>`, // 砂時計
   rec: Array.from({ length: 5 }, (_, i) => { const k = i / 4; return `<path d="${Array.from({ length: 73 }, (_, n) => { const t = n / 72 * Math.PI * 2, r = 25 + k * 8 + (2 + k * 4.5) * Math.sin(t * 6 + k * 1.7); return (n ? 'L' : 'M') + (50 + r * Math.cos(t)).toFixed(1) + ' ' + (50 + r * Math.sin(t)).toFixed(1); }).join('')}Z" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linejoin="round" opacity="${(1 - .62 * k).toFixed(2)}"/>`; }).join(''), // 声の輪
@@ -8312,7 +8387,7 @@ let hmTn = 0;
 const hmNone = () => hmTile() === 'none';
 const hmT = k => { if (hmNone()) { const id = 'hmk' + ++hmTn; return `<svg class="hm-t" viewBox="5 5 90 90" aria-hidden="true"><defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset=".15" stop-color="currentColor"/><stop offset=".95" stop-color="currentColor" stop-opacity=".84"/></linearGradient><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g fill="#fff" color="#fff">${HM_THEMED[k].replaceAll(CUT, '#000')}</g></mask></defs><rect width="100" height="100" fill="url(#${id}g)" mask="url(#${id})"/></svg>`; } return hmTx(k); };
 const hmTx = k => `<svg class="hm-t" viewBox="5 5 90 90" fill="currentColor" aria-hidden="true">${HM_THEMED[k]}</svg>`;
-const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'drive', 'ai', 'timer', 'kinen', 'rec', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
+const HM_GRID = ['heya', 'watch', 'asterism', 'baseball', 'norikae', 'drive', 'map', 'ai', 'timer', 'kinen', 'rec', 'mathspace', 'tuner', 'kou', 'jam', 'gyoukai', 'pdf', 'wallet', 'pay'], HM_DOCK = ['yoi', 'music', 'nagi', 'camera'];
 const PH = () => S.settings.phone !== false; // スマホのように使う
 // ホーム画面に置くもの：はじめからあるもの＋一覧から足したもの（home.add）−外したもの（home.off）。最後の4つが、いちばん下の段
 const hmGrid = () => { const h = S.settings.home || {}, L = v => Array.isArray(v) ? v : [], b = PH() ? ['techo', 'settings', ...HM_GRID] : HM_GRID; return PH() ? [...new Set([...b, ...L(h.add).filter(k => HM_APPS[k] && !HM_DOCK.includes(k))])].filter(k => !L(h.off).includes(k)) : b; };
@@ -8525,6 +8600,7 @@ const HM_PANES = {
   one: { make: () => itiPane(), el: () => itiEl, open: () => itiOpenNow(), settle: o => { if (!o) return itiClose(); itiEl.classList.remove('drag'); itiEl.style.removeProperty('--ip'); itiFit(); setTimeout(itiReady, 30); }, v: '--ip', prep: () => itiFit(), leave: () => itiEl.classList.remove('ready'), back: d => [d.getElementById('wsClose')] },
   mathspace: { make: () => ksPane(), el: () => ksEl, open: () => ksOpenNow(), settle: o => ksSettle(o), v: '--sp', prep: () => ksFit(), back: d => ['gClose', 'grClose', 'holoClose', 'histClose'].map(i => d.getElementById(i)) },
   kinen: { make: () => knPane(), el: () => knEl, open: () => knOpenNow(), settle: o => knSettle(o), v: '--np', prep: () => knFit(), inside: w => w.kinenBack() },
+  map: { make: () => mpPane(), el: () => mpEl, open: () => mpOpenNow(), settle: o => mpSettle(o), v: '--mpp', prep: () => mpFit(), inside: w => w.mapBack() },
   timer: { make: () => tqPane(), el: () => tqEl, open: () => tqOpenNow(), settle: o => tqSettle(o), v: '--qp', prep: () => tqFit(), inside: w => w.timerBack() },
   rec: { make: () => rcPane(), el: () => rcEl, open: () => rcOpenNow(), settle: o => rcSettle(o), v: '--rp', prep: () => rcFit(), inside: w => w.recBack() },
   tuner: { make: () => tnPane(), el: () => tnEl, open: () => tnOpenNow(), settle: o => tnSettle(o), v: '--tp', prep: () => tnFit() },
@@ -8566,7 +8642,7 @@ function drEvents() {
   return out.sort((a, b) => a.start - b.start).slice(0, 14);
 }
 async function hmLaunch(k, o = {}) {
-  const a = HM_APPS[k]; if (!a) return; if (PH_BASE[k]) return phLaunch(k); const r = o.rect || hmRect(k);
+  const a = HM_APPS[k]; if (!a) return; if (k === 'map' && !o.ok && lockOn() && LK().sec && LK().sec.moves && !secOpen.has('moves')) return secGuard('moves', () => hmLaunch(k, { ...o, ok: 1 })); if (PH_BASE[k]) return phLaunch(k); const r = o.rect || hmRect(k);
   if (a.native) {
     const D = NATIVE && DEVP(), url = k === 'jam' ? (iosS().jamUrl || '') : '';
     if (!D || !D.edgeOpen) { // ブラウザ版：ウェブのものは新しいタブで、iPhone の部品で作ったものはアプリ版だけ
@@ -8679,7 +8755,7 @@ function hmForget(k, all) {
 }
 function hmTrash(k) {
   const p = HM_PANES[k]; if (!p || !p.el() || p.open()) return;
-  p.el().remove(); if (k === 'pdf') pdEl = null; else if (k === 'camera') kmEl = null; else if (k === 'mathspace') ksEl = null; else if (k === 'tuner') tnEl = null; else if (k === 'kinen') knEl = null; else if (k === 'timer') tqEl = null; else if (k === 'rec') { rcEl = null; rcHear = null; } else if (k === 'kou') asEl = null; else if (k === 'one') itiEl = null; else if (k === 'heya') hyEl = null;
+  p.el().remove(); if (k === 'pdf') pdEl = null; else if (k === 'camera') kmEl = null; else if (k === 'mathspace') ksEl = null; else if (k === 'tuner') tnEl = null; else if (k === 'kinen') knEl = null; else if (k === 'timer') tqEl = null; else if (k === 'map') { mpEl = null; mpHear = null; } else if (k === 'rec') { rcEl = null; rcHear = null; } else if (k === 'kou') asEl = null; else if (k === 'one') itiEl = null; else if (k === 'heya') hyEl = null;
 }
 function hmRecClose() { if (!hmRecEl) return; const el = hmRecEl; hmRecEl = null; el.classList.remove('in'); setTimeout(() => el.remove(), 240); if (hmEl) hmEl.classList.remove('away'); hmNavSync(); }
 async function hmRecPick(k) { const c = hmRecEl && [...hmRecEl.querySelectorAll('.hm-rc')].find(x => x.dataset.k === k), b = c && $('.hm-rp', c).getBoundingClientRect(); hmRecClose(); await hmLaunch(k, { rect: b ? { x: b.left, y: b.top + (b.height - b.width) / 2, w: b.width, h: b.width } : null }); }
@@ -8689,7 +8765,7 @@ let hmNavHash = '';
 function hmNavSync() {
   const R = document.documentElement, on = (hmOpenNow() || PH()) && hmNavOn() && !(hyOpenNow() && hyClk) && !document.querySelector('#splash:not(.out), #alRing, #lock:not([hidden]), #cam, .story, .wrap');
   R.style.setProperty('--nav-h', hmNavH() + 'px');
-  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, music: 1, watch: 1, weather: 1, ai: 1 } ? false : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
+  const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, music: 1, watch: 1, weather: 1, ai: 1 } ? false : k === 'map' ? mpLight : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
   fbSync(); const D = NATIVE && DEVP(); if (!D || !D.navSet) return;
   R.classList.add('hm-nnav');
   const s = { on, light, height: hmNavH(), clock: on && !hmNat ? (light || k === 'kinen' && knLight && !hmRecEl ? 'dark' : 'light') : '' }, h = JSON.stringify(s); if (h === hmNavHash) return; hmNavHash = h;
@@ -8781,7 +8857,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { timer: 'たいまー タイマー 砂時計 すなどけい 時計 カウントダウン 雨 オーロラ ', rec: 'つむぎ 紡ぎ ろくおん 録音 ボイスメモ 文字起こし もじおこし 議事録 メモ ', kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'のくと ノクト えーあい AI まいにち 人工知能 チャット ', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { map: 'ちず 地図 行った場所 足あと あしあと 道 記録 散歩 さんぽ ムーブ move ',timer: 'たいまー タイマー 砂時計 すなどけい 時計 カウントダウン 雨 オーロラ ', rec: 'つむぎ 紡ぎ ろくおん 録音 ボイスメモ 文字起こし もじおこし 議事録 メモ ', kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'のくと ノクト えーあい AI まいにち 人工知能 チャット ', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -12465,7 +12541,7 @@ const ACT = {
   },
   unSpot: () => { S.spots = S.spots.filter(x => x.id !== spDraft.id); mvForget('s', [spDraft.id]); save(); mvSoon(); closeSheet(); rerenderMoves(); },
   delStop: () => confirmIn(`${md(spDraft.d)} ${hmOf(spDraft.from)}${spDraft.to > spDraft.from ? `〜${hmOf(spDraft.to)}` : ''} の場所の記録を削除します。`, '削除する', () => { const ts = new Set(spDraft.ts), ds = stopsOf(dayPts(spDraft.d)), di = ds.findIndex(x => ts.has(x.from)); if (di >= 0) trailCut(di ? ds[di - 1].to : ds[di].from - 36e5, ds[di + 1] ? ds[di + 1].from : ds[di].to + 36e5); S.places = S.places.filter(p => !ts.has(p.t)); mvForget('p', [...ts]); save(); mvSoon(); closeSheet(); rerenderMoves(); }),
-  clearPlaces: () => confirmIn(`場所の記録 ${S.places.length}件をすべて削除します。名前をつけた場所は残ります。${gdOn() ? 'move からも消えます。' : ''}`, 'すべて削除', () => { mvForget('p', S.places.map(p => p.t)); S.places = []; trails = {}; trC.clear(); trailSave(); save(); mvSoon(); rerenderSettings(); toast('場所の記録を削除しました'); }),
+  clearPlaces: () => confirmIn(`場所の記録 ${S.places.length}件をすべて削除します。名前をつけた場所は残ります。${gdOn() ? 'move からも消えます。' : ''}`, 'すべて削除', () => { mvForget('p', S.places.map(p => p.t)); S.places = []; trails = {}; trC.clear(); try { localStorage.removeItem(MP_OLD); } catch (e) {} trailSave(); save(); mvSoon(); rerenderSettings(); toast('場所の記録を削除しました'); }),
   pickSong: t => { const x = sgResults[+t.dataset.i]; if (!x) return; syncEntry(); enDraft.song = x; delete enDraft._sg; rerenderEntry(); },
   pickRecent: t => { const x = recentSongs()[+t.dataset.i]; if (!x) return; syncEntry(); enDraft.song = Object.assign({}, x); delete enDraft._sg; rerenderEntry(); if (!enDraft.song.preview) enrichSong(enDraft.song); },
   manualSong: () => {
@@ -14570,10 +14646,14 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v349';
+const APP_VER = 'hibi-v350';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.31.0';
+const HIBI_VERSION = '3.32.0';
 const HIBI_CHANGES = [
+  '新しい「地図」を足しました（名前は仮）。ホーム画面から開けます。行った所だけ街が立体で開いていき、昼・夜・白・黒の4つの見た目をえらべます。記録は「この1週間の動き」と同じものを使うので、これまで行った所も最初から開いています',
+  '地図の赤いボタンで、通った道を記録できます。「たどる」で、その日の道順を動かして見られます（iPhoneのアプリ版は、画面を閉じても記録が続きます）',
+  '地図に、場所を「お気に入り・行きたい・気になる」で保存できます。さがすか、地図を長押ししてください',
+  'ミュージックを聴いているあいだ、地図の街がジャケットの色に染まります。地図を見たまま、曲の操作もできます（iPhoneのアプリ版）',
   'タイマーを足しました。ホーム画面から開けます。見た目は、部屋・砂時計・雨・夜明け・オーロラ・水・光の輪の7つ。砂時計は、押すとひっくり返ります。しまっても進み、時間になると知らせます',
   'Fire の動画で、右はしを2回タップすると10秒すすみ、左はしを2回タップすると10秒もどるようにしました。続けてタップすると、20秒、30秒と足していきます（iPhoneのアプリ版）',
   'Fire の短い動画に、TikTok を足しました。ショートとリールのあいだのボタンで切り替えます（iPhoneのアプリ版）',
