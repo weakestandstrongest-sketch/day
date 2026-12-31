@@ -13,7 +13,7 @@ final class ShareUITests: XCTestCase {
     }
     func testShare() {
         continueAfterFailure = true; app.launch(); sleep(3)
-        _ = tap("share-url"); if choose("a") { sleep(12); shot("a-2sheet"); say("TREE " + app.buttons.allElementsBoundByIndex.map { $0.label }.joined(separator: ",")); _ = tap("デザイン"); _ = tap("# 冬"); sleep(1); shot("a-3picked"); let s = app.buttons.matching(NSPredicate(format: "label == %@", "保存")).firstMatch; if s.exists { s.tap() } else { say("MISSING save") }; sleep(3) } 
+        _ = tap("share-url"); if choose("a") { sleep(12); shot("a-2sheet"); _ = tap("デザイン"); _ = tap("# 冬"); sleep(1); shot("a-3picked"); let s = app.buttons.matching(NSPredicate(format: "label == %@", "保存")).firstMatch; if s.exists { s.tap() } else { say("MISSING save") }; sleep(3) } 
         say("A " + app.staticTexts["state"].label); shot("a-4done")
         app.terminate(); app.launch(); sleep(3)
         _ = tap("share-text"); if choose("b") { sleep(10); shot("b-2sheet"); if !tap("前と同じところへ") { let e = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "前と同じ")).firstMatch; if e.exists { e.tap() } }; sleep(3) }
