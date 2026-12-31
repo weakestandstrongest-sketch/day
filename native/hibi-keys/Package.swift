@@ -14,7 +14,7 @@ let package = Package(
         .target(
             name: "HibiKeysCore",
             dependencies: [.product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter")],
-            resources: [.copy("Resources/english.txt")],
+            resources: [.copy("Resources/english.txt"), .copy("Resources/english-us.txt"), .copy("Resources/english-uk.txt")],
             swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "HibiKeysCoreTests", dependencies: ["HibiKeysCore"], swiftSettings: [.swiftLanguageMode(.v5)])
     ]

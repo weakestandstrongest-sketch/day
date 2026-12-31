@@ -114,4 +114,43 @@ final class KeysTests: XCTestCase {
         print("SPEED avg \(Int(Date().timeIntervalSince(t0) * 1000) / s.count)ms worst \(Int(worst * 1000))ms \(c.text)")
         if let m = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8) { print("MEM " + m.split(separator: "\n").filter { $0.hasPrefix("VmRSS") || $0.hasPrefix("VmHWM") }.joined(separator: " ")) }
     }
+    // ---- 英語（アメリカ）
+    func abc(_ s: String) -> String { c.settle(); c.asIs = false; c.habit = Habit(); c.english.own = [:]; for x in s { c.typeAbc(String(x)) }; return c.text }
+    func testEnglish() {
+        let t0 = Date(); let e = English(); print("ENG load \(Int(Date().timeIntervalSince(t0) * 1000))ms \(e.count)"); XCTAssertGreaterThan(e.count, 40000)
+        for (t, b) in [("tom", "see"), ("th", nil), ("wan", "i"), ("beau", nil), ("recieve", nil), ("teh", nil), ("becuase", nil), ("tommorow", "see"), ("colo", nil), ("definately", nil), ("goign", "am"), ("hel", nil), ("Tha", nil), ("mon", "on"), ("s", nil), ("restaraunt", nil), ("hsve", "i")] as [(String, String?)] {
+            let d = Date(); let r = e.suggest(t, b); print("ENG \(t) → \(r) \(Int(Date().timeIntervalSince(d) * 1000))ms fix=\(e.fix(t, b) ?? "-")")
+        }
+        print("ENG next i \(e.next("i")) / thank \(e.next("thank")) / start \(e.next(nil))")
+        XCTAssertTrue(e.suggest("tom", "see").contains("tomorrow")); XCTAssertEqual(e.suggest("recieve", nil).first, "receive"); XCTAssertTrue(e.suggest("colo", nil).contains("color")); XCTAssertFalse(e.suggest("colou", nil).contains("colour"))
+        for (a, b) in [("teh", "the"), ("recieve", "receive"), ("becuase", "because"), ("dont", "don't"), ("im", "I'm"), ("i", "I"), ("colour", "color"), ("monday", "Monday"), ("Teh", "The"), ("definately", "definitely")] { XCTAssertEqual(e.fix(a, nil), b, a) }
+        for w in ["the", "hello", "hibi", "NASA", "iPhone", "ok", "lol", "form", "ya"] { XCTAssertNil(e.fix(w, nil), w) }
+    }
+    func testAbcTyping() {
+        XCTAssertEqual(abc("teh cat "), "the cat "); XCTAssertEqual(abc("i dont know."), "I don't know."); XCTAssertEqual(abc("hello  "), "hello. ")
+        XCTAssertEqual(abc("thank "), "thank "); XCTAssertEqual(c.guesses.first?.text, "you"); c.guess(c.guesses[0]); XCTAssertEqual(c.text, "thank you "); c.typeAbc("!"); XCTAssertEqual(c.text, "thank you!")
+        _ = abc("see tom"); let o = c.options(c.at); XCTAssertEqual(o[0].text, "tom"); c.pick(c.at, o.first { $0.text == "tomorrow" }!); XCTAssertEqual(c.text, "see tomorrow "); c.typeAbc(" "); XCTAssertEqual(c.text, "see tomorrow ")
+        // 直しを取り消したら、次からは直さない
+        _ = abc("teh "); let i = 0; XCTAssertEqual(c.options(i)[0].text, "teh"); c.pick(i, c.options(i)[0]); XCTAssertEqual(c.text, "teh "); c.settle(); for x in "teh " { c.typeAbc(String(x)) }; XCTAssertEqual(c.text, "teh ")
+        c.settle(); c.asIs = true; for x in "teh dont " { c.typeAbc(String(x)) }; XCTAssertEqual(c.text, "teh dont "); c.asIs = false
+        _ = abc("dont "); for _ in 0..<3 { c.backspace() }; XCTAssertEqual(c.text, "don"); c.typeAbc("e"); XCTAssertEqual(c.text, "done")
+        _ = abc("dont"); c.typePlain("'"); XCTAssertEqual(c.text, "dont'"); c.settle(); c.habit = Habit()
+        let d = try! JSONDecoder().decode(Habit.self, from: #"{"less":{},"never":[],"used":{}}"#.data(using: .utf8)!); XCTAssertEqual(d, Habit()) // 前の版の記録も読める
+    }
+    // ---- 指のくせ
+    func testFinger() {
+        var f = Finger(); let keys = [Finger.Area(key: "あ", x: 0, y: 0, w: 70, h: 54), .init(key: "か", x: 70, y: 0, w: 70, h: 54)]
+        let none: (String) -> Double? = { _ in nil }
+        XCTAssertEqual(f.aim("p", 72, 27, 1, keys, prior: none), 1)
+        // 次に来そうな字が、はっきりちがうときだけ、境目で変わる。真ん中では変わらない
+        XCTAssertEqual(f.aim("p", 72, 27, 1, keys) { $0 == "あ" ? -0.2 : -6 }, 0); XCTAssertEqual(f.aim("p", 72, 27, 1, keys) { $0 == "あ" ? -1 : -2 }, 1); XCTAssertEqual(f.aim("p", 105, 27, 1, keys) { $0 == "あ" ? 0 : -9 }, 1)
+        // いつも右にずれて「あ」を押す人
+        for _ in 0..<60 { f.hit("p", "あ", 0.42, 0.05); f.hit("p", "か", 0.15, 0) }
+        XCTAssertGreaterThan(f.shift("p", "か").x, 0.1); XCTAssertEqual(f.aim("p", 74, 27, 1, keys, prior: none), 0); XCTAssertEqual(f.aim("q", 74, 27, 1, keys, prior: none), 1)
+        XCTAssertEqual(f.way("p", -10, 2, prior: { _ in nil }), 1); XCTAssertEqual(f.way("p", 1, -20, prior: { _ in nil }), 2)
+        for _ in 0..<60 { f.flick("p", 2, -8, -12) }; XCTAssertEqual(f.way("p", -12.5, -11, prior: { _ in nil }), 2)
+        XCTAssertEqual(try! JSONDecoder().decode(Finger.self, from: JSONEncoder().encode(f)), f)
+        let v = Likely.kana("と", ["あ", "い", "う", "え", "お"])!; print("KANA と→ \(v)"); XCTAssertGreaterThan(v[2], v[3]); XCTAssertNil(Likely.kana("漢", ["あ"])); XCTAssertGreaterThan(Likely.roma("k", "a")!, Likely.roma("k", "s")!)
+        XCTAssertGreaterThan(c.english.letters("tomorro", nil)["w"] ?? 0, 0.9)
+    }
 }
