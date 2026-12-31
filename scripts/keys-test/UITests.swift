@@ -157,4 +157,11 @@ final class KeyUITests: XCTestCase {
             drag(-60, 0, nil); tap(n == "w4" ? "a" : "あ"); sleep(1); say("\(n) again text=[\(text)]")
         }
     }
+    /// 英語：候補・空白で直す・次の語・文のはじめの大文字。指のくせ：はじを押し続けたとき
+    func testEnglish() {
+        open(["-real", "-share", "eng"]); tap("ABC"); sleep(1); cache = [:]; shot("e1-abc"); say("e1 caps key=\(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "T")).firstMatch.exists)")
+        func type(_ s: String) { for c in s { cache = [:]; let u = String(c).uppercased(); if c == " " { tap("空白") } else if app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", String(c))).firstMatch.exists { tap(String(c)) } else { tap(u) } } }
+        type("teh"); sleep(1); shot("e2-teh"); say("e2 text=\(text) picks=\(picks())"); type(" cat "); sleep(1); say("e3 text=[\(text)] picks=\(picks())"); type("tom"); sleep(1); shot("e4-tom"); let p = picks(); say("e4 picks=\(p)")
+        if p.contains("tomorrow") { cache = [:]; tap("候補 tomorrow"); sleep(1) }; say("e5 text=[\(text)] picks=\(picks())"); shot("e5-next"); cache = [:]; tap("."); type(" i dont "); sleep(1); say("e6 text=[\(text)]"); shot("e6")
+    }
 }
