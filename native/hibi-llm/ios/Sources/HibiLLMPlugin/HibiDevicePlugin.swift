@@ -43,6 +43,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "map", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "links", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -230,6 +231,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             h.tell = { [weak self] d in self?.notifyListeners("map", data: d) }
             call.resolve(await h.run(m))
         }
+    }
+
+    /// リンク保存アプリ：{ do: "take"|"done"|"meta"|"look"|"open", … }（LinkHost）
+    @objc func links(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in call.resolve(await LinkHost.run(m)) }
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
