@@ -336,7 +336,7 @@ final class KeyPad: UIView {
         guard let t = wipeStart?(h.fired, h.count > 0), !t.isEmpty else { return }
         h.timer?.invalidate(); h.fired = true; h.sliding = true; wiping = (h, t.count, 0, 0)
         let k = rect(h.i), f = CGRect(x: 3, y: k.minY + 3, width: k.maxX - 6, height: k.height - 6)
-        rail.frame = f; rail.set(t, from: h.at.x - f.minX, key: k.width - 6, look); bringSubviewToFront(rail); rail.isHidden = false
+        behind(f, 0); rail.frame = f; rail.set(t, from: h.at.x - f.minX, key: k.width - 6, look); bringSubviewToFront(rail); rail.isHidden = false
         // 端まで行ったら、置いているあいだ範囲が広がり続ける
         h.timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self, weak h] t in
             guard let self, let h, let w = self.wiping, w.h === h else { t.invalidate(); return }
@@ -350,7 +350,9 @@ final class KeyPad: UIView {
         rail.move(h.now.x - rail.frame.minX, more: more)
         if n != w.n { wiping?.n = n; wipeTo?(n) }
     }
-    private func stopWipe(_ n: Int?) { guard let w = wiping else { return }; wiping = nil; w.h.timer?.invalidate(); rail.isHidden = true; wipeEnd?(n) }
+    private func stopWipe(_ n: Int?) { guard let w = wiping else { return }; wiping = nil; w.h.timer?.invalidate(); rail.isHidden = true; behind(rail.frame, 1); wipeEnd?(n) }
+    /// バーの後ろのキーはしまう（ガラスの向こうに、角や字が残らないように）
+    private func behind(_ f: CGRect, _ a: CGFloat) { UIView.animate(withDuration: a == 0 ? 0.12 : 0.18) { for c in self.caps where a == 1 || f.insetBy(dx: -4, dy: -4).contains(c.frame) { c.alpha = a } } }
     /// 2本の指が、たがいに近づく（離れる）向きに、はっきり動いたら、つまむ動き。両手のフリックは、もっと短い時間で終わる
     private func startPinch() -> Bool {
         guard pinch != nil, holds.count == 2 else { return false }
@@ -486,10 +488,12 @@ final class Rail: UIView {
     }
     func set(_ t: [Character], from: CGFloat, key: CGFloat, _ look: Look) {
         self.from = from; self.key = key
-        if dark != look.dark { dark = look.dark; overrideUserInterfaceStyle = look.dark ? .dark : .light }
-        let ink: UIColor = look.dark ? .white : .black
+        // きせかえでは、暗い画面でも明るい地のことがある。上の段の字の色で決める
+        var w: CGFloat = 0; let d = look.ink.getWhite(&w, alpha: nil) ? w > 0.5 : look.dark
+        if dark != d { dark = d; overrideUserInterfaceStyle = d ? .dark : .light }
+        let ink: UIColor = d ? .white : .black
         track.frame = bounds; track.contentView.layer.cornerRadius = bounds.height / 2
-        glass(track, bounds.height / 2, tint: nil); glass(knob, bounds.height / 2 + 3, tint: UIColor(white: 1, alpha: look.dark ? 0.24 : 0.6))
+        glass(track, bounds.height / 2, tint: nil); glass(knob, bounds.height / 2 + 3, tint: UIColor(white: 1, alpha: d ? 0.24 : 0.6))
         face.tintColor = ink; gone.backgroundColor = ink.withAlphaComponent(0.1)
         let a = UIBezierPath(), b = UIBezierPath(), m = bounds.height / 2
         for k in 1...min(t.count, 600) {
