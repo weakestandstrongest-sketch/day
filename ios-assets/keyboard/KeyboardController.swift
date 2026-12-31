@@ -15,7 +15,7 @@ final class KeyboardController: UIInputViewController {
     private static weak var last: KeyboardController?
     private var maker: Composer? { Self.made?.c }
     private var composer: Composer { if let c = maker { return c }; let c = makeComposer(); Self.made = (c, config.learn != false); return c }
-    private let pad = KeyPad(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), list = PickList(), menu = HoldMenu(), more = UIButton(type: .system), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
+    private let pad = KeyPad(), wipeBar = WipeBar(), segBar = SegBar(), pickBar = PickBar(), panel = PanelView(), list = PickList(), menu = HoldMenu(), more = UIButton(type: .system), photo = UIImageView(), shade = UIView(), ground = CAGradientLayer(), ok = UIButton(type: .system)
     private var tall: NSLayoutConstraint!
     /// いま本文に入っている（とこちらが思っている）字
     private var shown = ""
@@ -48,7 +48,7 @@ final class KeyboardController: UIInputViewController {
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
         ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; back.isUserInteractionEnabled = false; back.layer.cornerCurve = .continuous; back.layer.addSublayer(ground); back.addSubview(photo); back.addSubview(shade); card.addSubview(back); box.addSubview(card)
         fade.colors = [0, 0.16, 0.5, 0.84, 1].map { UIColor(white: 0, alpha: $0).cgColor }
-        for v in [pad, segBar, pickBar, panel, list, more, ok] as [UIView] { card.addSubview(v) }
+        for v in [pad, segBar, pickBar, panel, list, more, ok, wipeBar] as [UIView] { card.addSubview(v) }; wipeBar.isHidden = true
         let own = UserDefaults.standard; if let s = own.object(forKey: "scale") as? Double, s < 1 { scale = min(max(CGFloat(s), Self.least), Self.most) }; right = own.object(forKey: "right") as? Bool ?? true
         for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
         move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
@@ -77,6 +77,9 @@ final class KeyboardController: UIInputViewController {
         pad.fire = { [weak self] in self?.key($0, $1, $2) }
         pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
         pad.climb = { [weak self] n in self?.climb(n) }
+        pad.wipeStart = { [weak self] erased, repeating in self?.wipeOn(erased && !repeating) }
+        pad.wipeTo = { [weak self] n in guard let self, let w = self.wipe else { return }; self.wipeBar.set(w.text, n, self.pad.look); if self.hap != nil { self.tick.selectionChanged() } }
+        pad.wipeEnd = { [weak self] n in self?.wipeOff(n) }
         pad.track = { [weak self] on in guard let self else { return }; if on { self.settle(); self.redraw(); self.hap?.impactOccurred() }; UIView.animate(withDuration: 0.18) { self.segBar.alpha = on ? 0.25 : 1; self.pickBar.alpha = on ? 0.25 : 1 } }
         segBar.tap = { [weak self] i in guard let self else { return }; self.guardText()
             // 選んだ語の終わりにカーソルを移す。もう一度押すと、いちばん後ろに戻る
@@ -296,6 +299,34 @@ final class KeyboardController: UIInputViewController {
         sel = nil; keepHabit(); open(list: false); apply()
     }
 
+    // ---- 消すキーを左へ：消す範囲を選ぶ
+    private let tick = UISelectionFeedbackGenerator()
+    /// text：カーソルより前の字　now：いま本文に残っている字（押した瞬間に1字消えていることがある）
+    private var wipe: (text: [Character], now: String)?
+    private var eve = (text: "", shown: "")
+    private func before() -> String {
+        guard textDocumentProxy.selectedText?.isEmpty != false else { return "" }
+        let b = textDocumentProxy.documentContextBeforeInput ?? ""; return shown.isEmpty || b.hasSuffix(shown) ? b : shown
+    }
+    private func wipeOn(_ erased: Bool) -> [Character]? {
+        let t = erased ? eve.text : before(); guard !t.isEmpty else { return nil }
+        let now = !erased ? t : eve.shown.isEmpty ? String(t.dropLast()) : String(t.dropLast(eve.shown.count)) + shown
+        wipe = (Array(t), now); wipeBar.frame = CGRect(x: 0, y: segBar.frame.minY, width: card.bounds.width, height: barH + pickH); wipeBar.set(Array(t), 0, pad.look); tick.prepare()
+        wipeBar.isHidden = false; for v in [segBar, pickBar, more, ok, swap] as [UIView] { v.alpha = 0 }
+        return Array(t)
+    }
+    private func wipeOff(_ n: Int?) {
+        wipeBar.isHidden = true; for v in [segBar, pickBar, more, ok, swap] as [UIView] { v.alpha = 1 }
+        guard let w = wipe else { return }; wipe = nil
+        guard let n else { return }
+        // ちがうところだけを直す（0字に戻したら、押した瞬間に消えた字も返す）
+        let a = Array(w.now), b = Array(w.text.dropLast(n)); var i = 0
+        while i < a.count, i < b.count, a[i] == b[i] { i += 1 }
+        settle(); for _ in i..<max(a.count, i) { textDocumentProxy.deleteBackward() }
+        if i < b.count { textDocumentProxy.insertText(String(b[i...])) }
+        edited = Date(); redraw()
+    }
+
     // ---- キー
     private func key(_ a: KeyAct, _ s: String, _ n: Int) {
         guardText()
@@ -322,7 +353,7 @@ final class KeyboardController: UIInputViewController {
             apply()
         case .daku: c.changeLast { Self.turn[$0] }; apply()
         case .del:
-            sel = nil
+            sel = nil; if n == 0 { eve = (before(), shown) }
             if c.headEmpty { textDocumentProxy.deleteBackward(); edited = Date() } else { c.backspace(); apply() }
         case .space:
             sel = nil
