@@ -10,8 +10,8 @@ public struct Finger: Codable, Equatable {
     public var isEmpty: Bool { spots.isEmpty && turns.isEmpty }
 
     private static func mix(_ m: inout [String: [Double]], _ k: String, _ v: [Double], _ w: Double) {
-        var a = m[k] ?? [0] + v.map { _ in 0 }; let n = a[0] + w
-        for i in v.indices { a[i + 1] += (v[i] - a[i + 1]) * w / n }; a[0] = min(n, most); m[k] = a
+        let none = [Double](repeating: 0, count: v.count + 1); var a: [Double] = m[k] ?? none; let n: Double = a[0] + w
+        for i in v.indices { let gap: Double = v[i] - a[i + 1]; a[i + 1] += gap * w / n }; a[0] = min(n, most); m[k] = a
     }
     /// 押した場所を覚える（x・y はキーの真ん中からのずれ）
     public mutating func hit(_ place: String, _ key: String, _ x: Double, _ y: Double, _ w: Double = 1) {
@@ -23,8 +23,8 @@ public struct Finger: Codable, Equatable {
     }
     /// このキーでの、いつものずれ。回数が少ないうちは、全体のずれに近い
     public func shift(_ place: String, _ key: String) -> (x: Double, y: Double) {
-        let g = spots[place + "|*"] ?? [0, 0, 0], a = spots[place + "|" + key] ?? [0, 0, 0], s = g[0] / (g[0] + 30)
-        func one(_ i: Int) -> Double { min(max((a[0] * a[i] + 12 * g[i] * s) / (a[0] + 12), -0.2), 0.2) }
+        let zero: [Double] = [0, 0, 0], g: [Double] = spots[place + "|*"] ?? zero, a: [Double] = spots[place + "|" + key] ?? zero, s: Double = g[0] / (g[0] + 30)
+        func one(_ i: Int) -> Double { let sum: Double = a[0] * a[i] + 12 * g[i] * s, v: Double = sum / (a[0] + 12); return min(max(v, -0.2), 0.2) }
         return (one(1), one(2))
     }
 
@@ -43,12 +43,17 @@ public struct Finger: Codable, Equatable {
         return best
     }
 
-    private static let axis = [0, Double.pi, -Double.pi / 2, 0, Double.pi / 2] // 中・左・上・右・下
+    private static let axis: [Double] = [0, Double.pi, -Double.pi / 2, 0, Double.pi / 2] // 中・左・上・右・下
     private static func wrap(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
     /// フリックの向き（1左 2上 3右 4下）
     public func way(_ place: String, _ dx: Double, _ dy: Double, prior: (Int) -> Double?) -> Int {
         let a = atan2(dy, dx)
-        let s = (1...4).map { d -> (Int, Double) in let t = turns[place + "|\(d)"] ?? [0, 0], c = min(max(t[1] * t[0] / (t[0] + 10), -0.35), 0.35); return (d, abs(Self.wrap(a - Self.axis[d] - c))) }.sorted { $0.1 < $1.1 }
+        var s: [(Int, Double)] = []
+        for d in 1...4 {
+            let t: [Double] = turns[place + "|\(d)"] ?? [0, 0], lean: Double = t[1] * t[0] / (t[0] + 10), c: Double = min(max(lean, -0.35), 0.35)
+            s.append((d, abs(Self.wrap(a - Self.axis[d] - c))))
+        }
+        s.sort { $0.1 < $1.1 }
         if s[1].1 - s[0].1 < 0.18, let p = prior(s[0].0), let q = prior(s[1].0), q - p > 2.2 { return s[1].0 }
         return s[0].0
     }
