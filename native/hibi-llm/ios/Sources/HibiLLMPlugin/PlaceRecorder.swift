@@ -23,9 +23,12 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
     }
     var trailWanted: Bool {
         get { store.object(forKey: trailKey) as? Bool ?? true }
-        set { store.set(newValue, forKey: trailKey); if !newValue { endTrail() } }
+        set { store.set(newValue, forKey: trailKey); if !newValue, !forced { endTrail() } }
     }
     private(set) var trailing = false
+    /// 地図アプリの「記録」ボタンを押しているあいだ：止まっても切らない（やめるまで続ける）
+    private(set) var forced = false
+    private var mark = false
     private var anchor: CLLocation?, last: CLLocation?, saved: CLLocation?
     private var clock: Timer?
 
@@ -70,7 +73,7 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
             return
         }
         if st != .notDetermined, let f = onAuth { onAuth = nil; f(authName()) }
-        if st != .authorizedAlways { endTrail() }
+        if st != .authorizedAlways, !(forced && st == .authorizedWhenInUse) { forced = false; endTrail() }
         if enabled { start() }
     }
 
@@ -85,7 +88,7 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
     }
 
     func stop() {
-        endTrail()
+        if !forced { endTrail() }
         manager.stopMonitoringSignificantLocationChanges()
         manager.stopMonitoringVisits()
         for r in manager.monitoredRegions where r.identifier == restKey { manager.stopMonitoring(for: r) }
@@ -108,7 +111,24 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
         manager.startMonitoring(for: r) // 同じ名前の前の円は、置きかわる
     }
 
+    /// 「記録」ボタン。許可は「使用中のみ」でもよい（画面を閉じても、やめるまで続く）
+    func force(_ on: Bool) -> Bool {
+        let st = manager.authorizationStatus
+        if on {
+            guard st == .authorizedAlways || st == .authorizedWhenInUse else { return false }
+            guard !forced else { return true }
+            forced = true
+            if trailing { manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters } else { mark = true; beginTrail(leftAt: Date()) }
+            return trailing
+        }
+        guard forced else { return true }
+        forced = false; mark = false
+        endTrail()
+        return true
+    }
+
     private var canTrail: Bool {
+        if forced { return (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("location") == true }
         guard enabled, trailWanted, manager.authorizationStatus == .authorizedAlways,
               (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("location") == true else { return false }
         // 電池が少ないときは、訪問と大きな移動だけにする
@@ -120,7 +140,7 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
         guard !trailing, canTrail else { return }
         trailing = true; last = nil; saved = nil; anchor = nil
         // 止まっていた場所に、出た時刻も残す
-        if let r = rest { append(["t": ms(leftAt), "lat": round5(r.coordinate.latitude), "lng": round5(r.coordinate.longitude), "acc": 50, "src": "leave"]) }
+        if !forced, let r = rest { append(["t": ms(leftAt), "lat": round5(r.coordinate.latitude), "lng": round5(r.coordinate.longitude), "acc": 50, "src": "leave"]) }
         manager.allowsBackgroundLocationUpdates = true
         manager.pausesLocationUpdatesAutomatically = false
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
@@ -129,7 +149,7 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
         manager.startUpdatingLocation()
         let begun = Date()
         clock = Timer.scheduledTimer(withTimeInterval: min(30, restAfter / 4), repeats: true) { [weak self] _ in
-            guard let self else { return }
+            guard let self, !self.forced else { return }
             if Date().timeIntervalSince(self.anchor?.timestamp ?? begun) > self.restAfter || !self.canTrail { self.endTrail() }
         }
     }
@@ -144,13 +164,14 @@ final class PlaceRecorder: NSObject, CLLocationManagerDelegate {
         // 着いた場所（止まり始めた時刻で）
         if let a = anchor, let l = last {
             append(["t": ms(a.timestamp), "lat": round5(l.coordinate.latitude), "lng": round5(l.coordinate.longitude), "acc": Int(l.horizontalAccuracy), "src": "stay", "until": max(ms(a.timestamp), ms(l.timestamp))])
-            setRest(l)
+            if enabled { setRest(l) }
         }
     }
 
     private func follow(_ l: CLLocation) {
         guard l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 65, abs(l.timestamp.timeIntervalSinceNow) < 60 else { return }
         last = l
+        if mark { mark = false; append(["t": ms(l.timestamp), "lat": round5(l.coordinate.latitude), "lng": round5(l.coordinate.longitude), "acc": Int(l.horizontalAccuracy), "src": "start"]) } // 記録を始めた場所
         if let a = anchor { if l.distance(from: a) > restRadius { anchor = l } } else { anchor = l }
         // 電車や車のときは、少し間をあけて残す
         if let s = saved, l.distance(from: s) < (l.speed > 12 ? 80 : 20) { return }

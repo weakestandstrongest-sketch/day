@@ -42,6 +42,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "camShoot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "map", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -209,7 +210,6 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         web.scrollView.backgroundColor = on ? .clear : .black
     }
 
-    /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
     /// 録音アプリ：{ do: "start"|"pause"|"resume"|"stop"|"mark"|"state"|"list"|"patch"|"delete"|"url"|"read"|"share", id, title, audio }
     @objc func voice(_ call: CAPPluginCall) {
         let m = (call.options as? [String: Any]) ?? [:]
@@ -222,6 +222,17 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// 地図アプリ：{ do: "on"|"off"|"find"|"near"|"rec"|"mu…", … }（MapHost）
+    @objc func map(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = MapHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("map", data: d) }
+            call.resolve(await h.run(m))
+        }
+    }
+
+    /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
     @objc func metroArm(_ call: CAPPluginCall) {
         let pcm = call.getString("pcm").flatMap { Data(base64Encoded: $0) }
         let rate = call.getDouble("rate") ?? 0, at = call.getDouble("at") ?? 0, title = call.getString("title") ?? "", sig = call.getString("sig") ?? ""
