@@ -256,7 +256,7 @@ public final class Composer {
         liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []; trim()
     }
     private func space() { var x = Seg(kana: " ", text: " ", latin: true, fixed: true); x.auto = true; done.append(x); foresee() }
-    private func wrote(_ w: String, _ n: Int) { guard learns, w.count > 1, w.count < 24 else { return }; let l = w.lowercased(); habit.wrote(l, n); english.own = habit.eng ?? [:] }
+    private func wrote(_ w: String, _ n: Int) { guard w.count > 1, w.count < 24 else { return }; let l = w.lowercased(); english.own[l, default: 0] += n; if learns { habit.wrote(l, n) } }
     /// i 番目と i+1 番目の区切りを、n 文字目に動かす（0 か全部なら、ひとつにまとめる）
     public func move(_ i: Int, to n: Int) {
         guard i >= 0, i + 1 <= at, !segs[i].latin, !segs[i + 1].latin else { return }

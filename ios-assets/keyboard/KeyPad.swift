@@ -117,6 +117,12 @@ final class KeyPad: UIView {
     var wipeEnd: ((Int?) -> Void)?
     private var wiping: (h: Hold, all: Int, n: Int, more: Int)?
     private let rail = Rail()
+    /// 指のくせ。nil なら、四角のとおりに見る。place は、大きさと寄せた側
+    var finger: Finger?, place = "f"
+    /// 次に来そうな字の見込み：キーの字（中・左・上・右・下）→ それぞれの見込み。わからないときは nil
+    var likely: (([String]) -> [Double]?)?
+    private struct Tap { var key: String, i: Int, at: CGPoint, dir: Int, dx: Double, dy: Double, t: TimeInterval }
+    private var last: Tap?, missed: Tap?
 
     private var keys: [Key] = [], caps: [Cap] = []
     private final class Hold { var i: Int; let at: CGPoint; let seq: Int; var t0 = TimeInterval(0); weak var touch: UITouch?; var from = CGPoint.zero; var fired = false; var dir = 0; var timer: Timer?; var count = 0; var sliding = false; var moved: CGFloat = 0; var rise: CGFloat = 0; var now = CGPoint.zero; init(_ i: Int, _ p: CGPoint, _ n: Int) { self.i = i; at = p; seq = n } }
@@ -203,7 +209,7 @@ final class KeyPad: UIView {
         }
     }
     private func build() {
-        stopWipe(nil)
+        stopWipe(nil); last = nil; missed = nil
         for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); tracking = false
         caps.forEach { $0.removeFromSuperview() }
         keys = layoutKeys(); caps = keys.map { _ in Cap() }; caps.forEach { insertSubview($0, at: 0) }
@@ -247,6 +253,38 @@ final class KeyPad: UIView {
     private func d(_ r: CGRect, _ p: CGPoint) -> CGFloat { hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY)) }
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: -2).contains(point) }
 
+    // ---- 指のくせ
+    private func name(_ k: Key) -> String { if case .char(let a) = k.act { return a[0] }; return "" }
+    private var spot: String { "\(page)|\(place)|\(shape.side == "none" ? "" : shape.left ? "l" : "r")\(Int(shape.w * 20))" }
+    /// どのキーのつもりか。字のキーどうしの境目だけ、くせと、次に来そうな字で決める
+    private func aim(_ p: CGPoint) -> Int? {
+        guard let i = find(p), let f = finger, case .char = keys[i].act else { return find(p) }
+        var ids: [Int] = [], all: [Finger.Area] = []
+        for (n, k) in keys.enumerated() { if case .char = k.act { let r = rect(n); if d(r, p) < 24 { ids.append(n); all.append(.init(key: name(k), x: r.minX, y: r.minY, w: r.width, h: r.height)) } } }
+        guard let at = ids.firstIndex(of: i) else { return i }
+        let j = f.aim(spot, p.x, p.y, at, all) { [weak self] key in
+            guard let self, self.holds.isEmpty, let n = ids.first(where: { self.name(self.keys[$0]) == key }), case .char(let a) = self.keys[n].act else { return nil }
+            return self.likely?(a).map { Likely.sum($0) }
+        }
+        return ids[j]
+    }
+    private func way(_ h: Hold, _ a: [String], _ dx: CGFloat, _ dy: CGFloat) -> Int {
+        guard let f = finger else { return abs(dx) > abs(dy) ? (dx < 0 ? 1 : 3) : (dy < 0 ? 2 : 4) }
+        return f.way(spot, dx, dy) { [weak self] n in guard let l = self?.likely?(a), l.count == a.count, n < l.count else { return nil }; return l[n] }
+    }
+    /// 1つ前の字は、消されずに次を打ったところで覚える。すぐ消して打ち直したら、その場所は打ち直したキーのつもりだった
+    private func learn(_ h: Hold, _ p: CGPoint, _ t: TimeInterval) {
+        guard finger != nil else { return }; let now = Tap(key: name(keys[h.i]), i: h.i, at: h.at, dir: h.dir, dx: p.x - h.at.x, dy: p.y - h.at.y, t: t)
+        if let l = last { note(l, l.i, l.dir, 1) }
+        if let m = missed, t - m.t < 3 { let a = rect(m.i), b = rect(h.i); if m.i != h.i ? hypot((a.midX - b.midX) / a.width, (a.midY - b.midY) / a.height) < 1.5 : m.dir != h.dir { note(m, h.i, h.dir, 3) } }
+        missed = nil; last = now
+    }
+    private func note(_ t: Tap, _ i: Int, _ dir: Int, _ w: Double) {
+        guard keys.indices.contains(i), case .char = keys[i].act else { return }; let r = rect(i)
+        finger?.hit(spot, name(keys[i]), (t.at.x - r.midX) / r.width, (t.at.y - r.midY) / r.height, w)
+        if dir > 0, hypot(t.dx, t.dy) > 13 { finger?.flick(spot, dir, t.dx, t.dy, w) }
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         // 次のキーを押したら、前に押していた字を先に決める（速く打っても順番が入れ替わらない）
         // ほぼ同時に置いた2本は、つまむ動きかもしれないので、どちらかを離すまで待つ（順番は finish が守る）
@@ -256,7 +294,7 @@ final class KeyPad: UIView {
         let pair = !many && (holds.count + touches.count) == 2
         if pair { for h in holds.values where keys[h.i].act == .del && !h.fired { h.timer?.invalidate(); later(h, 0.25) } }
         for t in touches {
-            let p = t.location(in: self); guard let i = find(p) else { continue }
+            let p = t.location(in: self); guard let i = aim(p) else { continue }
             count += 1
             let h = Hold(i, p, count); h.touch = t; h.t0 = t.timestamp; h.from = t.location(in: nil); h.now = p; holds[t] = h; pressed?(); effect(i)
             switch keys[i].act {
@@ -292,7 +330,7 @@ final class KeyPad: UIView {
             self.erase(h); h.timer = Timer.scheduledTimer(withTimeInterval: 0.36, repeats: false) { [weak self, weak h] _ in self?.again(h) }
         }
     }
-    private func erase(_ h: Hold) { if !h.fired { h.fired = true; fire?(.del, "", 0) } }
+    private func erase(_ h: Hold) { if !h.fired { h.fired = true; missed = last; last = nil; fire?(.del, "", 0) } }
     // ---- 消す範囲を選ぶ
     private func startWipe(_ h: Hold) {
         guard let t = wipeStart?(h.fired, h.count > 0), !t.isEmpty else { return }
@@ -333,7 +371,7 @@ final class KeyPad: UIView {
     }
     private func again(_ h: Hold?) {
         guard let h, holds.values.contains(where: { $0 === h }) else { return }
-        h.count += 1; fire?(keys[h.i].act, h.dir == 3 ? "r" : "", h.count)
+        h.count += 1; missed = nil; fire?(keys[h.i].act, h.dir == 3 ? "r" : "", h.count)
         h.timer = Timer.scheduledTimer(withTimeInterval: h.count > 16 ? 0.045 : 0.085, repeats: false) { [weak self, weak h] _ in self?.again(h) }
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -345,7 +383,7 @@ final class KeyPad: UIView {
             case .char(let a):
                 if a.count == 1 { if let n = find(p), n != h.i, case .char(let to) = keys[n].act, to.count == 1 { h.i = n; paint(); show(h) }; continue }
                 let r: CGFloat = 13
-                let dir = hypot(dx, dy) < r ? 0 : abs(dx) > abs(dy) ? (dx < 0 ? 1 : 3) : (dy < 0 ? 2 : 4)
+                let dir = hypot(dx, dy) < r ? 0 : way(h, a, dx, dy)
                 if dir != h.dir { h.dir = dir; show(h) }
             case .cursor: h.dir = dx > 12 ? 3 : dx < -12 ? 1 : h.dir
             case .space:
@@ -371,7 +409,7 @@ final class KeyPad: UIView {
         h.timer?.invalidate(); holds[t] = nil; hideBubbles(); beat = (h.t0, t.timestamp)
         let k = keys[h.i]
         switch k.act {
-        case .char: if let s = value(h) { fire?(k.act, s, 0) }
+        case .char: if let s = value(h) { learn(h, t.location(in: self), t.timestamp); fire?(k.act, s, 0) }
         case .del: if h.sliding { stopWipe(wiping?.n) } else { erase(h) }
         case .cursor: if h.count == 0 { fire?(.cursor, h.dir == 3 ? "r" : "", 0) }
         case .space: tracking = false; if !h.sliding { fire?(.space, "", 0) }
@@ -420,7 +458,7 @@ final class KeyPad: UIView {
         }
     }
     private func hideBubbles() { bubble.isHidden = true; cross.forEach { $0.isHidden = true } }
-    func release() { pinched(true); tracking = false; stopWipe(nil); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+    func release() { last = nil; missed = nil; pinched(true); tracking = false; stopWipe(nil); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
 }
 
 /// 消す範囲を選ぶときの目盛り。1つが1字で、長い目盛りは文の切れ目
