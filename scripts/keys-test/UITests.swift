@@ -144,7 +144,7 @@ final class KeyUITests: XCTestCase {
     func testHeights() { for i in 0..<5 { open(["-real"]); sleep(2); tap("あ"); sleep(2); shot("6\(i)-height") } }
     /// 消すキーを左へ：消す範囲を選ぶ
     func testWipe() {
-        for (n, a) in [("w1", ["-side", "num", "-left"]), ("w2", ["-real", "-light", "-share", "wipe"]), ("w3", ["-real", "-skin1", "-share", "wipe2"]), ("w4", ["-real", "-qwerty", "-share", "wipe3"])] {
+        for (n, a) in [("w1", ["-side", "num", "-left"]), ("w2", ["-real", "-light", "-share", "wipe"]), ("w3", ["-real", "-skin1", "-share", "wipe2"]), ("w4", ["-real", "-qwerty", "-share", "wipe3"]), ("w5", ["-real", "-photo", "-light", "-share", "wipe4"])] {
             open(a); if n == "w4" { for c in "honntohaaitai" { tap(String(c)) } } else { kana("ほんとはあいたい"); tap("、。"); kana("なんてね") }; sleep(1); if n != "w1" { tap("決める"); sleep(1) }
             say("\(n) start text=\(text)"); guard let p = at("消す") else { continue }
             func drag(_ dx: CGFloat, _ hold: Double, _ name: String?) {
@@ -154,6 +154,8 @@ final class KeyUITests: XCTestCase {
             drag(-54, 3, "mid"); say("\(n) wiped4 text=\(text)"); shot("\(n)-after")
             co(p).tap(); sleep(1); say("\(n) one text=\(text)")
             drag(-(p.x - 8), 3, "edge"); say("\(n) edge text=[\(text)]")
+            // 絵文字と改行をまたぐ
+            if n == "w5" { kana("あめ"); tap("決める"); tap("改行"); kana("かさ"); sleep(1); say("w5 line text=\(text)"); drag(-60, 3, "line"); say("w5 line after=[\(text)]"); kana("ゆき"); sleep(1); say("w5 more=[\(text)]") }
             drag(-60, 0, nil); tap(n == "w4" ? "a" : "あ"); sleep(1); say("\(n) again text=[\(text)]")
         }
     }

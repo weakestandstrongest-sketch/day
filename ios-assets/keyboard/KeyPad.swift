@@ -336,7 +336,7 @@ final class KeyPad: UIView {
         guard let t = wipeStart?(h.fired, h.count > 0), !t.isEmpty else { return }
         h.timer?.invalidate(); h.fired = true; h.sliding = true; wiping = (h, t.count, 0, 0)
         let k = rect(h.i), f = CGRect(x: 3, y: k.minY + 3, width: k.maxX - 6, height: k.height - 6)
-        rail.frame = f; rail.set(t, from: h.at.x - f.minX, key: k.width - 6, look, round: look.round(CGSize(width: k.width - 6, height: k.height - 6))); bringSubviewToFront(rail); rail.isHidden = false
+        rail.frame = f; rail.set(t, from: h.at.x - f.minX, key: k.width - 6, look); bringSubviewToFront(rail); rail.isHidden = false
         // 端まで行ったら、置いているあいだ範囲が広がり続ける
         h.timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self, weak h] t in
             guard let self, let h, let w = self.wiping, w.h === h else { t.invalidate(); return }
@@ -464,28 +464,45 @@ final class KeyPad: UIView {
 /// 消す範囲を選ぶときの目盛り。1つが1字で、長い目盛りは文の切れ目
 final class Rail: UIView {
     static let lead: CGFloat = 16, step: CGFloat = 11
-    private let ticks = CAShapeLayer(), talls = CAShapeLayer(), gone = UIView(), knob = UIImageView()
-    private var from: CGFloat = 0, key: CGFloat = 0
+    /// 溝もつまみも Liquid Glass（iOS 26 より前は、すりガラス）。つまみは、溝より少しだけ大きい
+    private let track = UIVisualEffectView(effect: nil), knob = UIVisualEffectView(effect: nil), face = UIImageView()
+    private let ticks = CAShapeLayer(), talls = CAShapeLayer(), gone = UIView()
+    private var from: CGFloat = 0, key: CGFloat = 0, dark: Bool?
     override init(frame: CGRect) {
-        super.init(frame: frame); isUserInteractionEnabled = false; clipsToBounds = true; layer.cornerCurve = .continuous; knob.layer.cornerCurve = .continuous; knob.contentMode = .center; accessibilityIdentifier = "rail"
-        addSubview(gone); for l in [ticks, talls] { l.lineCap = .round; layer.addSublayer(l) }; addSubview(knob)
-        knob.image = UIImage(systemName: "delete.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        super.init(frame: frame); isUserInteractionEnabled = false; accessibilityIdentifier = "rail"
+        addSubview(track); addSubview(knob); track.contentView.addSubview(gone); track.contentView.clipsToBounds = true
+        for l in [ticks, talls] { l.lineCap = .round; track.contentView.layer.addSublayer(l) }
+        face.contentMode = .center; face.image = UIImage(systemName: "delete.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)); knob.contentView.addSubview(face)
     }
     required init?(coder: NSCoder) { fatalError() }
-    func set(_ t: [Character], from: CGFloat, key: CGFloat, _ look: Look, round: CGFloat) {
-        self.from = from; self.key = key; layer.cornerRadius = round; knob.layer.cornerRadius = round; backgroundColor = look.pop; knob.backgroundColor = look.popInk; knob.tintColor = look.pop; gone.backgroundColor = look.popInk.withAlphaComponent(0.13)
+    private func glass(_ v: UIVisualEffectView, _ r: CGFloat, tint: UIColor?) {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let g = UIGlassEffect(style: .regular); g.tintColor = tint
+            v.effect = g; v.cornerConfiguration = .corners(radius: .fixed(Double(r))); return
+        }
+        #endif
+        v.effect = UIBlurEffect(style: tint == nil ? .systemThinMaterial : .systemThickMaterial); v.layer.cornerRadius = r; v.layer.cornerCurve = .continuous; v.clipsToBounds = true
+    }
+    func set(_ t: [Character], from: CGFloat, key: CGFloat, _ look: Look) {
+        self.from = from; self.key = key
+        if dark != look.dark { dark = look.dark; overrideUserInterfaceStyle = look.dark ? .dark : .light }
+        let ink: UIColor = look.dark ? .white : .black
+        track.frame = bounds; track.contentView.layer.cornerRadius = bounds.height / 2
+        glass(track, bounds.height / 2, tint: nil); glass(knob, bounds.height / 2 + 3, tint: UIColor(white: 1, alpha: look.dark ? 0.24 : 0.6))
+        face.tintColor = ink; gone.backgroundColor = ink.withAlphaComponent(0.1)
         let a = UIBezierPath(), b = UIBezierPath(), m = bounds.height / 2
         for k in 1...min(t.count, 600) {
             let x = from - Self.lead - CGFloat(k - 1) * Self.step, stop = k == t.count || "、。，．,.!?！？…」』）)\n 　".contains(t[t.count - k - 1])
             let l = stop ? b : a, h: CGFloat = stop ? 9 : 4; l.move(to: CGPoint(x: x, y: m - h)); l.addLine(to: CGPoint(x: x, y: m + h))
         }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        ticks.path = a.cgPath; talls.path = b.cgPath; for (l, o) in [(ticks, 0.45), (talls, 0.9)] { l.strokeColor = look.popInk.withAlphaComponent(o).cgColor; l.lineWidth = 1.5; l.position = .zero }
+        ticks.path = a.cgPath; talls.path = b.cgPath; for (l, o) in [(ticks, 0.45), (talls, 0.9)] { l.strokeColor = ink.withAlphaComponent(o).cgColor; l.lineWidth = 1.5; l.position = .zero }
         CATransaction.commit(); move(from, more: 0)
     }
     func move(_ x: CGFloat, more: Int) {
         let c = min(max(x, key / 2), bounds.width - key / 2)
         CATransaction.begin(); CATransaction.setDisableActions(true); for l in [ticks, talls] { l.position.x = CGFloat(more) * Self.step }; CATransaction.commit()
-        knob.frame = CGRect(x: c - key / 2, y: 0, width: key, height: bounds.height); gone.frame = CGRect(x: c, y: 0, width: max(bounds.width - c, 0), height: bounds.height)
+        knob.frame = CGRect(x: c - key / 2, y: -3, width: key, height: bounds.height + 6); face.frame = knob.bounds; gone.frame = CGRect(x: c, y: 0, width: max(bounds.width - c, 0), height: bounds.height)
     }
 }
