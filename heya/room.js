@@ -203,7 +203,7 @@ export function makeRoom(canvas) {
   const pack = new THREE.Group(); { const c = M('#c96a45', .8, { bumpMap: weaveT, bumpScale: .3 }), d = M('#7d3f29', .8), R = y => bodyR((y - .47) / .47) * Math.sqrt(Math.max(0, 1 - ((y - .47) / .47) ** 2)) + .04; box(.34, .4, .17, .06, c, 0, .52, -.43, pack); box(.24, .17, .06, .025, d, 0, .43, -.525, pack); box(.1, .018, .018, .006, d, 0, .74, -.41, pack);
     for (const g of [-1, 1]) { const q = [[152, .7], [120, .82], [82, .85], [48, .78], [38, .62], [58, .45], [100, .36], [150, .34]].map(([a, y]) => { const t = a * Math.PI / 180; return V(g * Math.sin(t) * R(y), y, Math.cos(t) * R(y) * .95); }); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q), 48, .02, 8), d, 0, 0, 0, pack); } } // リュック
   const PLACE = { work: [V(-1.68, .47, -.28), Math.PI / 2], read: [V(.62, .43, .84), .12], music: [V(.02, 0, -1.22), .2], sleep: [V(1.38, .6, -.8), 0], window: [V(-1.95, 0, .74), -.72], plant: [V(-1.52, 0, 1.18), -1.0], stretch: [V(-1.05, 0, 1.12), .45], leave: [V(-.95, 0, 1.12), .85] };
-  const VIEW = { work: [V(-1.32, .9, -.24), 5.1, 1.02, .34], read: [V(.75, .74, .7), 5.4, .3, .36], music: [V(-.3, .82, -1.4), 5.6, .26, .44], sleep: [V(1.52, .7, -1.12), 5.2, .3, 1.02], window: [V(-1.8, .86, .5), 5.8, .66, .27], plant: [V(-1.72, .7, 1.3), 5.2, .5, .36], stretch: [V(-1.0, .72, 1.0), 6, .4, .3], leave: [V(-.95, .66, 1.0), 5.7, .25, .3], walk: [V(0, .6, 0), 6.6, .6, .46], all: [V(-.02, .72, -.05), 20.5, .74, .52] };
+  const WIDE = { all: 1, timer: 1 }, VIEW = { timer: [V(-.62, .6, .3), 11.4, .66, .4], work: [V(-1.32, .9, -.24), 5.1, 1.02, .34], read: [V(.75, .74, .7), 5.4, .3, .36], music: [V(-.3, .82, -1.4), 5.6, .26, .44], sleep: [V(1.52, .7, -1.12), 5.2, .3, 1.02], window: [V(-1.8, .86, .5), 5.8, .66, .27], plant: [V(-1.72, .7, 1.3), 5.2, .5, .36], stretch: [V(-1.0, .72, 1.0), 6, .4, .3], leave: [V(-.95, .66, 1.0), 5.7, .25, .3], walk: [V(0, .6, 0), 6.6, .6, .46], all: [V(-.02, .72, -.05), 20.5, .74, .52] };
   // 家具をよけて歩く道。AT：その場所へ行くとき、最後に立つところ
   const NODE = { D: [-1.75, .5], W: [-1.95, .74], Q: [-1.55, .98], P: [-1.52, 1.18], C: [-1, 1], B: [-.42, 1], N: [-.28, .45], A: [.2, -.4], M: [.02, -1.22], E: [.52, -.75], S: [-.2, 1.34], F: [.62, 1.36] };
   const WAY = ['DW', 'DQ', 'WQ', 'QP', 'QC', 'PC', 'CB', 'BN', 'NA', 'AM', 'AE', 'ME', 'BS', 'SF'], AT = { work: 'D', read: 'F', music: 'M', sleep: 'E', window: 'W', plant: 'P', stretch: 'C', leave: 'C' };
@@ -230,7 +230,7 @@ export function makeRoom(canvas) {
     if (k === state && !trip) return; if (trip) { trip.next = k; return; }
     const path = route(AT[state], AT[k]).map(n => V(NODE[n][0], 0, NODE[n][1])), a = path.length > 1 ? path[1].clone().sub(path[0]) : V(0, 0, 1), up = state === 'sleep', high = who.root.position.y > .1;
     trip = { from: state, to: k, path, i: 0, hop: high ? leap(path[0].clone(), new THREE.Quaternion().setFromAxisAngle(Y, Math.atan2(a.x, a.z)), .16, up ? 1.1 : .6, { duvet: up ? [1, 0] : null }) : null, sat: false };
-    keep(); limbs('walk'); if (k === 'leave') who.body.add(pack); if (up) light(hour, false); if (shown !== 'all') view('walk'); api.moving && api.moving(k);
+    keep(); limbs('walk'); if (k === 'leave') who.body.add(pack); if (up) light(hour, false); if (!WIDE[shown]) view('walk'); api.moving && api.moving(k);
   }
   const ease = t => t * t * (3 - 2 * t), qa = new THREE.Quaternion(), dir = V(0, 0, 0);
   function walk(dt) {
@@ -238,7 +238,7 @@ export function makeRoom(canvas) {
     if (trip.hop) {
       const h = trip.hop; h.t = Math.min(1, h.t + dt / h.d); const e = ease(h.t); r.position.lerpVectors(h.p0, h.p, e); r.position.y += Math.sin(Math.PI * h.t) * h.h; r.quaternion.slerpQuaternions(h.q0, h.q, e); if (h.duvet) tuck(h.duvet[0] + (h.duvet[1] - h.duvet[0]) * e);
       if (h.t < 1) return; trip.hop = null; if (!trip.sat) return;
-      const n = trip.next; state = trip.to; trip = null; keep(); limbs(state); if (state === 'sleep') light(hour, true); if (shown !== 'all') view(state); arrive && arrive(state); if (n && n !== state) go(n); return;
+      const n = trip.next; state = trip.to; trip = null; keep(); limbs(state); if (state === 'sleep') light(hour, true); if (!WIDE[shown]) view(state); arrive && arrive(state); if (n && n !== state) go(n); return;
     }
     const to = trip.path[trip.i]; if (!to) { trip.sat = true; const k = trip.to, s = rest(k), bedtime = k === 'sleep'; trip.hop = leap(s.p, s.q, s.p.y ? .2 : 0, bedtime ? 1.2 : .55, { duvet: bedtime ? [0, 1] : null }); return; }
     dir.copy(to).sub(r.position).setY(0); const d = dir.length(), v = Math.min(d, dt * .62); if (d < .03) { trip.i++; return; }
@@ -283,8 +283,8 @@ export function makeRoom(canvas) {
   }
   let last = 0, tick = 0; const cut = 1000 / 34;
   function frame(ms, step) {
-    walk(step); if (trip && shown !== 'all') to.t.set(who.root.position.x, .6, who.root.position.z); const k = 1 - Math.exp(-step * (fast ? 14 : 2.6)); now.t.lerp(to.t, 1 - Math.exp(-step * 2.6)); for (const n of 'dae') now[n] += (to[n] - now[n]) * k;
-    cam.position.set(now.t.x + Math.sin(now.a) * Math.cos(now.e) * now.d, now.t.y + Math.sin(now.e) * now.d, now.t.z + Math.cos(now.a) * Math.cos(now.e) * now.d); cam.lookAt(now.t); pose(ms); tick++; if (tick % (lazy && !trip ? 12 : 2) === 0 || still) sun.shadow.needsUpdate = true; if (lampL.intensity && (tick % (lazy && !trip ? 24 : 5) === 0 || still)) lampL.shadow.needsUpdate = true; renderer.render(scene, cam); // 影は間引いて描く
+    walk(step); if (trip && !WIDE[shown]) to.t.set(who.root.position.x, .6, who.root.position.z); const k = 1 - Math.exp(-step * (fast ? 14 : 2.6)); now.t.lerp(to.t, 1 - Math.exp(-step * 2.6)); for (const n of 'dae') now[n] += (to[n] - now[n]) * k;
+    cam.position.set(now.t.x + Math.sin(now.a) * Math.cos(now.e) * now.d, now.t.y + Math.sin(now.e) * now.d, now.t.z + Math.cos(now.a) * Math.cos(now.e) * now.d); cam.lookAt(now.t); pose(ms); api.hook && api.hook(ms); tick++; if (tick % (lazy && !trip ? 12 : 2) === 0 || still) sun.shadow.needsUpdate = true; if (lampL.intensity && (tick % (lazy && !trip ? 24 : 5) === 0 || still)) lampL.shadow.needsUpdate = true; renderer.render(scene, cam); // 影は間引いて描く
   }
   let on = false, slow = 0, res = 2;
   function loop(ms) {
@@ -294,7 +294,7 @@ export function makeRoom(canvas) {
   let was = '', side = 0;
   function size() { const r = canvas.parentElement.getBoundingClientRect(), n = [r.width, r.height, res, side].join(); if (n === was || !r.width || !r.height) return; was = n; renderer.setPixelRatio(Math.min(devicePixelRatio, res)); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; if (side) cam.setViewOffset(r.width, r.height, -r.width * side, 0, r.width, r.height); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
   let hour = 'day';
-  const api = {
+  const api = { scene, sun, V, brass, walnut, cyl, hook: null,
     /** その場に置く（はじめて開いたとき） */
     set(s, h) { trip = mix = null; state = s; hour = h; put(); light(h, s === 'sleep'); },
     /** 外の明るさと天気 */
@@ -310,7 +310,7 @@ export function makeRoom(canvas) {
     /** 押せる物の、画面の中の場所 */
     spots() { const w = canvas.clientWidth, h = canvas.clientHeight; return THING.filter(o => o.k).map(o => { const m = o.b.getCenter(V(0, 0, 0)); if (o.k !== 'weather') m.y = Math.min(o.b.max.y, 1.3); const v = m.project(cam); return { k: o.k, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, on: v.z < 1 && Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.02 }; }); },
     /** たしかめ用：時間を進めて、1枚だけ描く */
-    skip(sec) { for (let t = 0; t < sec; t += .033) walk(.033); }, shot(ms) { still = true; if (trip && shown !== 'all') to.t.set(who.root.position.x, .6, who.root.position.z); Object.assign(now, { d: to.d, a: to.a, e: to.e }); now.t.copy(to.t); frame(ms, 0); }, info: () => renderer.info.render,
+    skip(sec) { for (let t = 0; t < sec; t += .033) walk(.033); }, shot(ms) { still = true; if (trip && !WIDE[shown]) to.t.set(who.root.position.x, .6, who.root.position.z); Object.assign(now, { d: to.d, a: to.a, e: to.e }); now.t.copy(to.t); frame(ms, 0); }, info: () => renderer.info.render,
   };
   new ResizeObserver(size).observe(canvas.parentElement); size();
   return api;

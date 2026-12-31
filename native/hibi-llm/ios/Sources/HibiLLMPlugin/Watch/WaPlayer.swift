@@ -14,6 +14,11 @@ struct WaPlayer: View {
     @State private var talk = false
     @State private var longText = false
     @State private var freeAt = Date.distantPast // 長押しを離したとき（そのあとのタップは数えない）
+    // はしの2回タップ（右：10秒すすむ、左：10秒もどる）。続けてたたくと、20秒・30秒と足していく
+    @State private var leap: WaLeap?
+    @State private var leapEnd: Task<Void, Never>?
+    @State private var lastTap = (side: 0, at: Date.distantPast)
+    @State private var single: Task<Void, Never>?
     private let miniW: CGFloat = 100
 
     var body: some View {
@@ -55,10 +60,11 @@ struct WaPlayer: View {
             .padding(.vertical, touched ? 48 : 0)
             if model.waiting, p < 1 { ProgressView().controlSize(.large).tint(.white) }
             if p == 0, touched || model.over { controls(w).transition(.opacity) }
+            if p == 0, let leap { WaLeapView(leap: leap).id(leap.side).transition(.opacity) }
             if p == 0, model.fast { WaFast(speed: model.speed).padding(.top, 12).frame(maxHeight: .infinity, alignment: .top) }
         }
         .contentShape(Rectangle())
-        .onTapGesture { guard !model.fast, Date().timeIntervalSince(freeAt) > 0.3 else { return }; if model.wide { show(!touched) } else { withAnimation(MuLook.spring) { model.wide = true } } }
+        .onTapGesture(coordinateSpace: .local) { at in guard !model.fast, Date().timeIntervalSince(freeAt) > 0.3 else { return }; if model.wide { tapped(at.x / w) } else { withAnimation(MuLook.spring) { model.wide = true } } }
         .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { v in if model.wide, !model.fast { touched = false; pull = min(1, max(0, v.translation.height / (size.height * 0.62))) } }
             .onEnded { v in
@@ -72,6 +78,24 @@ struct WaPlayer: View {
         .task(id: touchedAt) { try? await Task.sleep(for: .seconds(3.2)); if !Task.isCancelled, model.playing { withAnimation(.easeOut(duration: 0.25)) { touched = false } } }
         .accessibilityElement(children: .contain).accessibilityLabel("動画")
         .accessibilityAction(named: "操作を出す") { show(true) }
+    }
+
+    /// x：映像の左はしが 0、右はしが 1。まんなかはすぐに、はしは2回目を少し待ってから操作を出す
+    private func tapped(_ x: CGFloat) {
+        let side = item.live || model.over || !model.shown ? 0 : x < 0.35 ? -1 : x > 0.65 ? 1 : 0, now = Date()
+        let again = side != 0 && side == lastTap.side && now.timeIntervalSince(lastTap.at) < (leap == nil ? 0.32 : 0.75)
+        lastTap = (side, now); single?.cancel()
+        if again { return jump(side) }
+        guard side != 0 else { return show(!touched) }
+        single = Task { try? await Task.sleep(for: .seconds(0.28)); if !Task.isCancelled { show(!touched) } }
+    }
+
+    private func jump(_ side: Int) {
+        Haptic.tap(); model.skip(Double(side * 10))
+        let sum = leap.map { $0.side == side ? $0.sum + 10 : 10 } ?? 10
+        withAnimation(.easeOut(duration: 0.12)) { touched = false; leap = WaLeap(side: side, sum: sum) }
+        leapEnd?.cancel()
+        leapEnd = Task { try? await Task.sleep(for: .seconds(0.75)); if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { leap = nil } } }
     }
 
     private func show(_ on: Bool) { withAnimation(.easeOut(duration: 0.18)) { touched = on }; touchedAt = Date() }
@@ -230,5 +254,37 @@ struct WaSeek: View {
         }
         .accessibilityElement().accessibilityLabel("再生位置").accessibilityValue("\(model.position.clock) / \(model.duration.clock)")
         .accessibilityAdjustableAction { model.skip($0 == .increment ? 15 : -15) }
+    }
+}
+
+/// はしを2回たたいたとき：どちらへ、合わせて何秒
+struct WaLeap: Equatable { var side: Int; var sum: Int }
+
+/// たたいた側に、丸くふくらむ光と、流れる三角と秒数
+struct WaLeapView: View {
+    let leap: WaLeap
+    @Environment(\.accessibilityReduceMotion) private var calm
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height, right = leap.side > 0
+            ZStack {
+                Ellipse().fill(.white.opacity(0.16)).frame(width: w * 0.9, height: h * 1.9).position(x: right ? w * 1.05 : -w * 0.05, y: h / 2)
+                VStack(spacing: 7) {
+                    TimelineView(.animation(paused: calm)) { time in
+                        let t = time.date.timeIntervalSinceReferenceDate * 1.7
+                        HStack(spacing: 3) {
+                            ForEach(0..<3, id: \.self) { i in
+                                let turn = Double(right ? i : 2 - i) / 3, wave = (t - turn).truncatingRemainder(dividingBy: 1)
+                                Image(systemName: right ? "arrowtriangle.right.fill" : "arrowtriangle.left.fill").opacity(calm ? 1 : 0.3 + 0.7 * max(0, 1 - abs(wave - 0.3) * 2.2))
+                            }
+                        }
+                        .font(.system(size: 15))
+                    }
+                    Text("\(leap.sum)秒").font(.footnote.weight(.semibold).monospacedDigit()).contentTransition(.numericText(value: Double(leap.sum)))
+                }
+                .foregroundStyle(.white).position(x: right ? w * 0.83 : w * 0.17, y: h / 2)
+            }
+        }
+        .clipped().allowsHitTesting(false).accessibilityHidden(true)
     }
 }

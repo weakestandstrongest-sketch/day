@@ -121,7 +121,7 @@ struct WaAccount: View {
     private var settings: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 16) {
-            Toggle(isOn: $model.hideShorts) { row("ショートを隠す", "動画の画面と検索から消します。短い動画の画面は、リールだけになります。") }
+            Toggle(isOn: $model.hideShorts) { row("ショートを隠す", "動画の画面と検索から消します。短い動画の画面は、TikTok とリールだけになります。") }
             Divider()
             Toggle(isOn: $model.showDislikes) { row("低評価の数を出す", "YouTube は数を出していないので、有志が集めたデータからの、およその数です。見ている動画の番号だけを送って調べます。") }
             Link(destination: URL(string: "https://returnyoutubedislike.com/")!) { Label("データ：Return YouTube Dislike", systemImage: "arrow.up.right.square").font(.footnote) }

@@ -18,11 +18,11 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = place == .reels ? [] : .audio
+        config.mediaTypesRequiringUserActionForPlayback = place == .reels || place == .tiktok ? [] : .audio
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         config.userContentController.addUserScript(WKUserScript(source: Self.tidy, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         let frame = CGRect(x: 0, y: 0, width: 390, height: 700)
-        web = place == .reels ? WaFlatWeb(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
+        web = place == .reels || place == .tiktok ? WaFlatWeb(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
         super.init()
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -126,7 +126,7 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
       var s = document.createElement('style'); s.textContent = '[wa-off]{display:none!important}'; document.documentElement.appendChild(s);
       // サイトの下のバー：画面のいちばん下に貼りついた、横いっぱいの低い帯のうち、決まった行き先のボタンが入っているもの
       function look() {
-        var l = document.querySelectorAll('[data-testid="BottomBar"], a[href="/explore/"], a[href="/reels/"], a[href="/search"], a[href="/activity"]');
+        var l = document.querySelectorAll('[data-testid="BottomBar"], a[href="/explore/"], a[href="/reels/"], a[href="/search"], a[href="/activity"], a[href*="/foryou"], a[href*="/explore"], [class*="BottomNav"], [class*="BottomTab"], [class*="TabBar"]');
         for (var i = 0; i < l.length; i++) for (var e = l[i], n = 0; e && e !== document.body && n < 12; e = e.parentElement, n++) {
           if (e.hasAttribute('wa-off')) break;
           var r = e.getBoundingClientRect(), p = getComputedStyle(e).position;
