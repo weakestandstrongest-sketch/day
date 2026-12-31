@@ -100,9 +100,9 @@ struct WaGoing: Codable, Hashable, Identifiable { var item: WaItem; var t: Doubl
 
 /// ホームなどで開く、本物のサイト
 enum WaPlace: String, CaseIterable {
-    case instagram, x, threads, dm, reels
+    case instagram, x, threads, dm, reels, tiktok
     static let homes: [WaPlace] = [.instagram, .x, .threads]
-    var label: String { switch self { case .instagram: "Instagram"; case .x: "X"; case .threads: "Threads"; case .dm: "メッセージ"; case .reels: "リール" } }
+    var label: String { switch self { case .instagram: "Instagram"; case .x: "X"; case .threads: "Threads"; case .dm: "メッセージ"; case .reels: "リール"; case .tiktok: "TikTok" } }
     var url: URL {
         switch self {
         case .instagram: URL(string: "https://www.instagram.com/")!
@@ -110,6 +110,7 @@ enum WaPlace: String, CaseIterable {
         case .threads: URL(string: "https://www.threads.com/")!
         case .dm: URL(string: "https://www.instagram.com/direct/inbox/")!
         case .reels: URL(string: "https://www.instagram.com/reels/")!
+        case .tiktok: URL(string: "https://www.tiktok.com/foryou")!
         }
     }
     /// 下のバーを隠したかわりに、メニューから行けるところ
@@ -118,6 +119,7 @@ enum WaPlace: String, CaseIterable {
         case .instagram: [("お知らせ", "heart", URL(string: "https://www.instagram.com/notifications/")!), ("見つける", "magnifyingglass", URL(string: "https://www.instagram.com/explore/")!)]
         case .x: [("お知らせ", "bell", URL(string: "https://x.com/notifications")!), ("ポストする", "square.and.pencil", URL(string: "https://x.com/compose/post")!), ("ブックマーク", "bookmark", URL(string: "https://x.com/i/bookmarks")!), ("検索", "magnifyingglass", URL(string: "https://x.com/explore")!)]
         case .threads: [("お知らせ", "heart", URL(string: "https://www.threads.com/activity")!), ("検索", "magnifyingglass", URL(string: "https://www.threads.com/search")!)]
+        case .tiktok: [("おすすめ", "sparkles", URL(string: "https://www.tiktok.com/foryou")!), ("フォロー中", "person.2", URL(string: "https://www.tiktok.com/following")!), ("検索", "magnifyingglass", URL(string: "https://www.tiktok.com/search")!), ("ログイン", "person.crop.circle", URL(string: "https://www.tiktok.com/login")!)]
         case .dm, .reels: []
         }
     }
@@ -156,7 +158,9 @@ final class WaModel {
     // 画面
     var tab = Tab.video { didSet { if tab != oldValue { moved(from: oldValue) } } }
     var place = WaPlace.instagram { didSet { rest() } }
-    var reels = false { didSet { if reels != oldValue { rest(); if tab == .short { if reels { pause() } else { showShort() } } } } }
+    /// 短い動画の画面に出している本物のサイト（リールか TikTok）。nil なら YouTube のショート
+    var clip: WaPlace? { didSet { if clip != oldValue { rest(); if tab == .short { if reels { pause() } else if oldValue != nil { showShort() } } } } }
+    var reels: Bool { clip != nil }
     /// リールのサイトが、画面の下をどれだけ空けるか（開いているあいだに測る）
     var reelGap = CGFloat(OrbitEmbed.defaults.object(forKey: "wa.reelGap") as? Double ?? 46) { didSet { OrbitEmbed.defaults.set(Double(reelGap), forKey: "wa.reelGap") } }
     /// 文字を打っている・やりとりの画面を開いているあいだは、下のバーを引っこめる
@@ -218,7 +222,7 @@ final class WaModel {
     /// ショートを出さない（短い動画の画面は、リールだけになる）
     /// 動画の画面の形：片手（false）か、一覧（true）
     var asFeed = false { didSet { if asFeed != oldValue { store.set(asFeed, forKey: "wa.asFeed") } } }
-    var hideShorts = false { didSet { guard hideShorts != oldValue else { return }; store.set(hideShorts, forKey: "wa.hideShorts"); reels = hideShorts } }
+    var hideShorts = false { didSet { guard hideShorts != oldValue else { return }; store.set(hideShorts, forKey: "wa.hideShorts"); clip = hideShorts ? .reels : nil } }
     @ObservationIgnored private var heardAt = Date()
     @ObservationIgnored private var loaded: String?
     @ObservationIgnored private var turn = UUID()
@@ -238,7 +242,7 @@ final class WaModel {
         going = load("wa.going") ?? []; later = load("wa.later") ?? []; seenLog = load("wa.seen") ?? []
         quality = store.string(forKey: "wa.quality").flatMap(Quality.init) ?? .full
         if store.object(forKey: "wa.dislikes") != nil { showDislikes = store.bool(forKey: "wa.dislikes") }
-        asFeed = store.bool(forKey: "wa.asFeed"); hideShorts = store.bool(forKey: "wa.hideShorts"); reels = hideShorts
+        asFeed = store.bool(forKey: "wa.asFeed"); hideShorts = store.bool(forKey: "wa.hideShorts"); clip = hideShorts ? .reels : nil
         film.onEvent = { [weak self] in self?.heard($0) }
         desk.onReady = { [weak self] in self?.signedIn = $0 }
     }
@@ -303,16 +307,16 @@ final class WaModel {
 
     private func moved(from old: Tab) {
         typing = false
-        if old == .short { pause(); loaded = nil; shown = false; if hideShorts { reels = true } }
+        if old == .short { pause(); loaded = nil; shown = false; if hideShorts, clip == nil { clip = .reels } }
         if tab == .short { keep(); pause(); if !reels { showShort() } }
         rest()
     }
 
     /// 見えていないサイトは、音と映像を止めておく
     private func rest() {
-        let front: WaPlace? = !open ? nil : tab == .home ? place : tab == .dm ? .dm : tab == .short && reels ? .reels : nil
+        let front: WaPlace? = !open ? nil : tab == .home ? place : tab == .dm ? .dm : tab == .short ? clip : nil
         for (p, s) in sites { s.web.setAllMediaPlaybackSuspended(p != front) }
-        if front == .reels { MuHost.halt() }
+        if front == .reels || front == .tiktok { MuHost.halt() }
     }
 
     func site(_ p: WaPlace) -> WaSite {
@@ -587,7 +591,7 @@ final class WaModel {
         seek(duration > 0 ? min(t, max(0, duration - 1)) : t)
         if !playing { toggle() }
     }
-    func skip(_ by: Double) { seek(min(max(0, time(at: Date()) + by), max(0, duration - 1))) }
+    func skip(_ by: Double) { guard duration > 0 else { return }; seek(min(max(0, time(at: Date()) + by), max(0, duration - 1))) }
     func fullScreen() { Task { try? await film.run("__mu.full()") } }
     func pictureInPicture() {
         Task { let r = try? await film.run(MediaKeeper.pictureInPicture, world: .defaultClient) as? String; if r != "on", r != "off" { say("小窓にできませんでした") } }
@@ -708,7 +712,7 @@ final class WaModel {
         let next = [item] + after.filter { $0.id != item.id }, have = Set(next.map(\.id)), same = shortID == item.id
         shorts = next + shorts.filter { !have.contains($0.id) }; shortsState = "ok"
         wide = false
-        shortID = item.id; reels = false
+        shortID = item.id; clip = nil
         if tab != .short { tab = .short } else if same { showShort() }
     }
 

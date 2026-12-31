@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreLocation
 import MapKit
 import SwiftUI
@@ -49,6 +50,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     /// 上にミュージックが重なっている：見えないので、地図を動かさない
     private var covered = false
 
+    private let voice = DriveVoice()
     private let map = MKMapView()
     private var web: WKWebView!
     private let manager = CLLocationManager()
@@ -72,6 +74,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     private var focusFar: CLLocationDistance = 1800
     private var pins: [DrivePin] = []
     private var car: DrivePin?
+    /// ピン留めした場所（いつも地図に出す）
+    private var saves: [DrivePin] = []
+    private lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+    private let tick = UIImpactFeedbackGenerator(style: .medium)
     private var speed: Double = 0
     private var routes: [MKRoute] = []
     private var lines: [MKPolyline] = []
@@ -140,7 +146,10 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         slide.maximumNumberOfTouches = 1
         slide.delegate = self
         slide.cancelsTouchesInView = false
+        longPress.minimumPressDuration = 0.45
+        longPress.delegate = self
         map.addGestureRecognizer(slide)
+        map.addGestureRecognizer(longPress)
         map.addGestureRecognizer(pinch)
         map.addGestureRecognizer(twice)
         root.addSubview(map)
@@ -393,6 +402,17 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "car":
             if let car { map.removeAnnotation(car); self.car = nil }
             if flag("on") { let p = DrivePin(place, "停めた場所", kind: .car, index: 0); car = p; map.addAnnotation(p) }
+        case "speak": voice.say((m["text"] as? String) ?? "", now: flag("now"), voice: (m["voice"] as? String) ?? "", rate: n("rate"), vol: n("vol"))
+        case "sound": if let d = Data(base64Encoded: (m["data"] as? String) ?? "") { voice.play(d, hz: Int(n("hz")), now: flag("now"), rate: n("rate"), vol: n("vol")) }
+        case "hush": voice.stop()
+        case "voices": send("voices", ["list": DriveVoice.list()])
+        case "saved":
+            map.removeAnnotations(saves)
+            saves = ((m["list"] as? [[String: Any]]) ?? []).enumerated().compactMap { i, o in
+                guard let a = (o["lat"] as? NSNumber)?.doubleValue, let b = (o["lng"] as? NSNumber)?.doubleValue, CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: a, longitude: b)) else { return nil }
+                return DrivePin(CLLocationCoordinate2D(latitude: a, longitude: b), (o["name"] as? String) ?? "", kind: .saved, index: i)
+            }
+            map.addAnnotations(saves)
         case "pins": showPins((m["list"] as? [[String: Any]]) ?? [])
         case "look2": following = false; focus = place; focusFar = 900; place3D(animated: true)
         case "me": if puck.placed { focus = nil; following = false; map.setCamera(MKMapCamera(lookingAtCenter: puck.coordinate, fromDistance: 1800, pitch: 0, heading: 0), animated: true) }
@@ -406,7 +426,9 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         case "stop": stopRoute()
         case "eta": arrival(to: place, id: Int(n("id")), arrive: n("arrive"), walk: walk)
         case "foot": foot = flag("on"); if !foot { heading = nil }; compass(); place3D(animated: true)
-        case "aim": aim(place, (m["name"] as? String) ?? "", near: flag("near"))
+        case "aim":
+            if flag("held") { tick.impactOccurred() }
+            aim(place, (m["name"] as? String) ?? "", near: flag("near"))
         case "transit": transit(to: place, id: Int(n("id")), date: (m["date"] as? String) ?? "", time: (m["time"] as? String) ?? "", type: (m["type"] as? String) ?? "dep")
         case "spot": spot((m["name"] as? String) ?? "", near: place, id: Int(n("id")))
         case "hibi":
@@ -532,6 +554,13 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
         following = false
         map.setCamera(map.camera, animated: false) // 1秒かけて動いている途中の動きを止める
         send("free", [:])
+    }
+    /// 地図の長押し：その場所を開く（ピン留めできる）。道を選んでいるとき・案内しているときは何もしない
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, mapOn, routes.isEmpty, active == nil, !aiming else { return }
+        let c = map.convert(g.location(in: map), toCoordinateFrom: map)
+        guard CLLocationCoordinate2DIsValid(c) else { return }
+        send("held", ["lat": c.latitude, "lng": c.longitude])
     }
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         zoom = min(max(zoom / 2, 200 / base), 1)
@@ -663,6 +692,14 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         if let p = annotation as? DrivePin {
             let v = MKMarkerAnnotationView(annotation: p, reuseIdentifier: nil)
+            if p.kind == .saved { // ピン留め：探した場所（オレンジ）・停めた車（青）と見分ける
+                v.markerTintColor = UIColor(red: 0.12, green: 0.52, blue: 0.46, alpha: 1)
+                v.glyphImage = UIImage(systemName: "pin.fill")
+                v.displayPriority = MKFeatureDisplayPriority(rawValue: 995)
+                v.titleVisibility = .adaptive
+                v.canShowCallout = false
+                return v
+            }
             v.markerTintColor = p.kind == .car ? UIColor(red: 0.16, green: 0.42, blue: 0.86, alpha: 1) : UIColor(red: 0.85, green: 0.40, blue: 0.22, alpha: 1)
             v.glyphImage = UIImage(systemName: p.kind == .car ? "car.fill" : "mappin")
             v.displayPriority = p.kind == .car ? .required : MKFeatureDisplayPriority(rawValue: Float(max(700, 990 - p.index * 10)))
@@ -693,7 +730,7 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
     func mapView(_ mapView: MKMapView, didSelect annotation: MKAnnotation) {
         if let p = annotation as? DrivePin {
             mapView.deselectAnnotation(p, animated: false)
-            if p.kind == .place { send("pinned", ["i": p.index]) } else { send("view", ["k": "park"]) }
+            if p.kind == .place { send("pinned", ["i": p.index]) } else if p.kind == .saved { send("saved", ["i": p.index]) } else { send("view", ["k": "park"]) }
         } else if let f = annotation as? MKMapFeatureAnnotation {
             Task { @MainActor in
                 guard let i = try? await MKMapItemRequest(mapFeatureAnnotation: f).mapItem else { return }
@@ -735,8 +772,15 @@ final class DriveController: UIViewController, WKScriptMessageHandler, WKNavigat
             }
             let p = try? await CLGeocoder().reverseGeocodeLocation(here).first
             let addr = [p?.locality, p?.subLocality, p?.subThoroughfare].compactMap { $0 }.joined()
-            self.send("geo", ["id": id, "name": near?.name ?? "", "addr": addr.isEmpty ? (p?.name ?? "") : addr])
+            self.send("geo", ["id": id, "name": near?.name ?? "", "addr": addr.isEmpty ? (p?.name ?? "") : addr, "full": Self.full(p)])
         }
+    }
+
+    /// 番地までの住所（ピンの登録に入れる）
+    private static func full(_ p: CLPlacemark?) -> String {
+        guard let p else { return "" }
+        let sub = p.subLocality ?? "", road = p.thoroughfare ?? "", town = road.hasPrefix(sub) ? road : sub.hasPrefix(road) ? sub : sub + road
+        return [p.administrativeArea, p.locality, town, p.subThoroughfare].compactMap { $0 }.reduce(into: [String]()) { if !$1.isEmpty, $0.last != $1 { $0.append($1) } }.joined()
     }
 
     /// 指で地図を動かしたら、追いかけるのをやめる
@@ -1048,7 +1092,7 @@ final class DriveLine: MKPolyline {
 
 /// 地図の上の印（探した場所・停めた車）
 final class DrivePin: NSObject, MKAnnotation {
-    enum Kind { case place, car }
+    enum Kind { case place, car, saved }
     let coordinate: CLLocationCoordinate2D
     let title: String?
     let kind: Kind
@@ -1255,7 +1299,7 @@ final class DriveFiles: NSObject, WKURLSchemeHandler {
             let root = Bundle.main.bundleURL.appendingPathComponent("public", isDirectory: true).standardizedFileURL
             let file = root.appendingPathComponent(url.path).standardizedFileURL
             let data = file.path.hasPrefix(root.path + "/") ? try? Data(contentsOf: file, options: .mappedIfSafe) : nil
-            let type = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png"][file.pathExtension] ?? "application/octet-stream"
+            let type = ["html": "text/html", "js": "text/javascript", "mjs": "text/javascript", "wasm": "application/wasm", "css": "text/css", "png": "image/png"][file.pathExtension] ?? "application/octet-stream"
             DispatchQueue.main.async { self.finish(task, id, data == nil ? 404 : 200, data, type) }
         }
     }
@@ -1270,4 +1314,135 @@ final class DriveFiles: NSObject, WKURLSchemeHandler {
         task.didReceive(data ?? Data())
         task.didFinish()
     }
+}
+
+/// 音声の案内：iPhone に入っている声で読む。音の出口をアプリと分けて、案内のあいだだけ、鳴っている曲を iPhone が小さくする
+@MainActor
+final class DriveVoice: NSObject, AVAudioPlayerDelegate {
+    private var player: AVAudioPlayer?, waiting: [(Data, Float)] = [], turn = 0
+    private let synth = AVSpeechSynthesizer()
+
+    override init() { super.init(); synth.usesApplicationAudioSession = false }
+
+    /// michi の中で作った声（16ビット・モノラル）を鳴らす。続けて来たものは、順に
+    func play(_ pcm: Data, hz: Int, now: Bool, rate: Double, vol: Double) {
+        guard pcm.count > 1, (8000...96000).contains(hz) else { return }
+        if now { drop() }
+        waiting.append((Self.wav(Self.loud(pcm, vol), hz), Float(rate > 0 ? min(1.5, max(0.7, rate)) : 1)))
+        if player == nil { next() }
+    }
+
+    private func drop() {
+        turn += 1
+        waiting = []; player?.stop(); player = nil
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+    }
+
+    /// 声の大きさ（1 がもとの大きさ）。大きくするときは、割れないように山をまるめる
+    static func loud(_ pcm: Data, _ vol: Double) -> Data {
+        let g = Float(vol > 0 ? min(2.5, max(0.1, vol)) : 1)
+        if abs(g - 1) < 0.01 { return pcm }
+        var o = pcm
+        o.withUnsafeMutableBytes { b in
+            let q = b.bindMemory(to: Int16.self)
+            for i in 0..<q.count {
+                var x = Float(Int16(littleEndian: q[i])) / 32768 * g
+                let a = abs(x)
+                if a > 0.7 { x = (x < 0 ? -1 : 1) * (0.7 + 0.29 * tanh((a - 0.7) / 0.29)) }
+                q[i] = Int16(x * 32767).littleEndian
+            }
+        }
+        return o
+    }
+
+    private func next() {
+        let s = AVAudioSession.sharedInstance()
+        while !waiting.isEmpty {
+            let (d, r) = waiting.removeFirst()
+            guard let p = try? AVAudioPlayer(data: d) else { continue }
+            if !VoiceNotes.busy { try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]); try? s.setActive(true) }
+            p.delegate = self
+            p.enableRate = true
+            p.rate = r
+            player = p
+            if p.play() { return }
+            player = nil
+        }
+        if VoiceNotes.busy { return }
+        // 小さくしていた曲を、もとの大きさへ
+        try? s.setActive(false, options: .notifyOthersOnDeactivation)
+        try? s.setCategory(.playback, options: .mixWithOthers)
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
+        let id = ObjectIdentifier(p)
+        DispatchQueue.main.async { MainActor.assumeIsolated { if let q = self.player, ObjectIdentifier(q) == id { self.player = nil; self.next() } } }
+    }
+
+    private static func wav(_ pcm: Data, _ hz: Int) -> Data {
+        var d = Data()
+        func n(_ v: Int, _ size: Int) { for i in 0..<size { d.append(UInt8((v >> (8 * i)) & 255)) } }
+        d.append(contentsOf: Array("RIFF".utf8)); n(36 + pcm.count, 4); d.append(contentsOf: Array("WAVEfmt ".utf8))
+        n(16, 4); n(1, 2); n(1, 2); n(hz, 4); n(hz * 2, 4); n(2, 2); n(16, 2)
+        d.append(contentsOf: Array("data".utf8)); n(pcm.count, 4); d.append(pcm)
+        return d
+    }
+
+    func say(_ text: String, now: Bool, voice id: String, rate: Double, vol: Double) {
+        guard !text.isEmpty else { return }
+        if now { drop() }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = (id.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: id)) ?? Self.voices().first ?? AVSpeechSynthesisVoice(language: "ja-JP")
+        u.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate > 0 ? rate : 1))
+        if vol <= 1.01 { u.volume = vol > 0 ? Float(vol) : 1; synth.speak(u); return }
+        // iPhone の声は、もとより大きくできない。いったん音にしてから大きくする。できなければ、そのまま読む
+        let k = turn, w = AVSpeechSynthesizer(), all = Pile()
+        writer = w
+        w.write(u) { b in
+            guard let b = b as? AVAudioPCMBuffer else { return }
+            if b.frameLength > 0 { all.add(b); return }
+            let (d, hz) = all.take()
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard self.turn == k else { return }
+                if self.writer === w { self.writer = nil }
+                if d.isEmpty { let v = AVSpeechUtterance(string: text); v.voice = u.voice; v.rate = u.rate; self.synth.speak(v) } else { self.play(d, hz: hz, now: false, rate: 1, vol: vol) }
+            } }
+        }
+    }
+    private var writer: AVSpeechSynthesizer?
+
+    /// できた音をためる（16ビットにそろえる）
+    private final class Pile: @unchecked Sendable {
+        private let lock = NSLock()
+        private var d = Data(), hz = 22050
+        func add(_ b: AVAudioPCMBuffer) {
+            lock.lock(); defer { lock.unlock() }
+            hz = Int(b.format.sampleRate)
+            let n = Int(b.frameLength)
+            if let p = b.int16ChannelData?[0] { d.append(UnsafeBufferPointer(start: p, count: n)) } else if let p = b.floatChannelData?[0] {
+                var o = [Int16](repeating: 0, count: n)
+                for i in 0..<n { o[i] = Int16(max(-1, min(1, p[i])) * 32767) }
+                o.withUnsafeBufferPointer { d.append($0) }
+            } else if let p = b.int32ChannelData?[0] {
+                var o = [Int16](repeating: 0, count: n)
+                for i in 0..<n { o[i] = Int16(truncatingIfNeeded: p[i] >> 16) }
+                o.withUnsafeBufferPointer { d.append($0) }
+            }
+        }
+        func take() -> (Data, Int) { lock.lock(); defer { lock.unlock(); d = Data() }; return (d, hz) }
+    }
+
+    func stop() {
+        turn += 1
+        synth.stopSpeaking(at: .immediate)
+        waiting = []
+        if player != nil { player?.stop(); player = nil; next() }
+    }
+
+    /// 日本語の声。質のよいものから
+    private static func voices() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("ja") && !$0.voiceTraits.contains(.isNoveltyVoice) }.sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
+    }
+
+    static func list() -> [[String: Any]] { voices().map { ["id": $0.identifier, "name": $0.name, "q": $0.quality.rawValue] } }
 }

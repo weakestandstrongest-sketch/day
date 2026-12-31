@@ -111,6 +111,13 @@ final class KeyPad: UIView {
     var climb: ((Int) -> Void)?, track: ((Bool) -> Void)?
     private var tracking = false { didSet { if tracking != oldValue { let on = tracking; UIView.animate(withDuration: 0.18) { for c in self.caps { for v in [c.label, c.sub, c.icon] as [UIView] { v.alpha = on ? 0 : 1 } } }; track?(on) } } }
 
+    /// 消すキーを押したまま左へ：消す範囲を選ぶ。始めるとき（1字もう消したか・くり返し中か）に、カーソルより前の字をもらう
+    var wipeStart: ((Bool, Bool) -> [Character]?)?, wipeTo: ((Int) -> Void)?
+    /// 指を離した：消す字の数。nil は、とちゅうで止まった（何も変えない）
+    var wipeEnd: ((Int?) -> Void)?
+    private var wiping: (h: Hold, all: Int, n: Int, more: Int)?
+    private let rail = Rail()
+
     private var keys: [Key] = [], caps: [Cap] = []
     private final class Hold { var i: Int; let at: CGPoint; let seq: Int; var t0 = TimeInterval(0); weak var touch: UITouch?; var from = CGPoint.zero; var fired = false; var dir = 0; var timer: Timer?; var count = 0; var sliding = false; var moved: CGFloat = 0; var rise: CGFloat = 0; var now = CGPoint.zero; init(_ i: Int, _ p: CGPoint, _ n: Int) { self.i = i; at = p; seq = n } }
     /// 最後に決まったキーの、押した時刻と離した時刻（指の時刻。処理が遅れても、すばやさを正しくはかれる）
@@ -125,7 +132,7 @@ final class KeyPad: UIView {
         bubble.textAlignment = .center; bubble.layer.cornerRadius = 12; bubble.layer.cornerCurve = .continuous; bubble.clipsToBounds = true; bubble.isHidden = true; bubble.font = .systemFont(ofSize: 28)
         addSubview(bubble)
         for _ in 0..<5 { let l = UILabel(); l.textAlignment = .center; l.font = .systemFont(ofSize: 21, weight: .medium); l.layer.cornerRadius = 10; l.layer.cornerCurve = .continuous; l.clipsToBounds = true; l.isHidden = true; addSubview(l); cross.append(l) }
-        build()
+        rail.isHidden = true; addSubview(rail); build()
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -196,6 +203,7 @@ final class KeyPad: UIView {
         }
     }
     private func build() {
+        stopWipe(nil)
         for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); tracking = false
         caps.forEach { $0.removeFromSuperview() }
         keys = layoutKeys(); caps = keys.map { _ in Cap() }; caps.forEach { insertSubview($0, at: 0) }
@@ -242,7 +250,7 @@ final class KeyPad: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         // 次のキーを押したら、前に押していた字を先に決める（速く打っても順番が入れ替わらない）
         // ほぼ同時に置いた2本は、つまむ動きかもしれないので、どちらかを離すまで待つ（順番は finish が守る）
-        if pinching != nil || tracking { return }
+        if pinching != nil || tracking || wiping != nil { return }
         let many = holds.count > 1
         for (t, h) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where !touches.contains(t) && (many || (touches.first?.timestamp ?? 0) - h.t0 > Self.together) { if case .char = keys[h.i].act { finish(t, h) } }
         let pair = !many && (holds.count + touches.count) == 2
@@ -285,6 +293,26 @@ final class KeyPad: UIView {
         }
     }
     private func erase(_ h: Hold) { if !h.fired { h.fired = true; fire?(.del, "", 0) } }
+    // ---- 消す範囲を選ぶ
+    private func startWipe(_ h: Hold) {
+        guard let t = wipeStart?(h.fired, h.count > 0), !t.isEmpty else { return }
+        h.timer?.invalidate(); h.fired = true; h.sliding = true; wiping = (h, t.count, 0, 0)
+        let k = rect(h.i), f = CGRect(x: 3, y: k.minY + 3, width: k.maxX - 6, height: k.height - 6)
+        rail.frame = f; rail.set(t, from: h.at.x - f.minX, key: k.width - 6, look, round: look.round(CGSize(width: k.width - 6, height: k.height - 6))); bringSubviewToFront(rail); rail.isHidden = false
+        // 端まで行ったら、置いているあいだ範囲が広がり続ける
+        h.timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self, weak h] t in
+            guard let self, let h, let w = self.wiping, w.h === h else { t.invalidate(); return }
+            if h.now.x < 20, w.n < w.all { self.wiping?.more += 1; self.wipe(h) }
+        }
+    }
+    private func wipe(_ h: Hold) {
+        guard let w = wiping else { return }
+        let dx = h.at.x - h.now.x; if dx < Rail.lead * 0.5 { wiping?.more = 0 }
+        let more = wiping?.more ?? 0, n = dx < Rail.lead * 0.5 ? 0 : min(max(Int((dx - Rail.lead) / Rail.step) + 1, 1) + more, w.all)
+        rail.move(h.now.x - rail.frame.minX, more: more)
+        if n != w.n { wiping?.n = n; wipeTo?(n) }
+    }
+    private func stopWipe(_ n: Int?) { guard let w = wiping else { return }; wiping = nil; w.h.timer?.invalidate(); rail.isHidden = true; wipeEnd?(n) }
     /// 2本の指が、たがいに近づく（離れる）向きに、はっきり動いたら、つまむ動き。両手のフリックは、もっと短い時間で終わる
     private func startPinch() -> Bool {
         guard pinch != nil, holds.count == 2 else { return false }
@@ -325,6 +353,9 @@ final class KeyPad: UIView {
                 if tracking { let n = Int((dy - h.rise) / 26); if n != 0 { h.rise += CGFloat(n) * 26; climb?(n > 0 ? 1 : -1) } }
                 if !h.sliding, abs(dx) > 14 { h.sliding = true; h.moved = dx }
                 if h.sliding { let n = Int((dx - h.moved) / 9); if n != 0 { h.moved += CGFloat(n) * 9; slide?(n) } }
+            case .del:
+                h.now = p; if !h.sliding, dx < -Rail.lead, abs(dy) < -dx * 1.2, holds.count == 1 { startWipe(h) }
+                if h.sliding { wipe(h) }
             default: break
             }
         }
@@ -333,7 +364,7 @@ final class KeyPad: UIView {
         if let p = pinching { if touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; return }
         for t in touches.sorted(by: { holds[$0]?.seq ?? 0 < holds[$1]?.seq ?? 0 }) { if let h = holds[t] { finish(t, h) } }; paint()
     }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; tracking = false; for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; tracking = false; stopWipe(nil); for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
     private func finish(_ t: UITouch, _ h: Hold) {
         // 先に押した字がまだ決まっていなければ、そちらから
         for (u, o) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where o.seq < h.seq { if case .char = keys[o.i].act { finish(u, o) } else if keys[o.i].act == .del { erase(o) } }
@@ -341,7 +372,7 @@ final class KeyPad: UIView {
         let k = keys[h.i]
         switch k.act {
         case .char: if let s = value(h) { fire?(k.act, s, 0) }
-        case .del: erase(h)
+        case .del: if h.sliding { stopWipe(wiping?.n) } else { erase(h) }
         case .cursor: if h.count == 0 { fire?(.cursor, h.dir == 3 ? "r" : "", 0) }
         case .space: tracking = false; if !h.sliding { fire?(.space, "", 0) }
         default: fire?(k.act, "", 0)
@@ -389,5 +420,34 @@ final class KeyPad: UIView {
         }
     }
     private func hideBubbles() { bubble.isHidden = true; cross.forEach { $0.isHidden = true } }
-    func release() { pinched(true); tracking = false; for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+    func release() { pinched(true); tracking = false; stopWipe(nil); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+}
+
+/// 消す範囲を選ぶときの目盛り。1つが1字で、長い目盛りは文の切れ目
+final class Rail: UIView {
+    static let lead: CGFloat = 16, step: CGFloat = 11
+    private let ticks = CAShapeLayer(), talls = CAShapeLayer(), gone = UIView(), knob = UIImageView()
+    private var from: CGFloat = 0, key: CGFloat = 0
+    override init(frame: CGRect) {
+        super.init(frame: frame); isUserInteractionEnabled = false; clipsToBounds = true; layer.cornerCurve = .continuous; knob.layer.cornerCurve = .continuous; knob.contentMode = .center; accessibilityIdentifier = "rail"
+        addSubview(gone); for l in [ticks, talls] { l.lineCap = .round; layer.addSublayer(l) }; addSubview(knob)
+        knob.image = UIImage(systemName: "delete.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    func set(_ t: [Character], from: CGFloat, key: CGFloat, _ look: Look, round: CGFloat) {
+        self.from = from; self.key = key; layer.cornerRadius = round; knob.layer.cornerRadius = round; backgroundColor = look.pop; knob.backgroundColor = look.popInk; knob.tintColor = look.pop; gone.backgroundColor = look.popInk.withAlphaComponent(0.13)
+        let a = UIBezierPath(), b = UIBezierPath(), m = bounds.height / 2
+        for k in 1...min(t.count, 600) {
+            let x = from - Self.lead - CGFloat(k - 1) * Self.step, stop = k == t.count || "、。，．,.!?！？…」』）)\n 　".contains(t[t.count - k - 1])
+            let l = stop ? b : a, h: CGFloat = stop ? 9 : 4; l.move(to: CGPoint(x: x, y: m - h)); l.addLine(to: CGPoint(x: x, y: m + h))
+        }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        ticks.path = a.cgPath; talls.path = b.cgPath; for (l, o) in [(ticks, 0.45), (talls, 0.9)] { l.strokeColor = look.popInk.withAlphaComponent(o).cgColor; l.lineWidth = 1.5; l.position = .zero }
+        CATransaction.commit(); move(from, more: 0)
+    }
+    func move(_ x: CGFloat, more: Int) {
+        let c = min(max(x, key / 2), bounds.width - key / 2)
+        CATransaction.begin(); CATransaction.setDisableActions(true); for l in [ticks, talls] { l.position.x = CGFloat(more) * Self.step }; CATransaction.commit()
+        knob.frame = CGRect(x: c - key / 2, y: 0, width: key, height: bounds.height); gone.frame = CGRect(x: c, y: 0, width: max(bounds.width - c, 0), height: bounds.height)
+    }
 }

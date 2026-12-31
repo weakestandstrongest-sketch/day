@@ -44,7 +44,7 @@ final class MediaKeeper: NSObject, WKScriptMessageHandler {
     /// 裏へ回ったとき：曲と曲の間の無音でアプリごと止められないように、聞こえない音を流しておく
     @objc private func leaving() {
         // 閉じた拍子に iPhone がいったん止めるので、直前まで鳴っていたものも数える
-        guard playing != nil, stoppedAt.map({ Date().timeIntervalSince($0) < 5 }) ?? true else { return }
+        guard !VoiceNotes.busy, playing != nil, stoppedAt.map({ Date().timeIntervalSince($0) < 5 }) ?? true else { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, options: .mixWithOthers)
         try? session.setActive(true)

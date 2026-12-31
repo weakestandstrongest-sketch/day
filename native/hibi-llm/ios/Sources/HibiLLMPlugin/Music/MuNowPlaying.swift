@@ -56,6 +56,7 @@ struct MuNowPlaying: View {
             }
             .frame(width: w, height: h)
         }
+        .modifier(MuJapanese())
         .sheet(isPresented: $fixing) { MuLyricsFix().environment(player).preferredColorScheme(.dark) }
         .onAppear { player.loadLyrics(); if OrbitEmbed.defaults.bool(forKey: "mu.record") { face = .record } }
         .onChange(of: player.wantsRecord) { if player.wantsRecord { player.wantsRecord = false; set(.record) } }
@@ -343,6 +344,17 @@ struct MuLyrics: View {
             .background { TimelineView(.periodic(from: .now, by: 0.1)) { time in Color.clear.onChange(of: Self.index(player.lyrics, player.time(at: time.date)), initial: true) { _, i in follow(i, reader) } } }
             .id(player.current?.id)
         }
+        .overlay(alignment: .bottomTrailing) { if player.foreign { japaneseButton } }
+    }
+
+    private var japaneseButton: some View {
+        let on = player.wantsJapanese, busy = on && !player.japaneseWork.isEmpty
+        return Button { Haptic.tap(); touched(); withAnimation(.easeInOut(duration: 0.25)) { player.toggleJapanese() } } label: {
+            ZStack { if busy { ProgressView().tint(.black) } else { Text("訳").font(.system(size: 17, weight: .bold)) } }
+                .foregroundStyle(on ? .black : .white).frame(width: 44, height: 44).background(on ? Color.white.opacity(0.92) : .white.opacity(0.18), in: Circle())
+        }
+        .buttonStyle(MuPress()).padding(.trailing, 24).padding(.bottom, 16)
+        .accessibilityLabel("日本語訳").accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func fixButton(_ title: String) -> some View {
@@ -357,8 +369,12 @@ struct MuLyrics: View {
 
     private func row(_ line: MuLine, _ timed: Bool) -> some View {
         let away = now.map { abs($0 - line.id) } ?? 1, on = now == line.id, reading = Date() < freeUntil
-        return Text(line.text.isEmpty ? (timed ? "♪" : " ") : line.text)
-            .font(.system(size: timed ? 32 : 24, weight: .bold)).multilineTextAlignment(.leading).lineSpacing(3)
+        let ja = player.wantsJapanese ? player.japanese[line.text.trimmingCharacters(in: .whitespacesAndNewlines)] : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(line.text.isEmpty ? (timed ? "♪" : " ") : line.text).font(.system(size: ja != nil ? (timed ? 28 : 22) : timed ? 32 : 24, weight: .bold)).lineSpacing(3)
+            if let ja, ja != line.text { Text(ja).font(.system(size: timed ? 19 : 17, weight: .semibold)).opacity(0.78).transition(.opacity) }
+        }
+            .multilineTextAlignment(.leading)
             .foregroundStyle(.white.opacity(!timed ? 0.9 : on ? 1 : 0.38))
             .blur(radius: timed && !on && !reading ? min(Double(away) * 0.7, 3.5) : 0)
             .scaleEffect(timed && !on ? 0.97 : 1, anchor: .leading)

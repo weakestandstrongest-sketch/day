@@ -7,5 +7,8 @@
 	<array>
 		<string>group.jp.weakestandstrongest.hibi</string>
 	</array>
+	<!-- まいにちのAIの大きいモデル用。これがないと、iPhone は数GBのファイルを1つにつなげず、使えるメモリも少ない（AltStore 2.2 以降が登録する） -->
+	<key>com.apple.developer.kernel.increased-memory-limit</key>
+	<true/>
 </dict>
 </plist>

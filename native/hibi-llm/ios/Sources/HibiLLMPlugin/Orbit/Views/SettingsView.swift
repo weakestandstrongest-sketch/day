@@ -30,7 +30,7 @@ struct SettingsView: View {
                     Text("AI")
                 } footer: {
                     Text(settings.aiProvider == .local
-                         ? "ひび手帳の まいにち と同じく、AIはこのiPhoneの中で動きます。ページの内容は外に送られません。"
+                         ? "ひび手帳の Noct と同じく、AIはこのiPhoneの中で動きます。ページの内容は外に送られません。"
                          : "Claude（Anthropic）のAPIを使います。ページの内容がAnthropicに送られます。")
                 }
 

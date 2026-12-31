@@ -15,6 +15,9 @@ on:
       - icons/**
       - drive/**
       - kinen/**
+      - timer/**
+      - map/**
+      - links/**
       - startup/**
       - ios-assets/**
       - package.json
@@ -97,6 +100,7 @@ jobs:
           npm run build
           test -f www/index.html
           test -f www/hibi2/ai/mainichi-ai.js
+          test -f www/hibi2/sky.js
 
       - name: Add iOS platform
         run: npx cap add ios
@@ -160,8 +164,11 @@ jobs:
           find "$APP/PlugIns/HibiKeys.appex" -type d -name Dictionary | grep -q .
           du -sh "$APP/PlugIns/HibiKeys.appex"
           codesign -f -s - --entitlements ios-assets/hibi-keys.entitlements "$APP/PlugIns/HibiKeys.appex"
+          test -d "$APP/PlugIns/HibiShare.appex"
+          codesign -f -s - --entitlements ios-assets/hibi-share.entitlements "$APP/PlugIns/HibiShare.appex"
           codesign -f -s - --entitlements ios-assets/hibi.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -c application-groups
+          codesign -d --entitlements - "$APP" | grep -c increased-memory-limit
           rm -rf Payload hibi-unsigned.ipa
           mkdir Payload
           cp -R "$APP" Payload/
@@ -171,6 +178,7 @@ jobs:
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/Frameworks/llama.framework/llama$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/PlugIns/HibiWidgets.appex/HibiWidgets$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/PlugIns/HibiKeys.appex/HibiKeys$'
+          unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/PlugIns/HibiShare.appex/HibiShare$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/ja.lproj/InfoPlist.strings$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/public/index.html$'
           unzip -l hibi-unsigned.ipa | grep -q ' Payload/App.app/public/hibi2/ai/mainichi-ai.js$'

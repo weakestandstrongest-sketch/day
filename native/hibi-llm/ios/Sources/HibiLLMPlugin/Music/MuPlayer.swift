@@ -49,7 +49,7 @@ final class MuPlayer {
     @ObservationIgnored private var starting = UUID()
 
     // 歌詞
-    private(set) var lyrics: [MuLine] = []
+    private(set) var lyrics: [MuLine] = [] { didSet { planJapanese() } }
     private(set) var lyricsState = "" // "" 読み込み中・あり ／ それ以外は知らせる言葉
     @ObservationIgnored private var lyricsFor = ""
     /// どこの歌詞か（歌詞の下に小さく出す）
@@ -57,6 +57,16 @@ final class MuPlayer {
     /// auto / official / none / LRCLIB の番号
     private(set) var lyricsChoice = "auto"
     private(set) var officialLyrics = ""
+    /// 歌詞の日本語訳を出すか
+    private(set) var wantsJapanese = false
+    /// 訳（もとの行 → 日本語）。一度訳した曲は、次から待たずに出る
+    private(set) var japanese: [String: String] = [:]
+    /// まだ訳のない行（空なら、頼むことはない）
+    private(set) var japaneseWork: [MuTongue.Group] = []
+    /// 日本語ではない歌詞か（「訳」のボタンを出すか）
+    private(set) var foreign = false
+    struct Japanese: Codable { var song: String; var lines: [String: String] }
+    @ObservationIgnored private var japaneseKept: [Japanese] = []
     @ObservationIgnored private var lyricPicks: [LyricPick] = []
 
     // 保存しておくもの
@@ -101,6 +111,7 @@ final class MuPlayer {
         history = read("mu.history", [MuItem].self) ?? []
         liked = Set(store.stringArray(forKey: "mu.liked") ?? [])
         lyricPicks = read("mu.lyricPicks", [LyricPick].self) ?? []
+        japaneseKept = read("mu.japanese", [Japanese].self) ?? []; wantsJapanese = store.bool(forKey: "mu.wantsJapanese")
         searches = store.stringArray(forKey: "mu.searches") ?? []
         autoplay = store.object(forKey: "mu.autoplay") as? Bool ?? true
         wantsVideo = store.object(forKey: "mu.video") as? Bool ?? true
@@ -618,6 +629,25 @@ final class MuPlayer {
             if lyrics.isEmpty, hits == nil { lyricsFor = "" } // つながらなかった：開きなおしたら、もう一度探す
         }
     }
+
+    // 日本語訳
+    func toggleJapanese() {
+        // 訳しそこねたあとに押したときは、消さずにもう一度頼む
+        if wantsJapanese, japanese.isEmpty, japaneseWork.isEmpty { planJapanese(); if !japaneseWork.isEmpty { return } }
+        wantsJapanese.toggle(); store.set(wantsJapanese, forKey: "mu.wantsJapanese"); planJapanese()
+    }
+    private func planJapanese() {
+        guard let song = current?.id, !lyrics.isEmpty else { japanese = [:]; japaneseWork = []; foreign = false; return }
+        let all = MuTongue.groups(lyrics), kept = japaneseKept.first { $0.song == song }?.lines ?? [:]
+        foreign = !all.isEmpty; japanese = wantsJapanese ? kept : [:]
+        japaneseWork = !wantsJapanese ? [] : all.compactMap { g in let left = g.lines.filter { kept[$0] == nil }; return left.isEmpty ? nil : .init(from: g.from, lines: left) }
+    }
+    func gotJapanese(_ song: String, _ lines: [String: String]) {
+        var had = japaneseKept.first { $0.song == song } ?? .init(song: song, lines: [:]); had.lines.merge(lines) { $1 }
+        japaneseKept.removeAll { $0.song == song }; japaneseKept = Array(([had] + japaneseKept).prefix(80)); save(japaneseKept, "mu.japanese")
+        if current?.id == song { planJapanese() }
+    }
+    func noJapanese(_ why: String) { japaneseWork = []; say(why) }
 
     private func show(_ p: LyricPick) {
         lyricsChoice = p.id

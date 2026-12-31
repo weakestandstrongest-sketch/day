@@ -41,6 +41,9 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "camStill", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camShoot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "map", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "links", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -206,6 +209,34 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         web.isOpaque = !on
         web.backgroundColor = on ? .clear : .black
         web.scrollView.backgroundColor = on ? .clear : .black
+    }
+
+    /// 録音アプリ：{ do: "start"|"pause"|"resume"|"stop"|"mark"|"state"|"list"|"patch"|"delete"|"url"|"read"|"share", id, title, audio }
+    @objc func voice(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let v = VoiceNotes.shared
+            v.tell = { [weak self] d in self?.notifyListeners("voice", data: d) }
+            var o = await v.run(m)
+            if let p = o["path"] as? String, let u = URL(string: p), let w = self.bridge?.portablePath(fromLocalURL: u) { o["url"] = w.absoluteString; o["path"] = nil }
+            call.resolve(o)
+        }
+    }
+
+    /// 地図アプリ：{ do: "on"|"off"|"find"|"near"|"rec"|"mu…", … }（MapHost）
+    @objc func map(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = MapHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("map", data: d) }
+            call.resolve(await h.run(m))
+        }
+    }
+
+    /// リンク保存アプリ：{ do: "take"|"done"|"meta"|"look"|"open", … }（LinkHost）
+    @objc func links(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in call.resolve(await LinkHost.run(m)) }
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）

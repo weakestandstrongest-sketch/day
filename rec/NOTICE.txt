@@ -1,0 +1,10 @@
+tsumugi は、利用者が「入れる」を押したときに、次の音声認識モデルを Hugging Face から受け取って使います（このリポジトリには含みません）。
+
+Haas-ja-v1.5  Third Intelligence  Apache License 2.0
+  https://huggingface.co/third-intelligence/Haas-ja-v1.5
+Haas-ja v1.5 for Core ML (INT8 encoder, Neural Engine)  okayuji  Apache License 2.0
+  https://huggingface.co/okayuji/Haas-ja-v1.5-CoreML-INT8  (revision 6d7f42d3c945e0bd2b7e492c67ef3807381bd32d)
+  Conversion setup based on Sanami/haas-ja-coreml (Copyright 2026 Sanami, Apache License 2.0)
+
+native/hibi-llm/ios/Sources/HibiLLMPlugin/HaasEar.swift の前処理・区切り・文字の選び方は、
+上の配布物の frontend.json に書かれた手順を Swift で書き直したものです。

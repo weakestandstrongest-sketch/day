@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 import Capacitor
 import llama
@@ -34,13 +35,18 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     private let lock = NSLock()
     private var appleTask: Any? // Task<Void, Never> (kept untyped so the class needs no iOS 26 availability)
 
-    /// 入れ替えて選べなくなったモデル（LLM-jp-4.1）のファイルを片づける。約5.5GBあり、置いたままだと画面から消せない
+    /// 入れ替えて選べなくなったモデル（LLM-jp-4.1、Gemma 4 E4B の前の版）のファイルを片づける。約5GBずつあり、置いたままだと画面から消せない
     public override func load() {
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
+            // ダウンロードの途中でアプリが閉じると、書きかけのファイル（数GB）が一時フォルダに残ることがある
+            for f in (try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where f.lastPathComponent.hasPrefix("CFNetworkDownload_") {
+                let at = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+                if at < Date(timeIntervalSinceNow: -3600) { try? fm.removeItem(at: f) }
+            }
             guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
             for dir in ["hibi-models", "orbit-models"] {
-                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part"] {
+                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part", "gemma-4-E4B-it-Q4_K_M.gguf", "gemma-4-E4B-it-Q4_K_M.gguf.part"] {
                     let file = base.appendingPathComponent(dir, isDirectory: true).appendingPathComponent(name)
                     if fm.fileExists(atPath: file.path) { try? fm.removeItem(at: file) }
                 }
@@ -309,6 +315,11 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
         if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             return finish(NSError(domain: "HibiLLM", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"]))
         }
+        let want = downloadTask.response?.expectedContentLength ?? -1
+        let got = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        if want > 0, got != want {
+            return finish(NSError(domain: "HibiLLM", code: 2, userInfo: [NSLocalizedDescriptionKey: "途中で切れました。もう一度お試しください"]))
+        }
         do {
             let part = dest.appendingPathExtension("part")
             try? FileManager.default.removeItem(at: part)
@@ -325,6 +336,62 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
 }
 
 // MARK: - llama.cpp
+
+/// モデルを開く。だめなときは、llama.cpp が残す記録から理由を拾う
+enum LlamaTrouble {
+    private static let lock = NSLock()
+    private static var text = ""
+    private static var ready = false
+
+    private static func start() {
+        lock.lock(); text = ""; let first = !ready; ready = true; lock.unlock()
+        guard first else { return }
+        llama_log_set({ level, line, _ in
+            // 注意と失敗だけ（ほかの行には、モデルの説明がそのまま流れてくる）
+            guard let line, level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR else { return }
+            LlamaTrouble.add(String(cString: line))
+        }, nil)
+    }
+    private static func add(_ s: String) { lock.lock(); text = String((text + s).suffix(3000)); lock.unlock() }
+    private static func has(_ words: [String]) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let l = text.lowercased()
+        return words.contains { l.contains($0) }
+    }
+    private static var brokenFile: Bool {
+        has(["corrupted or incomplete", "not within the file bounds", "invalid magic", "failed to read magic", "failed to read tensor", "failed to read key"])
+    }
+    private static var reason: String {
+        lock.lock(); defer { lock.unlock() }
+        let lines = text.split(separator: "\n").map(String.init)
+        return String((lines.first { $0.lowercased().contains("mmap") || $0.lowercased().contains("alloc") } ?? lines.first ?? "理由は不明").prefix(160))
+    }
+
+    /// 開けたら、モデルと「CPU だけで動かすか」。開けなければ、そのまま画面に出せる理由
+    static func open(_ url: URL) -> (model: OpaquePointer?, cpu: Bool, why: String) {
+        let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        let room = Int64(os_proc_available_memory())
+        var why: [String] = []
+        // 1. ファイルを直接つないで GPU で
+        // 2. 大きいファイルは、許可（increased-memory-limit）がないと1つにつなげない。メモリに余裕があれば、少しずつ読み込む
+        // 3. ファイルをつないだまま CPU で（遅いが、メモリをあまり使わない）
+        for way in 1...3 {
+            if way == 2, room < size + 900_000_000 { continue }
+            var mp = llama_model_default_params()
+            mp.n_gpu_layers = way == 3 ? 0 : 999
+            mp.load_mode = way == 2 ? LLAMA_LOAD_MODE_NONE : LLAMA_LOAD_MODE_AUTO
+            start()
+            if let m = llama_model_load_from_file(url.path, mp) { return (m, way == 3, "") }
+            if brokenFile {
+                try? FileManager.default.removeItem(at: url) // 残っていると、押すたびに同じところで止まる
+                return (nil, false, "モデルのファイルが途中までしか入っていなかったので、消しました。もう一度ダウンロードしてください")
+            }
+            why.append(reason)
+        }
+        let gb = { (n: Int64) in String(format: "%.1f", Double(n) / 1e9) }
+        return (nil, false, "このiPhoneでは、\(gb(size))GBのモデルを開けませんでした。小さいモデルを選んでください（使えるメモリ \(gb(room))GB・\(why.first ?? "")）")
+    }
+}
 
 final class LlamaEngine {
     struct Options {
@@ -370,12 +437,10 @@ final class LlamaEngine {
                 return done(.success(self.describe()))
             }
             self.freeAll()
-            var mp = llama_model_default_params()
-            mp.n_gpu_layers = 999 // everything on the GPU (Metal)
-            guard let m = llama_model_load_from_file(url.path, mp) else {
-                return done(.failure(Self.err("モデルを読み込めませんでした（ファイルが壊れているか、このアプリの llama.cpp が対応していません）")))
-            }
+            let got = LlamaTrouble.open(url), onCPU = got.cpu
+            guard let m = got.model else { return done(.failure(Self.err(got.why))) }
             var cp = llama_context_default_params()
+            if onCPU { cp.offload_kqv = false; cp.op_offload = false }
             cp.n_ctx = UInt32(want)
             cp.n_batch = 512
             cp.n_ubatch = 512
