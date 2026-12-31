@@ -7784,8 +7784,8 @@ let pdEl = null, pdSw = null;
 const pdOpenNow = () => !!(pdEl && pdEl.classList.contains('open'));
 function pdPane() {
   if (pdEl) return pdEl;
-  pdEl = document.createElement('div'); pdEl.id = 'pdApp'; pdEl.setAttribute('role', 'dialog'); pdEl.setAttribute('aria-label', '写真をPDFに');
-  pdEl.innerHTML = '<iframe src="pdf/index.html" title="写真をPDFに"></iframe><div class="pd-edge" aria-hidden="true"></div>';
+  pdEl = document.createElement('div'); pdEl.id = 'pdApp'; pdEl.setAttribute('role', 'dialog'); pdEl.setAttribute('aria-label', 'pdf');
+  pdEl.innerHTML = '<iframe src="pdf/index.html" title="pdf"></iframe><div class="pd-edge" aria-hidden="true"></div>';
   document.body.append(pdEl);
   pdEl.querySelector('iframe').addEventListener('load', pdFit);
   pdEl.querySelector('.pd-edge').addEventListener('touchstart', e => { if (!pdOpenNow()) return; pdSw = { x: e.touches[0].clientX, y: e.touches[0].clientY, close: true, on: false, dx: 0 }; }, { passive: true });
@@ -8361,7 +8361,7 @@ const HM_APPS = {
   gyoukai: { n: 'Gyoukai', c: '#4a6fa5', native: true },
   drive: { n: 'michi', c: '#c4643f', native: true },
   camera: { n: 'カメラ', c: '#5f6570' },
-  pdf: { n: '写真をPDFに', c: '#c8503f' },
+  pdf: { n: 'pdf', c: '#c8503f' },
   hb: { n: '灯', c: '#ee7a3a' },
   wallet: { n: 'コード', c: '#6d5bd0' },
   norikae: { n: '乗換案内', c: '#1667dd' },
@@ -14674,6 +14674,7 @@ const APP_VER = 'hibi-v351';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.33.0';
 const HIBI_CHANGES = [
+  '「写真をPDFに」の名前を「pdf」にしました',
   '新しいアプリ shiori：見つけたサイトや投稿を、どのアプリからでも「共有」→「ひび手帳に保存」で入れられます。絵で2列に並びます',
   'shiori：ジャンル・タグ・メモをつけて、あとから探せます。「前と同じところへ」なら1回押すだけです',
   '地図アプリ「tadori」を足しました。ホーム画面から開けます。行った所だけ街が立体で開いていき、昼・夜・白・黒の4つの見た目をえらべます。記録は「この1週間の動き」と同じものを使うので、これまで行った所も最初から開いています',
