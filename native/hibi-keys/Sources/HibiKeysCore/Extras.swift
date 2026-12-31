@@ -44,6 +44,10 @@ public struct KeysConfig: Codable, Equatable {
     public var learn: Bool?
     /// 変わったら、覚えたことを消す
     public var forget: String?
+    /// 指のくせに合わせる／英語の候補と直し
+    public var touch: Bool?, eng: Bool?
+    /// 変わったら、指のくせを消す
+    public var reset: String?
     public var words: [UserWord]?
     public var phrases: [String]?
     public var plans: [Plan]?

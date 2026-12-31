@@ -75,6 +75,7 @@ final class KeyboardController: UIInputViewController {
         tall = view.heightAnchor.constraint(equalToConstant: 310); tall.priority = .init(999); tall.isActive = true
         pad.pressed = { [weak self] in guard let self else { return }; if self.config.buzz != false { UIDevice.current.playInputClick(); self.hap?.impactOccurred() } }
         pad.fire = { [weak self] in self?.key($0, $1, $2) }
+        pad.likely = { [weak self] in self?.likely($0) }
         pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
         pad.climb = { [weak self] n in self?.climb(n) }
         pad.wipeStart = { [weak self] erased, repeating in self?.wipeOn(erased && !repeating) }
@@ -133,6 +134,8 @@ final class KeyboardController: UIInputViewController {
         if let d = own.data(forKey: "config"), let c = try? JSONDecoder().decode(KeysConfig.self, from: d) { config = c }
         if let t = config.forget, t != own.string(forKey: "forgot") { own.set(t, forKey: "forgot"); own.removeObject(forKey: "taught"); composer.forgetAll(); keepHabit() }
         if let m = Self.made, was != config { let c = m.c; if m.learn != (config.learn != false) { settle(); Self.made = nil } else { c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? [] } }
+        if config.touch == false { pad.finger = nil } else if pad.finger == nil { pad.finger = own.data(forKey: "finger").flatMap { try? JSONDecoder().decode(Finger.self, from: $0) } ?? Finger() }
+        if let t = config.reset, t != own.string(forKey: "unfinger") { own.set(t, forKey: "unfinger"); own.removeObject(forKey: "finger"); if pad.finger != nil { pad.finger = Finger() } }
         photo.image = config.photo == true ? picture() : nil
         pad.home = config.layout == "qwerty" ? .roman : .kana; fit()
         panel.phrases = config.phrases ?? []
@@ -189,7 +192,7 @@ final class KeyboardController: UIInputViewController {
         DispatchQueue.main.async { [weak self] in _ = self?.composer }
     }
     override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false; $0.delaysTouchesEnded = false } } // 画面の端のキーが遅れないように
-    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); menu.hide(); open(list: false); if Self.last === self || Self.last == nil { settle() } }
+    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); pad.release(); if let f = pad.finger, !f.isEmpty, let d = try? JSONEncoder().encode(f) { UserDefaults.standard.set(d, forKey: "finger") }; menu.hide(); open(list: false); if Self.last === self || Self.last == nil { settle() } }
     override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); photo.image = nil }
     private func start() {
         switch textDocumentProxy.keyboardType ?? .default {
@@ -197,9 +200,35 @@ final class KeyboardController: UIInputViewController {
         case .numberPad, .decimalPad, .phonePad, .numbersAndPunctuation, .asciiCapableNumberPad: pad.page = pad.home == .kana ? .digits : .sym
         default: pad.page = pad.home
         }
-        box.setNeedsLayout()
+        box.setNeedsLayout(); lift()
     }
     private static func sign(_ n: String) -> UIImage? { UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)) }
+    /// 次に来そうな字。キーの境目を押したときだけ聞かれる
+    private var guessed: (word: String, before: String?, m: [Character: Double])?
+    private func likely(_ k: [String]) -> [Double]? {
+        guard let c = maker else { return nil }; let x = c.context
+        switch pad.page {
+        case .kana: return (x.kana ?? (c.isEmpty && x.word.isEmpty && before().isEmpty ? "^" : nil)).flatMap { Likely.kana($0, k) }
+        case .roman: return k.first?.first.flatMap { Likely.roma(c.lastRaw ?? "^", $0) }.map { [$0] }
+        case .abc:
+            guard !plainField else { return nil }
+            if guessed?.word != x.word || guessed?.before != x.before { guessed = (x.word, x.before, c.english.letters(x.word, x.before)) }
+            guard let m = guessed?.m, !m.isEmpty, let l = k.first?.lowercased().first else { return nil }; return [log(max(m[l] ?? 0, 1e-4))]
+        default: return nil
+        }
+    }
+    /// アドレスなど、打ったままにする欄
+    private var plainField: Bool { let t = textDocumentProxy; return t.autocorrectionType == .no || [.URL, .emailAddress].contains(t.keyboardType ?? .default) }
+    /// 英語の文のはじめは、大文字に（自動で上げたものだけ、自動で下げる）
+    private var lifted = false
+    private func lift() {
+        guard pad.page == .abc, pad.shift != 2 else { return }
+        var on = false
+        if !plainField, config.eng != false, textDocumentProxy.autocapitalizationType ?? .sentences != UITextAutocapitalizationType.none {
+            let b = before(); on = b.isEmpty && (textDocumentProxy.selectedText ?? "").isEmpty || b.hasSuffix("\n") || [". ", "! ", "? "].contains { b.hasSuffix($0) }
+        }
+        if on, pad.shift == 0 { pad.shift = 1; lifted = true } else if !on, lifted, pad.shift == 1 { pad.shift = 0; lifted = false }
+    }
     private func fit() { let s = Shape(config); pad.shape = alone ? s.alone : s; box.setNeedsLayout() }
     private func show(alone on: Bool) {
         alone = on; UserDefaults.standard.set(on, forKey: "alone")
@@ -214,6 +243,7 @@ final class KeyboardController: UIInputViewController {
     }
     private func arrange() {
         let all = box.bounds, top: CGFloat = 4, wide = all.width > 560, w = (all.width * scale).rounded()
+        pad.place = scale < 1 ? (right ? "r" : "l") + "\(Int(scale * 10))" : "f"
         card.frame = CGRect(x: right ? all.width - w : 0, y: 0, width: w, height: all.height)
         let b = card.bounds, gap = all.width - w, mid = right ? gap / 2 : w + gap / 2, live = pinchFrom != nil
         for (v, y) in [(grow, all.height / 2 - 30), (move, all.height / 2 + 30)] { v.isHidden = gap < 44 || live; v.bounds.size = CGSize(width: 44, height: 44); v.center = CGPoint(x: mid, y: y) }
@@ -269,10 +299,10 @@ final class KeyboardController: UIInputViewController {
         while i < a.count, i < b.count, a[i] == b[i] { i += 1 }
         for _ in i..<max(a.count, i) { textDocumentProxy.deleteBackward() }
         if i < b.count { textDocumentProxy.insertText(String(b[i...])) }
-        shown = text; rest = composer.rest; edited = Date(); redraw()
+        shown = text; rest = composer.rest; edited = Date(); redraw(); lift()
     }
     override func textDidChange(_ t: UITextInput?) {
-        super.textDidChange(t)
+        super.textDidChange(t); if shown.isEmpty { lift() }
         pad.enterName = Self.enters[textDocumentProxy.returnKeyType ?? .default] ?? "改行"
         pad.enterBlue = pad.enterName != "改行"
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, !self.shown.isEmpty || !self.rest.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
@@ -333,7 +363,7 @@ final class KeyboardController: UIInputViewController {
         let c = composer, was = cyc; cyc = nil
         switch a {
         case .char(let ks):
-            sel = nil
+            sel = nil; c.fixes = config.eng != false; c.asIs = plainField || config.eng == false
             // 同じキーを続けて押したら、次の字に変える（か→き→く）。フリックや、間をあけたときは変えない
             if config.multi != false, ks.count > 1, s == ks[0] {
                 if let w = was, w.keys == ks, pad.beat.down - w.at < 0.6 {
@@ -354,19 +384,19 @@ final class KeyboardController: UIInputViewController {
         case .daku: c.changeLast { Self.turn[$0] }; apply()
         case .del:
             sel = nil; if n == 0 { eve = (before(), shown) }
-            if c.headEmpty { textDocumentProxy.deleteBackward(); edited = Date() } else { c.backspace(); apply() }
+            if c.headEmpty { textDocumentProxy.deleteBackward(); edited = Date(); lift() } else { c.backspace(); apply() }
         case .space:
-            sel = nil
+            sel = nil; c.fixes = config.eng != false; c.asIs = plainField || config.eng == false
             switch pad.page { case .roman: c.typeRoman(" "); case .kana: c.typePlain("　"); case .abc: c.typeAbc(" "); default: c.typePlain(pad.home == .kana ? "　" : " ") }
             apply()
-        case .enter: settle(); textDocumentProxy.insertText("\n"); redraw()
-        case .shift: pad.shift = pad.shift == 0 ? 1 : pad.shift == 1 && Date().timeIntervalSince(shiftAt) < 0.35 ? 2 : 0; shiftAt = Date()
+        case .enter: settle(); textDocumentProxy.insertText("\n"); redraw(); lift()
+        case .shift: pad.shift = pad.shift == 0 ? 1 : pad.shift == 1 && Date().timeIntervalSince(shiftAt) < 0.35 ? 2 : 0; shiftAt = Date(); lifted = false
         case .cursor: settle(); textDocumentProxy.adjustTextPosition(byCharacterOffset: s == "r" ? 1 : -1); redraw()
         case .globe: advanceToNextInputMode()
         case .put(let t): sel = nil; c.typePlain(t); apply()
         case .pick(let i): choose(i)
         case .edit(let i): edit(i)
-        case .page(let p): pad.shift = 0; pad.page = p; box.setNeedsLayout()
+        case .page(let p): pad.shift = 0; lifted = false; pad.page = p; box.setNeedsLayout(); lift()
         case .panel:
             let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; open(list: false); panel.isHidden = false; pad.isHidden = true; panel.draw()
         }
