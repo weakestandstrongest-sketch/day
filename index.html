@@ -7785,7 +7785,7 @@ function pdPane() {
   pdEl.querySelector('.pd-edge').addEventListener('touchstart', e => { if (!pdOpenNow()) return; pdSw = { x: e.touches[0].clientX, y: e.touches[0].clientY, close: true, on: false, dx: 0 }; }, { passive: true });
   return pdEl;
 }
-// 見た目はカメラと同じ（いつも黒）。上下のあきだけ知らせる
+// 色はカメラとそろえて、いつも黒。上下のあきだけ知らせる
 function pdFit() { let d = null; try { d = pdEl.querySelector('iframe').contentDocument; } catch (e) {} if (d && d.documentElement) hibiFrameFit(d); }
 // camera/（QR コード）から呼ばれる：読み取った URL をアプリ内のブラウザで開く（電話・メールなどは、そのアプリで）・コピー・ふるえ
 window.hibiOpenURL = url => {
@@ -14638,7 +14638,7 @@ const HIBI_CHANGES = [
   'tadori：赤いボタンで、通った道を記録できます。「たどる」で、その日の道順を動かして見られます（iPhoneのアプリ版は、画面を閉じても記録が続きます）',
   'tadori：場所を「お気に入り・行きたい・気になる」で保存できます。さがすか、地図を長押ししてください',
   'ミュージックを聴いているあいだ、tadori の街がジャケットの色に染まります。地図を見たまま、曲の操作もできます（iPhoneのアプリ版）',
-  '「写真をPDFに」を、カメラと同じデザインにしました。ページを大きく見ながら、左右に送って、回す・入れかえる・外すができます。右下のカメラから、書類をそのままスキャンして足せます（iPhoneのアプリ版）',
+  '「写真をPDFに」の見た目を、カメラに合わせた黒と白の雰囲気にしました。ページを紙の並びで見ながら、押して回す・入れかえる・外すができます。書類をスキャンして足すこともできます（スキャンはiPhoneのアプリ版）',
   'タイマーを足しました。ホーム画面から開けます。見た目は、部屋・砂時計・雨・夜明け・オーロラ・水・光の輪の7つ。砂時計は、押すとひっくり返ります。しまっても進み、時間になると知らせます',
   'Fire の動画で、右はしを2回タップすると10秒すすみ、左はしを2回タップすると10秒もどるようにしました。続けてタップすると、20秒、30秒と足していきます（iPhoneのアプリ版）',
   'Fire の短い動画に、TikTok を足しました。ショートとリールのあいだのボタンで切り替えます（iPhoneのアプリ版）',
