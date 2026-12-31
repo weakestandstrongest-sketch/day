@@ -94,6 +94,8 @@ struct ShareSheet: View {
     @State private var ask = false
     @FocusState private var typing: Bool
 
+    init(model: ShareModel) { self.model = model }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
