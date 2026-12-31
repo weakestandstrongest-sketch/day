@@ -44,6 +44,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "map", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "links", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "words", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -237,6 +238,16 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func links(_ call: CAPPluginCall) {
         let m = (call.options as? [String: Any]) ?? [:]
         Task { @MainActor in call.resolve(await LinkHost.run(m)) }
+    }
+
+    /// 翻訳アプリ：{ do: "apple"|"data"|"guess"|"say"|"hush"|"hear"|"deaf"|"read"|"can", … }（WordHost）
+    @objc func words(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = WordHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("words", data: d) }
+            call.resolve(await h.run(m))
+        }
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）

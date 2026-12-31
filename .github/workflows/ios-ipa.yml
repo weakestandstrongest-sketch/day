@@ -18,6 +18,7 @@ on:
       - timer/**
       - map/**
       - links/**
+      - words/**
       - startup/**
       - ios-assets/**
       - package.json

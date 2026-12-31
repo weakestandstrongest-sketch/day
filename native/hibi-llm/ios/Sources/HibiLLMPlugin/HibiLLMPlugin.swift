@@ -28,9 +28,13 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "generate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appleGenerate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tongue", returnType: CAPPluginReturnPromise),
     ]
 
     private let engine = LlamaEngine()
+    /// 翻訳アプリ用。会話のモデルとは別に持つ。2つ同時にはメモリに置かない（会話のほうは、次に使うとき自分で読み直す）
+    private let words = LlamaEngine()
+    private var tidy: DispatchWorkItem?
     private var downloads: [String: Downloader] = [:]
     private let lock = NSLock()
     private var appleTask: Any? // Task<Void, Never> (kept untyped so the class needs no iOS 26 availability)
@@ -165,9 +169,12 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func remove(_ call: CAPPluginCall) {
         do {
             let url = try Self.fileURL(call.getString("file"))
+            let words = self.words
             engine.unloadIf(name: url.lastPathComponent) {
-                try? FileManager.default.removeItem(at: url)
-                call.resolve()
+                words.unloadIf(name: url.lastPathComponent) {
+                    try? FileManager.default.removeItem(at: url)
+                    call.resolve()
+                }
             }
         } catch { call.reject(error.localizedDescription) }
     }
@@ -179,11 +186,48 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
         do { url = try Self.fileURL(call.getString("file")) } catch { return call.reject(error.localizedDescription) }
         guard FileManager.default.fileExists(atPath: url.path) else { return call.reject("モデルがまだダウンロードされていません", "NOT_DOWNLOADED") }
         let nCtx = max(1024, min(call.getInt("contextLength") ?? 4096, 16384))
-        engine.load(url: url, nCtx: nCtx) { result in
+        let engine = self.engine
+        words.unload { engine.load(url: url, nCtx: nCtx) { result in
             switch result {
             case .success(let r): call.resolve(r)
             case .failure(let e): call.reject(e.localizedDescription, "LOAD_FAILED")
             }
+        } }
+    }
+
+    /// 翻訳アプリ：{ do: "load"|"ask"|"stop"|"rest"|"off", … }。出てくる字は "tongue" で届く
+    @objc func tongue(_ call: CAPPluginCall) {
+        let words = self.words
+        switch call.getString("do") ?? "" {
+        case "load":
+            guard let url = try? Self.fileURL(call.getString("file")), FileManager.default.fileExists(atPath: url.path) else { return call.reject("AIのデータが、まだ入っていません", "NOT_DOWNLOADED") }
+            DispatchQueue.main.async { self.tidy?.cancel(); self.tidy = nil }
+            engine.rest { words.load(url: url, nCtx: 4096) { r in
+                switch r {
+                case .success: call.resolve(["ok": true])
+                case .failure(let e): call.reject(e.localizedDescription, "LOAD_FAILED")
+                }
+            } }
+        case "ask":
+            guard let prompt = call.getString("prompt") else { return call.reject("prompt がありません") }
+            let id = call.getString("id") ?? ""
+            let o = LlamaEngine.Options(maxTokens: max(1, min(call.getInt("maxTokens") ?? 512, 2048)), temperature: 0.3, topP: 0.8, renderSpecial: false, seed: 7)
+            words.generate(prompt: prompt, opts: o, onText: { [weak self] t in self?.notifyListeners("tongue", data: ["id": id, "text": t]) }) { r in
+                switch r {
+                case .success(let d): call.resolve(d)
+                case .failure(let e): call.reject(e.localizedDescription, (e as NSError).domain == "HibiLLM.tooLong" ? "TOO_LONG" : "GENERATION_FAILED")
+                }
+            }
+        case "stop": words.requestStop(); call.resolve()
+        case "rest": // 画面をしまった。すぐ戻ることもあるので、少し待ってからメモリを空ける
+            words.requestStop()
+            DispatchQueue.main.async {
+                self.tidy?.cancel(); let w = DispatchWorkItem { words.unload {} }; self.tidy = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: w)
+            }
+            call.resolve()
+        case "off": words.unload { call.resolve() }
+        default: call.resolve()
         }
     }
 
@@ -200,14 +244,15 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
             topP: Float(call.getDouble("topP") ?? 0.95),
             renderSpecial: call.getBool("renderSpecial") ?? false,
             seed: UInt32(truncatingIfNeeded: call.getInt("seed") ?? Int.random(in: 1...Int(Int32.max))))
-        engine.generate(prompt: prompt, opts: opts, onText: { [weak self] text in
+        let engine = self.engine
+        words.unload { engine.generate(prompt: prompt, opts: opts, onText: { [weak self] text in
             self?.notifyListeners("token", data: ["id": id, "text": text])
         }) { result in
             switch result {
             case .success(let r): call.resolve(r)
             case .failure(let e): call.reject(e.localizedDescription, (e as NSError).domain == "HibiLLM.tooLong" ? "TOO_LONG" : "GENERATION_FAILED")
             }
-        }
+        } }
     }
 
     @objc func stop(_ call: CAPPluginCall) {
@@ -421,41 +466,48 @@ final class LlamaEngine {
     private func freeAll() {
         if let c = ctx { llama_free(c); ctx = nil }
         if let m = model { llama_model_free(m); model = nil }
-        loadedName = nil
+        loadedName = nil; home = nil; away = nil
     }
 
     func unload(_ done: @escaping () -> Void) { requestStop(); queue.async { self.freeAll(); done() } }
+
+    /// いったんメモリを空ける。次に generate を頼まれたら、同じモデルを読み直す
+    func rest(_ done: @escaping () -> Void) {
+        requestStop()
+        queue.async { if self.ctx != nil, let u = self.home { self.freeAll(); self.away = (u, self.asked) }; done() }
+    }
+    private var home: URL?, away: (URL, Int)?, asked = 4096
 
     func unloadIf(name: String, _ done: @escaping () -> Void) {
         queue.async { if self.loadedName == name { self.freeAll() }; done() }
     }
 
     func load(url: URL, nCtx want: Int, _ done: @escaping (Result<[String: Any], Error>) -> Void) {
-        queue.async {
-            if !Self.backendReady { llama_backend_init(); Self.backendReady = true }
-            if self.loadedName == url.lastPathComponent, self.ctx != nil, self.nCtx == want {
-                return done(.success(self.describe()))
-            }
-            self.freeAll()
-            let got = LlamaTrouble.open(url), onCPU = got.cpu
-            guard let m = got.model else { return done(.failure(Self.err(got.why))) }
-            var cp = llama_context_default_params()
-            if onCPU { cp.offload_kqv = false; cp.op_offload = false }
-            cp.n_ctx = UInt32(want)
-            cp.n_batch = 512
-            cp.n_ubatch = 512
-            let cores = ProcessInfo.processInfo.activeProcessorCount
-            cp.n_threads = Int32(max(2, min(4, cores - 2)))
-            cp.n_threads_batch = cp.n_threads
-            guard let c = llama_init_from_model(m, cp) else {
-                llama_model_free(m)
-                return done(.failure(Self.err("メモリが足りず、モデルを動かせませんでした")))
-            }
-            self.model = m; self.ctx = c
-            self.nCtx = Int(llama_n_ctx(c))
-            self.loadedName = url.lastPathComponent
-            done(.success(self.describe()))
+        queue.async { done(self.open(url, want)) }
+    }
+    /// queue の中で呼ぶ
+    private func open(_ url: URL, _ want: Int) -> Result<[String: Any], Error> {
+        if !Self.backendReady { llama_backend_init(); Self.backendReady = true }
+        if loadedName == url.lastPathComponent, ctx != nil, nCtx == want { return .success(describe()) }
+        freeAll()
+        let got = LlamaTrouble.open(url), onCPU = got.cpu
+        guard let m = got.model else { return .failure(Self.err(got.why)) }
+        var cp = llama_context_default_params()
+        if onCPU { cp.offload_kqv = false; cp.op_offload = false }
+        cp.n_ctx = UInt32(want)
+        cp.n_batch = 512
+        cp.n_ubatch = 512
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        cp.n_threads = Int32(max(2, min(4, cores - 2)))
+        cp.n_threads_batch = cp.n_threads
+        guard let c = llama_init_from_model(m, cp) else {
+            llama_model_free(m)
+            return .failure(Self.err("メモリが足りず、モデルを動かせませんでした"))
         }
+        model = m; ctx = c
+        nCtx = Int(llama_n_ctx(c))
+        loadedName = url.lastPathComponent; home = url; asked = want
+        return .success(describe())
     }
 
     private func describe() -> [String: Any] {
@@ -474,6 +526,7 @@ final class LlamaEngine {
     func generate(prompt: String, opts: Options, onText: @escaping (String) -> Void, _ done: @escaping (Result<[String: Any], Error>) -> Void) {
         stopLock.lock(); stopFlag = false; stopLock.unlock()
         queue.async {
+            if self.ctx == nil, let (u, n) = self.away, case .failure(let e) = self.open(u, n) { return done(.failure(e)) }
             guard let m = self.model, let c = self.ctx else { return done(.failure(Self.err("モデルが読み込まれていません"))) }
             let started = Date()
             let vocab = llama_model_get_vocab(m)
