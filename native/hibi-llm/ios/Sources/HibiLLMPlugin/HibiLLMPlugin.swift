@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 import Capacitor
 import llama
@@ -336,33 +337,59 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
 
 // MARK: - llama.cpp
 
-/// llama.cpp が残す記録から、読み込めなかった理由を拾う（ファイルが途中までか、それ以外か）
+/// モデルを開く。だめなときは、llama.cpp が残す記録から理由を拾う
 enum LlamaTrouble {
     private static let lock = NSLock()
     private static var text = ""
     private static var ready = false
 
-    static func start() {
+    private static func start() {
         lock.lock(); text = ""; let first = !ready; ready = true; lock.unlock()
         guard first else { return }
-        llama_log_set({ _, line, _ in
-            guard let line else { return }
+        llama_log_set({ level, line, _ in
+            // 注意と失敗だけ（ほかの行には、モデルの説明がそのまま流れてくる）
+            guard let line, level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR else { return }
             LlamaTrouble.add(String(cString: line))
         }, nil)
     }
-    static func add(_ s: String) {
-        let l = s.lowercased()
-        guard l.contains("error") || l.contains("fail") || l.contains("corrupt") || l.contains("invalid") || l.contains("unknown") else { return }
-        lock.lock(); text = String((text + s).suffix(2000)); lock.unlock()
-    }
-    static var brokenFile: Bool {
+    private static func add(_ s: String) { lock.lock(); text = String((text + s).suffix(3000)); lock.unlock() }
+    private static func has(_ words: [String]) -> Bool {
         lock.lock(); defer { lock.unlock() }
         let l = text.lowercased()
-        return ["corrupted or incomplete", "not within the file bounds", "invalid magic", "failed to read magic", "failed to read tensor", "failed to read key"].contains { l.contains($0) }
+        return words.contains { l.contains($0) }
     }
-    static var last: String {
+    private static var brokenFile: Bool {
+        has(["corrupted or incomplete", "not within the file bounds", "invalid magic", "failed to read magic", "failed to read tensor", "failed to read key"])
+    }
+    private static var reason: String {
         lock.lock(); defer { lock.unlock() }
-        return String((text.split(separator: "\n").first ?? "理由は不明").prefix(140))
+        let lines = text.split(separator: "\n").map(String.init)
+        return String((lines.first { $0.lowercased().contains("mmap") || $0.lowercased().contains("alloc") } ?? lines.first ?? "理由は不明").prefix(160))
+    }
+
+    /// 開けたら、モデルと「CPU だけで動かすか」。開けなければ、そのまま画面に出せる理由
+    static func open(_ url: URL) -> (model: OpaquePointer?, cpu: Bool, why: String) {
+        let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        let room = Int64(os_proc_available_memory())
+        var why: [String] = []
+        // 1. ファイルを直接つないで GPU で
+        // 2. 大きいファイルは、許可（increased-memory-limit）がないと1つにつなげない。メモリに余裕があれば、少しずつ読み込む
+        // 3. ファイルをつないだまま CPU で（遅いが、メモリをあまり使わない）
+        for way in 1...3 {
+            if way == 2, room < size + 900_000_000 { continue }
+            var mp = llama_model_default_params()
+            mp.n_gpu_layers = way == 3 ? 0 : 999
+            mp.use_mmap = way != 2
+            start()
+            if let m = llama_model_load_from_file(url.path, mp) { return (m, way == 3, "") }
+            if brokenFile {
+                try? FileManager.default.removeItem(at: url) // 残っていると、押すたびに同じところで止まる
+                return (nil, false, "モデルのファイルが途中までしか入っていなかったので、消しました。もう一度ダウンロードしてください")
+            }
+            why.append(reason)
+        }
+        let gb = { (n: Int64) in String(format: "%.1f", Double(n) / 1e9) }
+        return (nil, false, "このiPhoneでは、\(gb(size))GBのモデルを開けませんでした。小さいモデルを選んでください（使えるメモリ \(gb(room))GB・\(why.first ?? "")）")
     }
 }
 
@@ -410,24 +437,8 @@ final class LlamaEngine {
                 return done(.success(self.describe()))
             }
             self.freeAll()
-            var mp = llama_model_default_params()
-            mp.n_gpu_layers = 999 // everything on the GPU (Metal)
-            var onCPU = false
-            LlamaTrouble.start()
-            var opened = llama_model_load_from_file(url.path, mp)
-            if opened == nil, !LlamaTrouble.brokenFile {
-                // GPU に乗りきらないことがある。ファイルをそのまま読みながら CPU で動かす（遅いが、メモリをあまり使わない）
-                mp.n_gpu_layers = 0; onCPU = true
-                LlamaTrouble.start()
-                opened = llama_model_load_from_file(url.path, mp)
-            }
-            guard let m = opened else {
-                if LlamaTrouble.brokenFile {
-                    try? FileManager.default.removeItem(at: url) // 残っていると、押すたびに同じところで止まる
-                    return done(.failure(Self.err("モデルのファイルが途中までしか入っていなかったので、消しました。もう一度ダウンロードしてください")))
-                }
-                return done(.failure(Self.err("モデルを読み込めませんでした。ほかのアプリを閉じるか、小さいモデルを選んでください（\(LlamaTrouble.last)）")))
-            }
+            let got = LlamaTrouble.open(url), onCPU = got.cpu
+            guard let m = got.model else { return done(.failure(Self.err(got.why))) }
             var cp = llama_context_default_params()
             if onCPU { cp.offload_kqv = false; cp.op_offload = false }
             cp.n_ctx = UInt32(want)

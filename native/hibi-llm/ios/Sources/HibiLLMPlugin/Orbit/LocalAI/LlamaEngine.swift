@@ -95,24 +95,8 @@ final class OrbitLlamaEngine: @unchecked Sendable {
                 return done(.success(self.describe()))
             }
             self.freeAll()
-            var mp = llama_model_default_params()
-            mp.n_gpu_layers = 999 // すべて GPU（Metal）で
-            var onCPU = false
-            LlamaTrouble.start()
-            var opened = llama_model_load_from_file(url.path, mp)
-            if opened == nil, !LlamaTrouble.brokenFile {
-                // GPU に乗りきらないことがある。ファイルをそのまま読みながら CPU で動かす（遅いが、メモリをあまり使わない）
-                mp.n_gpu_layers = 0; onCPU = true
-                LlamaTrouble.start()
-                opened = llama_model_load_from_file(url.path, mp)
-            }
-            guard let m = opened else {
-                if LlamaTrouble.brokenFile {
-                    try? FileManager.default.removeItem(at: url) // 残っていると、押すたびに同じところで止まる
-                    return done(.failure(Self.err("モデルのファイルが途中までしか入っていなかったので、消しました。もう一度ダウンロードしてください")))
-                }
-                return done(.failure(Self.err("モデルを読み込めませんでした。ほかのアプリを閉じるか、小さいモデルを選んでください（\(LlamaTrouble.last)）")))
-            }
+            let got = LlamaTrouble.open(url), onCPU = got.cpu
+            guard let m = got.model else { return done(.failure(Self.err(got.why))) }
             var cp = llama_context_default_params()
             if onCPU { cp.offload_kqv = false; cp.op_offload = false }
             cp.n_ctx = UInt32(want)

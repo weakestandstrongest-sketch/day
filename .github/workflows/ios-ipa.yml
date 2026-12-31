@@ -163,6 +163,7 @@ jobs:
           codesign -f -s - --entitlements ios-assets/hibi-keys.entitlements "$APP/PlugIns/HibiKeys.appex"
           codesign -f -s - --entitlements ios-assets/hibi.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -c application-groups
+          codesign -d --entitlements - "$APP" | grep -c increased-memory-limit
           rm -rf Payload hibi-unsigned.ipa
           mkdir Payload
           cp -R "$APP" Payload/
