@@ -1,0 +1,36 @@
+name: Share sheet test
+on: { push: { branches: [claude/share-test] } }
+concurrency: { group: shareui, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  ui:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          set -euo pipefail
+          which xcodegen || brew install -q xcodegen
+          P=native/hibi-llm/ios/Sources/HibiLLMPlugin; mkdir -p K/app K/share K/shared K/tests /tmp/key
+          cp $P/HibiShared.swift $P/LinkFetch.swift K/shared/; cp ios-assets/share/ShareController.swift K/share/; cp ios-assets/share/Info.plist K/; cp ios-assets/hibi-share.entitlements K/group.entitlements
+          cp scripts/share-test/App.swift $P/LinkHost.swift K/app/; cp scripts/share-test/UITests.swift K/tests/; cp scripts/share-test/project.yml K/
+          cd K; xcodegen -q
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
+          x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
+          echo "D=$D" >> $GITHUB_ENV
+          xcrun simctl boot $D || true
+          xcodebuild build-for-testing -project ShareUI.xcodeproj -scheme ShareUI -destination "id=$D" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -30 build.log; exit 1; }
+      - name: Run
+        run: |
+          cd K; xcrun simctl bootstatus $D -b > /dev/null; sleep 60
+          xcodebuild test-without-building -project ShareUI.xcodeproj -scheme ShareUI -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
+          grep -E "error:|Test Case|crash|Fatal" test.log | head -30
+          sed 's/^/TEST /' /tmp/key/log.txt || true
+          for f in ~/Library/Logs/DiagnosticReports/{ShareUI,HibiShare}*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
+          for f in /tmp/key/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 420 "$f" --out s.jpg >/dev/null
+            echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
+          done
