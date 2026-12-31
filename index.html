@@ -14371,10 +14371,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v345';
+const APP_VER = 'hibi-v346';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.29.1';
+const HIBI_VERSION = '3.29.2';
 const HIBI_CHANGES = [
+  'まいにちのAI：Gemma 4 E4B を、小さくても賢さが落ちにくい版（約4.2GB）に入れ替えました。さらに小さい「軽い版」（約3.2GB）も選べます。前の版のデータは自動で消えます。',
+  'まいにちのAI：大きいモデルを開けるように、大きいメモリの許可を付けました（AltStore を最新にしてから入れてください）。',
   'まいにちのAI：ダウンロードしたAIのデータを、モデルごとに消せるようにしました（上のモデル名を押して、ゴミ箱）。',
   'まいにちのAI：モデルを読み込めないときに、ファイルが途中までしか入っていなければ自動で消して、ダウンロードし直せるようにしました。大きいモデルがメモリに乗りきらないときは、時間がかかっても動く方法で試します。',
   'まいにちのAI：送ると谷がはじけて、銀河をまとったブラックホールと光の海になり、画面の上に色の光が広がります。答えが来るともう一度はじけて、書き終わると黒い画面に答えだけが残ります。',

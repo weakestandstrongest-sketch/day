@@ -35,7 +35,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     private let lock = NSLock()
     private var appleTask: Any? // Task<Void, Never> (kept untyped so the class needs no iOS 26 availability)
 
-    /// 入れ替えて選べなくなったモデル（LLM-jp-4.1）のファイルを片づける。約5.5GBあり、置いたままだと画面から消せない
+    /// 入れ替えて選べなくなったモデル（LLM-jp-4.1、Gemma 4 E4B の前の版）のファイルを片づける。約5GBずつあり、置いたままだと画面から消せない
     public override func load() {
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
@@ -46,7 +46,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
             for dir in ["hibi-models", "orbit-models"] {
-                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part"] {
+                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part", "gemma-4-E4B-it-Q4_K_M.gguf", "gemma-4-E4B-it-Q4_K_M.gguf.part"] {
                     let file = base.appendingPathComponent(dir, isDirectory: true).appendingPathComponent(name)
                     if fm.fileExists(atPath: file.path) { try? fm.removeItem(at: file) }
                 }
@@ -379,7 +379,7 @@ enum LlamaTrouble {
             if way == 2, room < size + 900_000_000 { continue }
             var mp = llama_model_default_params()
             mp.n_gpu_layers = way == 3 ? 0 : 999
-            mp.use_mmap = way != 2
+            mp.load_mode = way == 2 ? LLAMA_LOAD_MODE_NONE : LLAMA_LOAD_MODE_AUTO
             start()
             if let m = llama_model_load_from_file(url.path, mp) { return (m, way == 3, "") }
             if brokenFile {
