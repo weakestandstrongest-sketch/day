@@ -79,7 +79,7 @@ final class KeyboardController: UIInputViewController {
         pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
         pad.climb = { [weak self] n in self?.climb(n) }
         pad.wipeStart = { [weak self] erased, repeating in self?.wipeOn(erased && !repeating) }
-        pad.wipeTo = { [weak self] n in guard let self, let w = self.wipe else { return }; self.wipeBar.set(w.text, n, self.pad.look); if self.hap != nil { self.tick.selectionChanged() } }
+        pad.wipeTo = { [weak self] n in guard let self, let w = self.wipe else { return }; self.wipeBar.set(w.text, n, self.pad.look); self.walk(n); if self.hap != nil { self.tick.selectionChanged() } }
         pad.wipeEnd = { [weak self] n in self?.wipeOff(n) }
         pad.track = { [weak self] on in guard let self else { return }; if on { self.settle(); self.redraw(); self.hap?.impactOccurred() }; UIView.animate(withDuration: 0.18) { self.segBar.alpha = on ? 0.25 : 1; self.pickBar.alpha = on ? 0.25 : 1 } }
         segBar.tap = { [weak self] i in guard let self else { return }; self.guardText()
@@ -302,10 +302,11 @@ final class KeyboardController: UIInputViewController {
         shown = text; rest = composer.rest; edited = Date(); redraw(); lift()
     }
     override func textDidChange(_ t: UITextInput?) {
-        super.textDidChange(t); if shown.isEmpty { lift() }
+        super.textDidChange(t); guard wipe == nil else { return } // 消す範囲を選んでいるあいだ、バーが動いただけ
+        if shown.isEmpty { lift() }
         pad.enterName = Self.enters[textDocumentProxy.returnKeyType ?? .default] ?? "改行"
         pad.enterBlue = pad.enterName != "改行"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, !self.shown.isEmpty || !self.rest.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in guard let self, self.wipe == nil, !self.shown.isEmpty || !self.rest.isEmpty, Date().timeIntervalSince(self.edited) > 0.4, !self.intact() else { return }; self.settle(); self.redraw() }
     }
 
     private func redraw() {
@@ -345,7 +346,17 @@ final class KeyboardController: UIInputViewController {
         wipeBar.isHidden = false; for v in [segBar, pickBar, more, ok, swap] as [UIView] { v.alpha = 0 }
         return Array(t)
     }
+    /// 本文の縦のバーも、消える字の前まで動かす。絵文字などは、動く幅がアプリによってちがうので、その手前で止める
+    private var walked = 0
+    private func walk(_ n: Int) {
+        guard let w = wipe else { return }
+        let a = Array(w.now), b = Array(w.text.dropLast(n)); var i = 0, d = 0
+        while i < a.count, i < b.count, a[i] == b[i] { i += 1 }
+        for c in a[i...].reversed() { if c.utf16.count != 1 { break }; d += 1 }
+        if d != walked { textDocumentProxy.adjustTextPosition(byCharacterOffset: walked - d); walked = d; edited = Date() }
+    }
     private func wipeOff(_ n: Int?) {
+        if walked != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: walked); walked = 0; edited = Date() } // もとの場所へ戻してから消す
         wipeBar.isHidden = true; for v in [segBar, pickBar, more, ok, swap] as [UIView] { v.alpha = 1 }
         guard let w = wipe else { return }; wipe = nil
         guard let n else { return }

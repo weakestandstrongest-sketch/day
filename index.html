@@ -14713,10 +14713,11 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v353';
+const APP_VER = 'hibi-v354';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.35.0';
+const HIBI_VERSION = '3.35.1';
 const HIBI_CHANGES = [
+  'キーボード：消すキーを左へすべらせたときのバーを、Liquid Glassにしました。入力欄の縦のバーも一緒に動くので、どこから消えるかがわかります',
   '翻訳アプリ「kotozute」を足しました。ホーム画面から開けます。打つそばから、下に大きく訳が出ます。日本語を打てば、相手の言葉に変わります',
   'kotozute：話して入れる・写真の字を読む・訳を聞く・残す、もできます。訳すのは iPhone の中だけで、電波がなくても使えます',
   'kotozute：もっと自然に訳すAI（約1.35GB）を入れられます。入れなくても、iPhoneの翻訳ですぐ使えます',
