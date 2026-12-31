@@ -1,0 +1,28 @@
+name: Map in Safari
+on:
+  push:
+    branches: [claude/map-test]
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: |
+          set -x
+          mkdir -p out; (node mt/srv.cjs > out/log.txt 2>&1 &)
+          xcrun simctl list devices available | grep iPhone | head -20
+          ID=$(xcrun simctl list devices available | grep -E 'iPhone (Air|17 Pro )' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b
+          xcrun simctl openurl $ID 'http://localhost:8123/index.html?notoday&mock' || (sleep 20; xcrun simctl openurl $ID 'http://localhost:8123/index.html?notoday&mock')
+          n=0; for i in $(seq 1 150); do sleep 1; c=$(grep -c STEP out/log.txt || true); if [ "$c" -gt "$n" ]; then n=$c; xcrun simctl io $ID screenshot out/s$n.png; fi; [ $((i % 40)) = 0 ] && xcrun simctl io $ID screenshot out/t$i.png; grep -q DONE out/log.txt && break; done
+          cat out/log.txt
+          for f in out/*.png; do sips -Z 900 $f >/dev/null; done
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: out, path: out, retention-days: 2 }
