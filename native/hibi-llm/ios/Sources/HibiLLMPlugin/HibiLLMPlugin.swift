@@ -32,15 +32,15 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let engine = LlamaEngine()
-    /// 翻訳アプリ用。会話のモデルとは別に持つ。2つ同時にはメモリに置かない（会話のほうは、次に使うとき自分で読み直す）
-    private let words = LlamaEngine()
-    private var tidy: DispatchWorkItem?
+    /// 翻訳用。会話のモデルとは別に持つ。2つ同時にはメモリに置かない（会話のほうは、次に使うとき自分で読み直す）
+    private var words: LlamaEngine { Tongue.shared.engine }
     private var downloads: [String: Downloader] = [:]
     private let lock = NSLock()
     private var appleTask: Any? // Task<Void, Never> (kept untyped so the class needs no iOS 26 availability)
 
     /// 入れ替えて選べなくなったモデル（LLM-jp-4.1、Gemma 4 E4B の前の版）のファイルを片づける。約5GBずつあり、置いたままだと画面から消せない
     public override func load() {
+        Self.live = self; Tongue.shared.talk = engine
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
             // ダウンロードの途中でアプリが閉じると、書きかけのファイル（数GB）が一時フォルダに残ることがある
@@ -73,7 +73,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Only a plain file name, so nothing outside the models folder can be named.
-    private static func fileURL(_ name: String?) throws -> URL {
+    static func fileURL(_ name: String?) throws -> URL {
         guard let name = name, !name.isEmpty, !name.contains("/"), !name.contains(".."), name.hasSuffix(".gguf") else {
             throw NSError(domain: "HibiLLM", code: 1, userInfo: [NSLocalizedDescriptionKey: "ファイル名が正しくありません"])
         }
@@ -126,15 +126,21 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let urlStr = call.getString("url"), let url = URL(string: urlStr), url.scheme == "https", url.host == "huggingface.co" else {
             return call.reject("ダウンロード先が正しくありません")
         }
-        let name = call.getString("file") ?? ""
+        fetch(url, call.getString("file") ?? "") { err, code in if let err { call.reject(err, code) } else { call.resolve(["ok": true]) } }
+    }
+    /// ミュージックからも頼めるように（画面の部品は1つだけ）
+    static weak var live: HibiLLMPlugin?
+    func fetch(_ url: URL, _ name: String, _ end: @escaping (String?, String?) -> Void) {
         let dest: URL
-        do { dest = try Self.fileURL(name) } catch { return call.reject(error.localizedDescription) }
-        if FileManager.default.fileExists(atPath: dest.path) { return call.resolve(["ok": true]) }
+        do { dest = try Self.fileURL(name) } catch { return end(error.localizedDescription, nil) }
+        if FileManager.default.fileExists(atPath: dest.path) { return end(nil, nil) }
         lock.lock()
-        if downloads[name] != nil { lock.unlock(); return call.reject("ダウンロード中です", "BUSY") }
+        if downloads[name] != nil { lock.unlock(); return end("ダウンロード中です", "BUSY") }
         let d = Downloader(url: url, dest: dest)
         downloads[name] = d
         lock.unlock()
+        let mine = name == Tongue.file
+        if mine { Tongue.shared.moved(0) }
         // keep going for a while if the app goes to the background
         var bg = UIBackgroundTaskIdentifier.invalid
         DispatchQueue.main.async { bg = UIApplication.shared.beginBackgroundTask(withName: "hibi-model") { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
@@ -144,25 +150,25 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
             if now.timeIntervalSince(last) < 0.25 { return }
             last = now
             self?.notifyListeners("progress", data: ["file": name, "loaded": loaded, "total": total])
+            if mine, total > 0 { Tongue.shared.moved(Double(loaded) / Double(total)) }
         }, done: { [weak self] err in
             guard let self = self else { return }
             self.lock.lock(); self.downloads[name] = nil; self.lock.unlock()
+            if mine { Tongue.shared.moved(nil); Tongue.shared.changed() }
             DispatchQueue.main.async { if bg != .invalid { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
             if let err = err {
                 let ns = err as NSError
-                if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { call.reject("ダウンロードをやめました", "CANCELLED") }
-                else if ns.domain == NSCocoaErrorDomain && ns.code == NSFileWriteOutOfSpaceError { call.reject("iPhoneの空き容量が足りません", "STORAGE") }
-                else { call.reject("ダウンロードできませんでした（\(err.localizedDescription)）", "NETWORK") }
-            } else {
-                call.resolve(["ok": true])
-            }
+                if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { end("ダウンロードをやめました", "CANCELLED") }
+                else if ns.domain == NSCocoaErrorDomain && ns.code == NSFileWriteOutOfSpaceError { end("iPhoneの空き容量が足りません", "STORAGE") }
+                else { end("ダウンロードできませんでした（\(err.localizedDescription)）", "NETWORK") }
+            } else { end(nil, nil) }
         })
     }
+    func halt(_ name: String) { lock.lock(); let d = downloads[name]; lock.unlock(); d?.cancel() }
 
     @objc func cancelDownload(_ call: CAPPluginCall) {
         let name = call.getString("file") ?? ""
-        lock.lock(); let d = downloads[name]; lock.unlock()
-        d?.cancel()
+        halt(name)
         call.resolve()
     }
 
@@ -173,6 +179,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
             engine.unloadIf(name: url.lastPathComponent) {
                 words.unloadIf(name: url.lastPathComponent) {
                     try? FileManager.default.removeItem(at: url)
+                    if url.lastPathComponent == Tongue.file { Tongue.shared.changed() }
                     call.resolve()
                 }
             }
@@ -197,21 +204,18 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// 翻訳アプリ：{ do: "load"|"ask"|"stop"|"rest"|"off", … }。出てくる字は "tongue" で届く
     @objc func tongue(_ call: CAPPluginCall) {
-        let words = self.words
+        let t = Tongue.shared, words = t.engine
         switch call.getString("do") ?? "" {
-        case "load":
-            guard let url = try? Self.fileURL(call.getString("file")), FileManager.default.fileExists(atPath: url.path) else { return call.reject("AIのデータが、まだ入っていません", "NOT_DOWNLOADED") }
-            DispatchQueue.main.async { self.tidy?.cancel(); self.tidy = nil }
-            engine.rest { words.load(url: url, nCtx: 4096) { r in
-                switch r {
-                case .success: call.resolve(["ok": true])
-                case .failure(let e): call.reject(e.localizedDescription, "LOAD_FAILED")
-                }
-            } }
+        case "load": t.load { r in
+            switch r {
+            case .success: call.resolve(["ok": true])
+            case .failure(let e): call.reject(e.localizedDescription, "LOAD_FAILED")
+            }
+        }
         case "ask":
             guard let prompt = call.getString("prompt") else { return call.reject("prompt がありません") }
             let id = call.getString("id") ?? ""
-            let o = LlamaEngine.Options(maxTokens: max(1, min(call.getInt("maxTokens") ?? 512, 2048)), temperature: 0.3, topP: 0.8, renderSpecial: false, seed: 7)
+            var o = Tongue.options; o.maxTokens = max(1, min(call.getInt("maxTokens") ?? 512, 2048))
             words.generate(prompt: prompt, opts: o, onText: { [weak self] t in self?.notifyListeners("tongue", data: ["id": id, "text": t]) }) { r in
                 switch r {
                 case .success(let d): call.resolve(d)
@@ -219,13 +223,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         case "stop": words.requestStop(); call.resolve()
-        case "rest": // 画面をしまった。すぐ戻ることもあるので、少し待ってからメモリを空ける
-            words.requestStop()
-            DispatchQueue.main.async {
-                self.tidy?.cancel(); let w = DispatchWorkItem { words.unload {} }; self.tidy = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: w)
-            }
-            call.resolve()
+        case "rest": words.requestStop(); t.rest(); call.resolve() // 画面をしまった。すぐ戻ることもあるので、少し待ってからメモリを空ける
         case "off": words.unload { call.resolve() }
         default: call.resolve()
         }
