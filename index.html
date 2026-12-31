@@ -3154,7 +3154,7 @@ const blob = k => BLOB[hash(k) % BLOB.length];
 
 /* ================= icons ================= */
 const IC = {
-  ai:'<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/>',
+  ai:'<path d="M7 11.500a5 5 0 0 1 10 0M2.500 11.500h19"/><path d="M5 15.500c2.300-1.400 4.700 1.400 7 0s4.700 1.400 7 0" opacity=".8"/><path d="M7.500 19.500c1.500-1.200 3 1.200 4.500 0s3 1.200 4.500 0" opacity=".55"/>', // Noct：光の海
   alarm:'<circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4 2.5 6.5M19 4l2.5 2.5"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
@@ -3796,7 +3796,7 @@ function viewCal() {
     <div class="head-icons">
       <button class="icon-btn wx-btn" data-act="weather" aria-label="天気">${wxBtnInner()}</button>
       <button class="icon-btn" data-act="search" aria-label="検索">${ico('search')}</button>
-      ${!inFrame ? `<button class="icon-btn" data-act="mainichi" aria-label="まいにちのAIを開く">${ico('ai')}</button>` : ''}
+      ${!inFrame ? `<button class="icon-btn" data-act="mainichi" aria-label="Noct（AI）を開く">${ico('ai')}</button>` : ''}
       <button class="icon-btn" data-act="norikae" aria-label="乗換案内で調べる">${ico('train')}</button>
       <button class="icon-btn" data-act="calPick" aria-label="月を選ぶ">${ico('today')}</button>
       <button class="icon-btn" data-act="settings" aria-label="設定">${ico('gear')}</button>
@@ -6412,7 +6412,7 @@ function rtAltApply(x) {
 // the app answers every address without a file name (…/hibi2/) with ひび手帳's own page, which then opened in the AI sheet
 const mainichiURL = () => new URL(NATIVE ? 'hibi2/index.html?tab=ai&embed=1' : '../hibi2/?tab=ai&embed=1', location.href.split(/[?#]/)[0]).href;
 function openMainichi() {
-  openSheet(`<div class="sh-bar"><span></span><b>AI</b><button class="r" data-act="close">閉じる</button></div><iframe class="mn-frame" title="まいにちのAI" src="${esc(mainichiURL() + (hmNavOn() ? '&nb=1' : ''))}"></iframe>`, 'full mn mna');
+  openSheet(`<div class="sh-bar"><span></span><b>Noct</b><button class="r" data-act="close">閉じる</button></div><iframe class="mn-frame" title="Noct" src="${esc(mainichiURL() + (hmNavOn() ? '&nb=1' : ''))}"></iframe>`, 'full mn mna');
   const sh = topSheet(); sh._light = false; apBare(sh); $('.mn-frame', sh).addEventListener('load', () => edgeTell(sh)); hmNavSync(); // いつも黒い画面なので、下の3つのボタンは白
 }
 
@@ -8073,7 +8073,7 @@ const HM_APPS = {
   hb: { n: '灯', c: '#ee7a3a' },
   wallet: { n: 'コード', c: '#6d5bd0' },
   norikae: { n: '乗換案内', c: '#1667dd' },
-  ai: { n: 'AI', c: '#4f8ed6' },
+  ai: { n: 'Noct', c: '#17181c' },
   keys: { n: 'キーボード', c: '#4a4f5c' },
   pay: { n: 'Wallet', c: '#26272b' },
 };
@@ -8109,7 +8109,7 @@ const HM_THEMED = {
   hb: `<g transform="translate(50 50) scale(1.480) translate(-30 -30.500)"><path d="M31.500 9.500c1.600 8.700 13.500 14.200 13.500 26.300a15 15 0 0 1-30 0c0-6.500 3.200-10.900 6.800-13.700.4 4.800 2.600 7.700 5.300 9.100-.8-8.900.9-16.200 4.400-21.700z"/><path fill="${CUT}" opacity=".7" d="M30.500 31c.8 4 6.300 5.500 6.300 11a6.800 6.800 0 0 1-13.600 0c0-3 1.500-4.800 3-6 .3 1.600 1 2.700 2 3.200 0-3.300.8-6.200 2.300-8.200z"/></g>`,
   wallet: '<g transform="translate(50 50) scale(1.420) translate(-30 -30)"><path fill-rule="evenodd" d="M13 13h14v14H13zm3.500 3.500v7h7v-7zM33 13h14v14H33zm3.500 3.500v7h7v-7zM13 33h14v14H13zm3.500 3.500v7h7v-7z"/><path d="M33 33h4.500v4.500H33zM42.500 33H47v4.500h-4.500zM37.500 37.500h5v5h-5zM33 42.500h4.500V47H33zM42.500 42.500H47V47h-4.500z"/><path d="M8 30h44" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" opacity=".55"/></g>',
   norikae: '<g transform="translate(50 51) scale(.68) translate(-50 -53)"><path fill-rule="evenodd" d="M27 10h46q12 0 12 12v46q0 12-12 12H27q-12 0-12-12V22q0-12 12-12zm3 10q-6 0-6 6v14q0 6 6 6h40q6 0 6-6V26q0-6-6-6zM30 58a6 6 0 1 0 .01 0zM70 58a6 6 0 1 0 .01 0z"/><path d="M27 82h12L22 97H10zM73 82H61l17 15h12z" opacity=".6"/></g>',
-  ai: '<g transform="translate(50 50) scale(.84) translate(-50 -51)"><path d="M26 60a24 24 0 0 1 48 0z"/><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"><path d="M12 68h76"/><path d="M50 17v10M27.500 26l5.500 7M72.500 26l-5.500 7M11.500 46.500l8 2.500M88.500 46.500l-8 2.500" opacity=".7"/><path d="M34 80h32" opacity=".5"/></g><circle cx="78" cy="80" r="4.500" opacity=".8"/></g>',
+  ai: '<g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M29.500 45a20.500 20.500 0 0 1 41 0z" fill="currentColor" stroke="none"/><path d="M12 53.500h76"/><path d="M20 67c10-6 20 6 30 0s20 6 30 0" opacity=".75"/><path d="M31 80c6.500-5 12.500 5 19 0s12.500 5 19 0" opacity=".5"/></g>', // Noct（まいにちのAI）：光の海。水平線の月と、光の波
 };
 let hmTn = 0;
 const hmNone = () => hmTile() === 'none';
@@ -8583,7 +8583,7 @@ function phFollow() { const k = st.tab + '|' + st.day; if (k === phKey) return; 
 // ---- すべてのアプリ（上へスワイプ）と、通知・クイック設定（下へスワイプ）。どちらもホーム画面の中の板
 let phDrEl = null, phShEl = null, phG = null, phMuT = 0;
 const phOpened = () => phDrEl && phDrEl.classList.contains('in') ? 'dr' : phShEl && phShEl.classList.contains('in') ? 'sh' : '';
-const phKana = { rec: 'つむぎ 紡ぎ ろくおん 録音 ボイスメモ 文字起こし もじおこし 議事録 メモ ', kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'えーあい まいにち', keys: 'きーぼーど 入力 フリック 単語登録' };
+const phKana = { rec: 'つむぎ 紡ぎ ろくおん 録音 ボイスメモ 文字起こし もじおこし 議事録 メモ ', kinen: 'きねん 記念日 きねんび 誕生日 たんじょうび 宝石 香水 カウントダウン ', drive: 'みち 道 ドライブ どらいぶ くるま 車 運転 地図 まっぷ ナビ なび 出発 しゅっぱつ 経路 ', pay: 'おさいふ お財布 財布 ウォレット wallet お会計 おかいけい しはらい ポイントカード キャッシュレス ペイ', yoi: 'よい', music: 'みゅーじっく', watch: 'ふぁいあ 花火 動画', nagi: 'なぎ ニュース', asterism: 'あすてりずむ', baseball: 'やきゅうそくほう', one: 'わん', mathspace: 'ますすぺーす 数学 グラフ', tuner: 'ちゅーなー', kou: 'こう 美容 ゲーム', jam: 'じゃむ', gyoukai: 'ぎょうかい', camera: 'かめら 写真', pdf: 'しゃしんをぴーでぃーえふに スキャン', hb: 'ともしび 習慣', wallet: 'こーど QR バーコード 財布', techo: 'てちょう カレンダー 予定 日記', alarm: 'あらーむ 目覚まし 時計', calc: 'けいさんき 電卓', weather: 'ひより 日和 天気 てんき', settings: 'せってい', heya: 'へや タイマー', norikae: 'のりかえあんない 電車 経路', ai: 'のくと ノクト えーあい AI まいにち 人工知能 チャット ', keys: 'きーぼーど 入力 フリック 単語登録' };
 const phHira = s => s.toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
 const phAll = () => Object.keys(HM_APPS).sort((a, b) => phKana[a].localeCompare(phKana[b], 'ja'));
 const phIcons = l => `<div class="hm-apps">${l.map(k => hmIcon(k).replace('data-act="hmApp"', 'data-act="phGo"')).join('')}</div>`;
@@ -12060,8 +12060,8 @@ async function ibSync() {
       if (added.length) {
         if (!stack.length) render();
         const ev = added[added.length - 1], mn = fromMn.size;
-        const msg = added.length > 1 ? (mn === added.length ? `まいにち から予定を${added.length}件追加しました` : mn ? `home・まいにち から予定を${added.length}件追加しました` : `home から経路を${added.length}件、予定に追加しました`)
-          : fromSc.has(ev) ? `ショートカットから「${ev.title}」（${md(ev.date)}${ev.allDay ? ' 終日' : ' ' + hm(ev.start) + '〜'}）を予定に追加しました` : fromMn.has(ev) ? `まいにち から「${ev.title}」（${md(ev.date)}${ev.allDay ? ' 終日' : ' ' + hm(ev.start) + '〜'}）を予定に追加しました` : `home から ${md(ev.date)} ${hm(ev.start)}〜 の経路を予定に追加しました`;
+        const msg = added.length > 1 ? (mn === added.length ? `Noct から予定を${added.length}件追加しました` : mn ? `home・Noct から予定を${added.length}件追加しました` : `home から経路を${added.length}件、予定に追加しました`)
+          : fromSc.has(ev) ? `ショートカットから「${ev.title}」（${md(ev.date)}${ev.allDay ? ' 終日' : ' ' + hm(ev.start) + '〜'}）を予定に追加しました` : fromMn.has(ev) ? `Noct から「${ev.title}」（${md(ev.date)}${ev.allDay ? ' 終日' : ' ' + hm(ev.start) + '〜'}）を予定に追加しました` : `home から ${md(ev.date)} ${hm(ev.start)}〜 の経路を予定に追加しました`;
         toast(msg, '見る', () => { while (stack.length) closeSheet(); st.tab = 'day'; st.day = ev.date; saveUI(); main.dataset.tab = ''; render(); });
       }
       // 入れたものは中から消す（そのあいだに home が置いたものは残す）
@@ -14371,10 +14371,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v346';
+const APP_VER = 'hibi-v347';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.29.2';
+const HIBI_VERSION = '3.29.3';
 const HIBI_CHANGES = [
+  'まいにちのAIの名前を「Noct」（ノクト）に、アイコンを「光の海」に変えました。中身と、これまでの会話はそのままです。',
+  'Noct：準備の案内を、上のモデル名の中に入れました。絵が隠れません。ボタンや入力欄もガラスにしました。',
   'まいにちのAI：Gemma 4 E4B を、小さくても賢さが落ちにくい版（約4.2GB）に入れ替えました。さらに小さい「軽い版」（約3.2GB）も選べます。前の版のデータは自動で消えます。',
   'まいにちのAI：大きいモデルを開けるように、大きいメモリの許可を付けました（AltStore を最新にしてから入れてください）。',
   'まいにちのAI：ダウンロードしたAIのデータを、モデルごとに消せるようにしました（上のモデル名を押して、ゴミ箱）。',
