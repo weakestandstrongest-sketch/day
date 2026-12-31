@@ -1385,6 +1385,24 @@ img[src^="idb:"]{visibility:hidden}
 .ky-art .f{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:3px}.ky-art .f .e{grid-row:3/5;grid-column:5;height:auto}
 .ky-art .r{display:flex;gap:4px;padding:3px;justify-content:center}.ky-art .r i{flex:0 1 9.200%;height:36px}.ky-art .r.n i{height:28px}.ky-art .r i.w{flex-basis:13%;font-size:16px}.ky-art .r .sp{flex:1;font-size:14px}.ky-art .r:last-child .sd{flex-basis:14%}
 .ky-ok{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:18px;background:var(--surface-2,rgba(127,127,127,.12));margin-bottom:18px}.ky-ok svg{width:22px;height:22px;flex:none}.ky-ok small{display:block;color:var(--ink-3);margin-top:2px}
+/* キーボードの練習 */
+.sheet[data-kind="kydrill"]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}
+.kd-sc{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:16px}
+.kd-hero{padding:22px 2px 20px}.kd-hero b{display:block;font-size:76px;font-weight:700;letter-spacing:-.05em;line-height:.95;font-variant-numeric:tabular-nums}.kd-hero b small{font-size:17px;font-weight:600;letter-spacing:0;color:var(--ink-3);margin-left:8px}.kd-hero p{margin:12px 0 0;color:var(--ink-2);font-size:15px;line-height:1.55}
+.kd-modes{border-radius:20px;overflow:hidden;background:var(--surface-2,rgba(127,127,127,.1));margin-bottom:26px}.kd-modes button{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:66px;padding:10px 18px;text-align:left;position:relative}.kd-modes button+button::before{content:'';position:absolute;left:18px;right:0;top:0;height:.5px;background:var(--line,rgba(127,127,127,.28))}.kd-modes button:active{background:rgba(127,127,127,.16)}.kd-modes b{display:block;font-size:17px;font-weight:600}.kd-modes small{display:block;margin-top:2px;font-size:13px;color:var(--ink-3)}.kd-modes svg{width:20px;height:20px;flex:none;color:var(--ink-3)}
+.kd-h{font-size:13px;font-weight:600;color:var(--ink-3);margin:0 2px 10px}
+.kd-line{height:96px;margin:0 0 26px}.kd-line svg{width:100%;height:100%;overflow:visible}
+.kd-map{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-bottom:12px}.kd-map i{font-style:normal;aspect-ratio:1;border-radius:8px;display:grid;place-items:center;font-size:15px;font-weight:600;background:rgba(127,127,127,.1);color:var(--ink-3)}.kd-map i.q0{background:rgba(52,196,111,.26);color:var(--ink)}.kd-map i.q1{background:rgba(127,127,127,.24);color:var(--ink)}.kd-map i.q2{background:rgba(255,164,40,.42);color:var(--ink)}.kd-map i.q3{background:#e5484d;color:#fff}.kd-map i.no{background:none}
+.kd-key{display:flex;gap:16px;font-size:12px;color:var(--ink-3);margin-bottom:26px}.kd-key span{display:flex;align-items:center;gap:6px}.kd-key i{width:10px;height:10px;border-radius:3px}
+.kd-bad{display:grid;gap:12px;margin:0 2px 24px;font-size:15px;line-height:1.5}.kd-bad div{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:center}.kd-bad b{font-size:26px;text-align:center}.kd-bad small{display:block;color:var(--ink-3);font-size:13px}
+.kd-bar{display:flex;align-items:center;justify-content:space-between;height:44px;font-variant-numeric:tabular-nums}.kd-bar button{min-width:44px;height:44px;font-size:16px;color:var(--ink-2)}.kd-bar b{font-size:20px;font-weight:600}.kd-bar span{min-width:64px;text-align:right;font-size:14px;color:var(--ink-3)}
+.kd-tm{height:3px;border-radius:2px;background:rgba(127,127,127,.2);overflow:hidden}.kd-tm i{display:block;height:100%;background:var(--ink);transform-origin:0 50%}
+.kd-stage{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:16px;text-align:center;padding:0 6px}.kd-kj{font-size:clamp(27px,8.2vw,40px);font-weight:700;letter-spacing:-.01em;line-height:1.35;text-wrap:balance}.kd-kn{font-size:21px;font-weight:500;letter-spacing:.06em;line-height:1.7;color:var(--ink-3);word-break:break-all}.kd-kn s{text-decoration:none;color:var(--ink);opacity:.9}.kd-kn u{text-decoration:none;color:var(--ink);font-weight:700;box-shadow:0 2px 0 var(--ink)}.kd-kn.bad u{color:#e5484d;box-shadow:0 2px 0 #e5484d}.kd-ro{height:22px;font-size:15px;color:var(--ink-3);font-family:ui-monospace,Menlo,monospace;letter-spacing:.06em}.kd-ro b{color:var(--ink)}
+.kd-nx{font-size:15px;color:var(--ink-3);min-height:22px}
+.kd-pad{touch-action:none;user-select:none;-webkit-user-select:none;margin:0 -10px}.kd-pad .ky-art{margin:0;padding:8px 4px;overflow:visible}.kd-pad .ky-seg,.kd-pad .ky-pk{display:none}.kd-pad .ky-ma .f i{height:calc(54px*var(--kh,1))}.kd-pad .ky-ma .f i.e{height:auto}.kd-pad .r i{height:42px!important}.kd-pad i{position:relative;pointer-events:none}.kd-pad .ky-art i.dn{filter:brightness(1.5)}.kd-pad .lt i.dn{filter:brightness(.8)}
+.kd-pad i.nx{box-shadow:0 0 0 2px var(--ac,#4aa3ff)!important}.kd-pad i.nx::after{content:attr(data-g);position:absolute;font-size:12px;font-weight:700;color:var(--ac,#4aa3ff)}.kd-pad i.nx[data-d="1"]::after{left:4px}.kd-pad i.nx[data-d="2"]::after{top:2px}.kd-pad i.nx[data-d="3"]::after{right:4px}.kd-pad i.nx[data-d="4"]::after{bottom:2px}
+.kd-pop{position:absolute;z-index:3;min-width:48px;height:50px;border-radius:12px;display:grid;place-items:center;font-size:28px;background:#444;color:#fff;pointer-events:none;transform:translate(-50%,-100%)}.kd-pad .lt+.kd-pop{background:#fff;color:#000;box-shadow:0 4px 14px rgba(0,0,0,.2)}.kd-pop[hidden]{display:none}
+.kd-end{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;padding-top:8px}.kd-end .btn{min-height:54px}
 .ky-ol,.ky-ul{margin:0;padding-left:1.4em;display:grid;gap:8px;line-height:1.55;font-size:14px}
 .sheet[data-kind="moves"]{padding-bottom:0}
 .mv-top{display:flex!important;align-items:flex-start;justify-content:space-between;padding:22px 0 6px}
@@ -5490,6 +5508,7 @@ function keysHTML() {
     <button class="btn primary" data-act="kyOpen">iPhoneの設定を開く</button>
     <p class="note" style="margin:0">「フルアクセス」をオンにすると、打った内容を送れてしまうという注意がiPhoneから出ます。このキーボードは、打った内容をどこにも送りません。オフのままでも文字は打てます。</p></div></div>`}
   <div class="set-sec"><h4>試し打ち</h4><textarea class="inp" id="ky-try" rows="3" placeholder="ここで打ってみてください"></textarea></div>
+  <div class="set-sec"><h4>練習</h4><div class="set-list"><button class="set-row kt-go" data-act="kyDrill"><span>1分間の練習<small>打つ速さと、まちがえやすい字がわかります</small></span><span>${kdRec().runs.length ? `最高 ${Math.max(...kdRec().runs.map(x => x[1]))}` : ''}</span></button></div></div>
   <div class="set-sec"><h4>打ちかた</h4><div class="set-list">
     <div class="toggle"><span>並び</span>${seg('layout', [['flick', 'フリック'], ['qwerty', 'ローマ字']])}</div>
     <button class="set-row kt-go" data-act="kyKata"><span>キーのかたち<small>横の欄・幅・高さ・文字の大きさ</small></span><span>${esc(KY_SIDE.find(x => x[0] === k.side)?.[1] || 'なし')}</span></button>
@@ -5509,6 +5528,126 @@ function keysHTML() {
   <div class="set-sec"><h4>使いかた</h4><div class="set-list"><ul class="ky-ul"><li>打った字は、確定しなくてもそのまま本文に入ります。</li><li>上に並ぶ語を押すと、漢字を選び直せます。カーソルもその語の終わりに移り、そこから打てます。もう一度押すと、いちばん後ろに戻ります。</li><li>語のあいだの線を左右に動かすと、区切りが変わります。</li><li>語を長押しすると、押した場所で2つに分かれます。</li><li>「空白」を長押しすると、指の動きに合わせてカーソルが動きます。改行した文なら、上下にも動かせます。</li><li>「あした」「らいしゅうのもくようび」で日付、「いま」で時刻が候補に出ます。</li><li>ローマ字の並びなら、英語はそのまま打てます（mainnimergesuru → mainにmergeする）。</li></ul></div></div>
   <div class="set-sec"><h4>覚えたこと</h4><div class="set-list"><button class="btn ghost" data-act="kyForget">覚えた変換を消す</button>
     <details class="ver-log"><summary>使っているもの</summary><p class="note">変換エンジン：AzooKeyKanaKanjiConverter（MIT License, © 2023 Miwa / Ensan）<br>変換の辞書：azooKey_dictionary_storage（Apache License 2.0, © 2024 Miwa / ensan）<br>英単語：SCOWL（© 2000-2018 Kevin Atkinson）</p></details></div></div>`;
+}
+/* ---- キーボードの練習 ----
+   本物のキーボードは、打った字をその場で漢字に変えるので、読みの速さと打ちまちがいは測れない。
+   そこで、いまの設定（並び・幅・横の欄・きせかえ）のとおりの練習用キーボードを画面に出して、フリックの向きまで記録する。
+   記録は S.settings.kd。{ flick|qwerty: { runs: [[日, 字/分, 正確さ%]], ch: { き: [回数, 平均ms, まちがい, { け: 2 }] } } } */
+const KD_ROWS = ['あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの', 'はひふへほ', 'まみむめも', 'や「ゆ」よ', 'らりるれろ', 'わをんー〜', '、。？！…'], KD_CELL = { 1: 0, 2: 1, 3: 2, 6: 3, 7: 4, 8: 5, 11: 6, 12: 7, 13: 8, 17: 9, 18: 10 }; // 見本のキーの何番目が、どの行か
+const KD_CYC = {}; for (const g of ['かが', 'きぎ', 'くぐ', 'けげ', 'こご', 'さざ', 'しじ', 'すず', 'せぜ', 'そぞ', 'ただ', 'ちぢ', 'つっづ', 'てで', 'とど', 'はばぱ', 'ひびぴ', 'ふぶぷ', 'へべぺ', 'ほぼぽ', 'やゃ', 'ゆゅ', 'よょ', 'あぁ', 'いぃ', 'うぅゔ', 'えぇ', 'おぉ', 'わゎ']) [...g].forEach((c, i, a) => KD_CYC[c] = { base: a[0], n: i, next: a[(i + 1) % a.length] });
+const KD_RO = (() => { // ローマ字：同じ字に、いくつかの打ちかたを認める
+  const o = {}, put = (k, r) => (o[k] = o[k] || []).push(r), rows = { '': 'あいうえお', k: 'かきくけこ', s: 'さしすせそ', t: 'たちつてと', n: 'なにぬねの', h: 'はひふへほ', m: 'まみむめも', r: 'らりるれろ', g: 'がぎぐげご', z: 'ざじずぜぞ', d: 'だぢづでど', b: 'ばびぶべぼ', p: 'ぱぴぷぺぽ', x: 'ぁぃぅぇぉ', l: 'ぁぃぅぇぉ' };
+  for (const [c, r] of Object.entries(rows)) [...r].forEach((k, i) => put(k, c + 'aiueo'[i]));
+  for (const [k, r] of Object.entries({ し: 'shi', ち: 'chi', つ: 'tsu', ふ: 'fu', じ: 'ji', や: 'ya', ゆ: 'yu', よ: 'yo', わ: 'wa', を: 'wo', ゃ: 'xya', ゅ: 'xyu', ょ: 'xyo', っ: 'xtu', ゔ: 'vu', 'ー': 'ー', 'ん': 'nn', '、': '、', '。': '。' })) r.split() && put(k, r); put('ゃ', 'lya'); put('ゅ', 'lyu'); put('ょ', 'lyo'); put('っ', 'ltu'); put('ん', 'xn');
+  for (const [k, c] of Object.entries({ き: 'ky', し: 'sy sh', ち: 'ty ch', に: 'ny', ひ: 'hy', み: 'my', り: 'ry', ぎ: 'gy', じ: 'zy j', び: 'by', ぴ: 'py' })) for (const x of c.split(' ')) ['ゃa', 'ゅu', 'ょo', 'ぇe'].forEach(y => put(k + y[0], x + y[1]));
+  for (const [k, r] of Object.entries({ ふぁ: 'fa', ふぃ: 'fi', ふぇ: 'fe', ふぉ: 'fo', てぃ: 'thi', でぃ: 'dhi', うぃ: 'wi', うぇ: 'we' })) put(k, r);
+  return o;
+})();
+// 残りの読みの頭を打つ、すべての打ちかた：[ローマ字, 何文字ぶんか]
+function kdRoma(rest) {
+  const o = [], a = rest[0], two = rest.slice(0, 2); if (!a) return o;
+  if (KD_RO[two]) KD_RO[two].forEach(r => o.push([r, 2])); (KD_RO[a] || [a]).forEach(r => o.push([r, 1]));
+  if (a === 'っ' && rest[1] && !'あいうえおなにぬねのんっー'.includes(rest[1])) for (const [r, n] of kdRoma(rest.slice(1))) if (/^[a-z]/.test(r) && !/^[xl]/.test(r)) o.push([r[0] + r, n + 1]);
+  if (a === 'ん' && rest[1] && !'あいうえおなにぬねのやゆよんー、。'.includes(rest[1])) o.push(['n', 1]);
+  return o;
+}
+const KD_WORDS = '朝ごはん/あさごはん 乗り換え/のりかえ 約束/やくそく 写真/しゃしん 駅前/えきまえ 夕焼け/ゆうやけ 財布/さいふ 天気予報/てんきよほう 音楽/おんがく 図書館/としょかん 日記/にっき 帰り道/かえりみち 切符/きっぷ 散歩/さんぽ 誕生日/たんじょうび 水族館/すいぞくかん 練習/れんしゅう 授業/じゅぎょう 宿題/しゅくだい 冷蔵庫/れいぞうこ 傘/かさ 紅茶/こうちゃ 喫茶店/きっさてん 映画/えいが 旅行/りょこう 目覚まし/めざまし 忘れ物/わすれもの 花火/はなび 雪だるま/ゆきだるま 星空/ほしぞら 地下鉄/ちかてつ 自転車/じてんしゃ 病院/びょういん 玄関/げんかん 夜更かし/よふかし 寝坊/ねぼう 給料日/きゅうりょうび 洗濯/せんたく 牛乳/ぎゅうにゅう 果物/くだもの 桜/さくら 紅葉/もみじ 梅雨/つゆ 風邪/かぜ 薬/くすり 本屋/ほんや 郵便局/ゆうびんきょく 名前/なまえ 手紙/てがみ 電話番号/でんわばんごう 飛行機/ひこうき 新幹線/しんかんせん 海辺/うみべ 森/もり 猫/ねこ 犬の散歩/いぬのさんぽ 待ち合わせ/まちあわせ 遅刻/ちこく 予定/よてい 会議/かいぎ 部屋/へや 窓辺/まどべ 眠い/ねむい 嬉しい/うれしい 楽しい/たのしい 静か/しずか 賑やか/にぎやか 美味しい/おいしい 不思議/ふしぎ 世界/せかい 未来/みらい 記念日/きねんび 宝石/ほうせき 時計/とけい 砂時計/すなどけい 月明かり/つきあかり 流れ星/ながれぼし 夢/ゆめ 声/こえ 歌詞/かし 楽譜/がくふ 合奏/がっそう 指揮者/しきしゃ 拍手/はくしゅ 発表会/はっぴょうかい 野球/やきゅう 逆転/ぎゃくてん 応援/おうえん 風船/ふうせん 鉛筆/えんぴつ 消しゴム/けしごむ 封筒/ふうとう 絵の具/えのぐ 虹/にじ 雷/かみなり 竜巻/たつまき 百円/ひゃくえん 地図/ちず 坂道/さかみち 橋/はし 船/ふね 鍵/かぎ 鏡/かがみ 布団/ふとん 枕/まくら 湯気/ゆげ 味噌汁/みそしる 卵焼き/たまごやき 餃子/ぎょうざ 焼きそば/やきそば 抹茶/まっちゃ 団子/だんご プリン/ぷりん パンケーキ/ぱんけーき コーヒー/こーひー ピアノ/ぴあの ペンギン/ぺんぎん ポスト/ぽすと ラッパ/らっぱ'.split(' ').map(x => x.split('/'));
+const KD_TEXT = ['少し遅れます/すこしおくれます', '今から帰ります/いまからかえります', '駅に着いたら連絡して/えきについたられんらくして', '明日は何時に集まる/あしたはなんじにあつまる', '傘を忘れないでね/かさをわすれないでね', '写真を送ってください/しゃしんをおくってください', '昨日はありがとう/きのうはありがとう', '晩ごはんは何がいい/ばんごはんはなにがいい', '電車が混んでいて乗れなかった/でんしゃがこんでいてのれなかった', '来週の予定を確認する/らいしゅうのよていをかくにんする', '静かな夜に音楽を聴く/しずかなよるにおんがくをきく', '窓を開けると涼しい風が入る/まどをあけるとすずしいかぜがはいる', '本を読みながら寝てしまった/ほんをよみながらねてしまった', '次の曲をもう一度流して/つぎのきょくをもういちどながして', '雨が上がって虹が出た/あめがあがってにじがでた', '猫が日向で丸くなっている/ねこがひなたでまるくなっている', '課題の締め切りは金曜日/かだいのしめきりはきんようび', '冷蔵庫に牛乳がなかった/れいぞうこにぎゅうにゅうがなかった', '久しぶりに会えて嬉しかった/ひさしぶりにあえてうれしかった', '早起きして海まで歩いた/はやおきしてうみまであるいた', '改札の前で待っています/かいさつのまえでまっています', '練習すれば必ず速くなる/れんしゅうすればかならずはやくなる', '星がきれいに見える場所/ほしがきれいにみえるばしょ', 'お釣りを受け取るのを忘れた/おつりをうけとるのをわすれた', '急行に乗り換えたほうが早い/きゅうこうにのりかえたほうがはやい', '新しい靴で坂道を登る/あたらしいくつでさかみちをのぼる', '部屋を片づけたら鍵が見つかった/へやをかたづけたらかぎがみつかった', '温かい紅茶を淹れました/あたたかいこうちゃをいれました', '百円玉を何枚か両替する/ひゃくえんだまをなんまいかりょうがえする', '今夜は流れ星が見えるらしい/こんやはながれぼしがみえるらしい'].map(x => x.split('/'));
+const KD_ALL = [...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもや＿ゆ＿よらりるれろわをんーっがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽゃゅょ＿＿'];
+let KD = null;
+const kdKind = () => (KEYS().layout === 'qwerty' ? 'qwerty' : 'flick'), kdRec = (k = kdKind()) => { const o = S.settings.kd && typeof S.settings.kd === 'object' ? S.settings.kd : (S.settings.kd = {}); const r = o[k] = o[k] || {}; r.runs = r.runs || []; r.ch = r.ch || {}; return r; };
+// 苦手の度合い：自分の平均の何倍かかるかと、まちがいの多さ
+function kdWeak(r) {
+  const a = Object.entries(r.ch).filter(([, v]) => v[0] + v[2] >= 3); if (!a.length) return []; const mean = a.reduce((s, [, v]) => s + v[1] * v[0], 0) / Math.max(1, a.reduce((s, [, v]) => s + v[0], 0));
+  return a.map(([c, v]) => ({ c, slow: v[0] ? v[1] / mean : 2, miss: v[2] / Math.max(1, v[0] + v[2]), v })).map(o => ({ ...o, w: o.slow - 1 + o.miss * 4 })).sort((a, b) => b.w - a.w);
+}
+const kdPick = (r, m) => {
+  if (m === 'text') return KD_TEXT[Math.floor(Math.random() * KD_TEXT.length)];
+  if (m === 'weak') { const w = kdWeak(r).filter(o => o.w > .15).slice(0, 8).map(o => o.c), list = KD_WORDS.map(x => [x, [...x[1]].filter(c => w.includes(c)).length / Math.sqrt(x[1].length)]).filter(x => x[1]); if (list.length) { let t = Math.random() * list.reduce((s, x) => s + x[1] ** 2, 0); for (const [x, p] of list) if ((t -= p * p) <= 0) return x; } }
+  return KD_WORDS[Math.floor(Math.random() * KD_WORDS.length)];
+};
+function openKeyDrill() { KD = null; const sh = openSheet('', 'full'); sh.dataset.kind = 'kydrill'; kdHome(sh); kdWire(sh); }
+const kdSh = () => { const o = stack.find(o => o.firstElementChild.dataset.kind === 'kydrill'); return o && o.firstElementChild; };
+function kdHome(sh = kdSh()) {
+  KD = null; if (!sh) return; const k = kdKind(), r = kdRec(k), runs = r.runs, best = Math.max(0, ...runs.map(x => x[1])), weak = kdWeak(r), bad = weak.filter(o => o.w > .35).slice(0, 4), q = Object.fromEntries(weak.map(o => [o.c, o.miss > .22 || o.w > 1.1 ? 3 : o.w > .35 ? 2 : o.w > -.12 ? 1 : 0])), go = ico('right');
+  const last = runs.slice(-20), hi = Math.max(...last.map(x => x[1]), 1), lo = Math.min(...last.map(x => x[1])), pt = last.map((x, i) => [last.length < 2 ? 50 : i / (last.length - 1) * 100, 88 - (x[1] - lo) / Math.max(1, hi - lo) * 74]);
+  sh.innerHTML = `<div class="sh-bar"><span></span><b>${k === 'flick' ? 'フリック' : 'ローマ字'}の練習</b><button class="r" data-act="close">閉じる</button></div><div class="kd-sc">
+  <div class="kd-hero">${best ? `<b>${best}<small>文字/分</small></b><p>いちばん速かった記録。前回は ${runs[runs.length - 1][1]} 文字/分、正確さ ${runs[runs.length - 1][2]}% でした。</p>` : `<b>1<small>分間</small></b><p>出てくる言葉を、ひらがなで打ちます。${k === 'flick' ? 'フリックの向きを見て、苦手な字を見つけます。' : '「shi」でも「si」でも、どちらの打ちかたでも進みます。'}</p>`}</div>
+  <div class="kd-modes"><button data-act="kdGo" data-m="word"><span><b>言葉</b><small>短い言葉を次々に</small></span>${go}</button><button data-act="kdGo" data-m="text"><span><b>文</b><small>メッセージのような、ひと続きの文</small></span>${go}</button><button data-act="kdGo" data-m="weak"${bad.length ? '' : ' disabled style="opacity:.45"'}><span><b>苦手な字</b><small>${bad.length ? bad.map(o => o.c).join('・') + ' が多く出ます' : 'まず「言葉」か「文」をやると、選べます'}</small></span>${go}</button></div>
+  <label class="toggle" style="margin-bottom:26px"><span>次のキーを光らせる<small>${k === 'flick' ? '払う向きも出ます。' : ''}慣れてきたらオフに</small></span><input type="checkbox" id="kd-guide" ${r.guide !== false ? 'checked' : ''}></label>
+  ${runs.length > 1 ? `<p class="kd-h">速さの移り変わり（${last.length}回）</p><div class="kd-line"><svg viewBox="0 0 100 96" preserveAspectRatio="none" role="img" aria-label="はじめ${last[0][1]}、いま${last[last.length - 1][1]}文字/分"><path d="M${pt.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>` : ''}
+  ${bad.length ? `<p class="kd-h">つまずきやすい字</p><div class="kd-bad">${bad.map(o => { const m = Object.entries(o.v[3] || {}).sort((a, b) => b[1] - a[1])[0]; return `<div><b>${esc(o.c)}</b><span>${m && m[1] > 1 ? `「${esc(m[0])}」と打ちがち` : o.miss > .15 ? 'まちがいが多め' : '少し時間がかかっています'}<small>${Math.round(o.v[1]) / 1000 ? (o.v[1] / 1000).toFixed(2) + '秒' : '—'}・まちがい ${Math.round(o.miss * 100)}%</small></span></div>`; }).join('')}</div>` : ''}
+  ${weak.length ? `<p class="kd-h">字ごとの様子</p><div class="kd-map">${KD_ALL.map(c => c === '＿' ? '<i class="no"></i>' : `<i class="${c in q ? 'q' + q[c] : ''}">${c}</i>`).join('')}</div><div class="kd-key"><span><i style="background:rgba(52,196,111,.6)"></i>速い</span><span><i style="background:rgba(127,127,127,.5)"></i>ふつう</span><span><i style="background:#ffa428"></i>遅め</span><span><i style="background:#e5484d"></i>苦手</span></div>` : ''}
+  <p class="note">${k === 'flick' ? 'ローマ字' : 'フリック'}の練習をするときは、キーボードの設定で並びを切り替えます。</p></div>`;
+}
+function kdStart(m) {
+  const sh = kdSh(); if (!sh) return; const k = kdKind(), r = kdRec(k), a = kdPick(r, m); let b; do b = kdPick(r, m); while (b[0] === a[0]);
+  KD = { m, k, r, cur: a, next: b, at: 0, half: '', ro: '', n: 0, miss: 0, t0: 0, last: 0, guide: r.guide !== false, len: 60, bad: {}, slow: {}, before: Math.max(0, ...r.runs.map(x => x[1])) };
+  sh.innerHTML = `<div class="kd-bar"><button data-act="kdQuit">やめる</button><b id="kd-t">1:00</b><span id="kd-c"></span></div><div class="kd-tm"><i id="kd-tm"></i></div><div class="kd-stage"><div class="kd-kj" id="kd-kj"></div><div class="kd-kn" id="kd-kn"></div>${k === 'qwerty' ? '<div class="kd-ro" id="kd-ro"></div>' : ''}<div class="kd-nx" id="kd-nx"></div></div><div class="kd-pad" id="kd-pad" style="position:relative">${keysArt(KEYS())}<div class="kd-pop" hidden></div></div>`;
+  [...sh.querySelectorAll(k === 'qwerty' ? '.ky-art .r i' : '.ky-art .f i')].forEach((e, i) => { e.dataset.i = i; }); kdShow();
+}
+// いま打つべきもの：{ row, dir } か { daku } か、ローマ字の次の1字
+function kdWant() {
+  const c = KD.cur[1][KD.at]; if (!c) return null;
+  if (KD.k === 'qwerty') { const o = kdRoma(KD.cur[1].slice(KD.at)).filter(x => x[0].startsWith(KD.ro)).sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]; return o ? { ro: o[0], ch: o[0][KD.ro.length] } : { ro: '', ch: '' }; }
+  const y = KD_CYC[c]; if (y && y.n && KD.half && KD_CYC[KD.half].base === y.base) return { daku: true };
+  const b = y ? y.base : c, row = KD_ROWS.findIndex(x => x.includes(b)); return { row, dir: KD_ROWS[row].indexOf(b) };
+}
+function kdShow() {
+  const sh = kdSh(), d = KD; if (!sh || !d) return; const [kj, kn] = d.cur; sh.querySelector('#kd-kj').textContent = kj; sh.querySelector('#kd-nx').textContent = '次：' + d.next[0];
+  sh.querySelector('#kd-kn').innerHTML = `<s>${esc(kn.slice(0, d.at))}</s><u>${esc(d.half || kn[d.at] || '')}</u>${esc(kn.slice(d.at + 1))}`; const w = kdWant();
+  if (d.k === 'qwerty') sh.querySelector('#kd-ro').innerHTML = w && w.ro ? `<b>${esc(d.ro)}</b>${esc(w.ro.slice(d.ro.length))}` : '';
+  sh.querySelectorAll('.kd-pad .nx').forEach(e => { e.classList.remove('nx'); }); if (!d.guide || !w) return;
+  const cells = [...sh.querySelectorAll('.kd-pad [data-i]')], e = d.k === 'qwerty' ? cells.find(x => x.textContent === w.ch) : cells[w.daku ? 16 : +Object.keys(KD_CELL).find(i => KD_CELL[i] === w.row)];
+  if (e) { e.classList.add('nx'); e.dataset.d = w.dir || 0; e.dataset.g = ['', '◀', '▲', '▶', '▼'][w.dir || 0]; }
+}
+const kdBuzz = () => { try { if (KEYS().buzz) haptic('light'); } catch (e) {} };
+function kdHit(got) { // got：フリックは打った字か '゛'、ローマ字は1字
+  const d = KD; if (!d || d.over) return; const now = performance.now(); if (!d.t0) { d.t0 = d.last = now; kdTick(); }
+  const kn = d.cur[1], c = kn[d.at], ch = d.r.ch; let ok = false, step = 0;
+  if (d.k === 'qwerty') {
+    if (got === 'n' && d.lone && !d.ro) { d.lone = false; const o = kdRoma(kn.slice(d.at)); if (!o.some(x => x[0][0] === 'n')) return; } // 「ん」を n ひとつで通したあとの、念のための2つめ
+    const t = d.ro + got, o = kdRoma(kn.slice(d.at)).filter(x => x[0].startsWith(t)); ok = o.length > 0;
+    if (ok) { const full = o.find(x => x[0] === t); if (full) { step = full[1]; d.lone = t === 'n'; d.ro = ''; } else d.ro = t; }
+  } else {
+    const y = KD_CYC[c], w = kdWant();
+    if (got === '゛') { if (w.daku) { d.half = KD_CYC[d.half].next; ok = true; if (d.half === c) step = 1; } }
+    else if (!w.daku) { const b = y ? y.base : c; if (got === b) { ok = true; if (y && y.n) d.half = b; else step = 1; } }
+  }
+  if (!ok) {
+    d.miss++; const v = ch[c] = ch[c] || [0, 0, 0, {}]; v[2]++; d.bad[c] = (d.bad[c] || 0) + 1; if (d.k === 'flick') { v[3] = v[3] || {}; v[3][got] = (v[3][got] || 0) + 1; }
+    const e = kdSh().querySelector('#kd-kn'); e.classList.add('bad'); clearTimeout(d.bt); d.bt = setTimeout(() => e.classList.remove('bad'), 220); return;
+  }
+  if (step) {
+    const ms = Math.min(4000, now - d.last) / step; d.last = now;
+    for (const x of kn.slice(d.at, d.at + step)) { const v = ch[x] = ch[x] || [0, 0, 0, {}]; if (d.n) { const n = Math.min(v[0], 24); v[1] = Math.round((v[1] * n + ms) / (n + 1)); } else if (!v[1]) v[1] = 600; v[0]++; d.n++; }
+    d.half = ''; d.at += step;
+    if (d.at >= kn.length) { d.cur = d.next; do d.next = kdPick(d.r, d.m); while (d.next[0] === d.cur[0]); d.at = 0; }
+  }
+  kdShow();
+}
+function kdTick() {
+  const d = KD, sh = kdSh(); if (!d || !sh || d.over) return; if (document.hidden) { d.t0 += 200; d.last += 200; setTimeout(kdTick, 200); return; }
+  const u = (performance.now() - d.t0) / 1000, left = Math.max(0, d.len - u); sh.querySelector('#kd-t').textContent = `0:${String(Math.ceil(left)).padStart(2, '0')}`; sh.querySelector('#kd-tm').style.transform = `scaleX(${left / d.len})`; sh.querySelector('#kd-c').textContent = u > 2 ? Math.round(d.n / u * 60) + ' 字/分' : '';
+  if (left <= 0) kdEnd(); else setTimeout(kdTick, 100);
+}
+function kdEnd() {
+  const d = KD, sh = kdSh(); d.over = true; const cpm = Math.round(d.n / d.len * 60), acc = Math.round(d.n / Math.max(1, d.n + d.miss) * 100), rec = d.n > 0 && cpm > d.before && d.before > 0;
+  if (d.n) { d.r.runs.push([todayISO(), cpm, acc]); d.r.runs = d.r.runs.slice(-200); } save(); try { haptic(rec ? 'success' : 'light'); } catch (e) {}
+  const bad = Object.entries(d.bad).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  sh.innerHTML = `<div class="sh-bar"><button class="l" data-act="kdHome">もどる</button><b>おわり</b><button class="r" data-act="close">閉じる</button></div><div class="kd-sc"><div class="kd-hero" style="padding-top:12vh"><b>${cpm}<small>文字/分</small></b><p>${rec ? `自己ベストです（${d.before} → ${cpm}）。` : d.before ? `自己ベストは ${d.before} 文字/分。` : '最初の記録です。'}正確さは ${acc}%、${d.n} 文字打ちました。</p></div>${bad.length ? `<p class="kd-h">今回まちがえた字</p><div class="kd-map" style="grid-template-columns:repeat(8,1fr)">${bad.map(([c, n]) => `<i class="${n > 1 ? 'q3' : 'q2'}">${esc(c)}</i>`).join('')}</div>` : ''}</div><div class="kd-end"><button class="btn" data-act="kdGo" data-m="weak"${kdWeak(d.r).some(o => o.w > .35) ? '' : ' disabled'}>苦手な字</button><button class="btn primary" data-act="kdGo" data-m="${d.m}">もう一度</button></div>`;
+}
+function kdWire(sh) {
+  const on = new Map(), pop = () => sh.querySelector('.kd-pop');
+  const value = h => { if (KD.k === 'qwerty') { const t = h.e.textContent; return /^[a-zー、。]$/.test(t) ? t : ''; } const i = +h.e.dataset.i; if (i === 16) return '゛'; const row = KD_ROWS[KD_CELL[i]]; return row ? row[h.d] : ''; };
+  const near = (x, y) => { let best = null, m = 30; for (const e of sh.querySelectorAll('.kd-pad [data-i]')) { const r = e.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < m) { m = d; best = e; } } return best; };
+  const show = h => { const p = pop(), v = h && value(h); if (!p) return; p.hidden = !v || v === '゛' || (KD.k === 'flick' && !h.d); if (!p.hidden) { const r = h.e.getBoundingClientRect(), b = p.parentElement.getBoundingClientRect(); p.textContent = v; p.style.left = Math.max(26, Math.min(b.width - 26, r.x - b.x + r.width / 2)) + 'px'; p.style.top = r.y - b.y - 2 + 'px'; } };
+  const done = (id, use) => { const h = on.get(id); if (!h) return; on.delete(id); h.e.classList.remove('dn'); show(null); const v = use && KD && value(h); if (v) kdHit(v); };
+  sh.addEventListener('pointerdown', e => { const p = e.target.closest('.kd-pad'); if (!p || !KD || KD.over) return; e.preventDefault(); const c = near(e.clientX, e.clientY); if (!c) return; for (const id of [...on.keys()]) done(id, true); const h = { e: c, x: e.clientX, y: e.clientY, d: 0 }; on.set(e.pointerId, h); c.classList.add('dn'); kdBuzz(); show(h); try { p.setPointerCapture(e.pointerId); } catch (x) {} });
+  sh.addEventListener('pointermove', e => { const h = on.get(e.pointerId); if (!h || !KD) return; if (KD.k === 'qwerty') { const c = near(e.clientX, e.clientY); if (c && c !== h.e) { h.e.classList.remove('dn'); h.e = c; c.classList.add('dn'); show(h); } return; } const x = e.clientX - h.x, y = e.clientY - h.y, d = Math.hypot(x, y) < 13 ? 0 : Math.abs(x) > Math.abs(y) ? (x < 0 ? 1 : 3) : y < 0 ? 2 : 4; if (d !== h.d) { h.d = d; show(h); } });
+  sh.addEventListener('pointerup', e => done(e.pointerId, true)); sh.addEventListener('pointercancel', e => done(e.pointerId, false));
+  for (const n of ['touchstart', 'touchmove']) sh.addEventListener(n, e => { if (e.target.closest('.kd-pad')) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } }, { passive: false }); // シートを下げる指・画面を戻す指と取り合わない
+  sh.addEventListener('change', e => { if (e.target.id === 'kd-guide') { kdRec().guide = e.target.checked; save(); } });
 }
 function openKeys() { const sh = openSheet(keysHTML(), 'full'); sh.dataset.kind = 'keys'; keysPush().catch(() => {}).then(keysCheck); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stack.some(o => o.firstElementChild.dataset.kind === 'keys')) setTimeout(keysCheck, 300); });
@@ -5697,6 +5836,7 @@ queueMicrotask(() => Object.assign(ACT, {
 }));
 queueMicrotask(() => Object.assign(ACT, {
   kySet: t => { keysPut({ [t.dataset.n]: t.dataset.v }); keysRe(); },
+  kyDrill: () => openKeyDrill(), kdGo: t => kdStart(t.dataset.m), kdQuit: () => { save(); kdHome(); }, kdHome: () => kdHome(),
   kyKata: () => { const sh = openSheet(kyKataHTML(), 'full'); sh.dataset.kind = 'kykata'; },
   kySide: t => { const v = t.dataset.v, w = { none: 1, emoji: .78, num: .72, edit: .76, phrase: .72, pick: .74 }[v]; keysPut({ side: v, keyW: w }); kyKataRe(); },
   kyLeft: t => { keysPut({ left: t.dataset.v === 'true' }); kyKataRe(); },
@@ -10286,6 +10426,7 @@ function closeSheet(dragged) {
   if (ov.firstElementChild.dataset.kind === 'timer') releaseWake();
   if (ov.firstElementChild.dataset.kind === 'wcard' || ov.firstElementChild.dataset.kind === 'saifu') wlBrightness(false);
   if (ov.firstElementChild.dataset.kind === 'saifu') sfEnd();
+  if (ov.firstElementChild.dataset.kind === 'kydrill') { KD = null; save(); setTimeout(keysRe, 400); }
   if (ov.firstElementChild.dataset.kind === 'entry') dropDraft();
   if (ov.firstElementChild.dataset.kind === 'nk') { nkReplace = null; setTimeout(() => extPull('norikae'), 900); }
   if (ov.firstElementChild.dataset.kind === 'baseball') setTimeout(() => extPull('baseball'), 900);
@@ -14371,10 +14512,14 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v347';
+const APP_VER = 'hibi-v348';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.29.3';
+const HIBI_VERSION = '3.30.0';
 const HIBI_CHANGES = [
+  'チューナーの「サウンド」に、耳のトレーニングを足しました。音当て・音程・和音・高い低いの4種類。「今日の10問」で全部当てた種類は、次から少し難しくなります。',
+  'キーボードの設定に、1分間の練習を足しました。フリックもローマ字も、いまの並びと大きさのまま練習できて、速さとまちがえやすい字がわかります。',
+  'ミュージック：外国語の歌詞に「訳」ボタンを足しました。韓国語や英語の行の下に、日本語が出ます。訳すのは iPhone の中です。',
+  'Noct：絵からテントを消して、星の谷に青いバラを一輪咲かせました。',
   'まいにちのAIの名前を「Noct」（ノクト）に、アイコンを「光の海」に変えました。中身と、これまでの会話はそのままです。',
   'Noct：準備の案内を、上のモデル名の中に入れました。絵が隠れません。ボタンや入力欄もガラスにしました。',
   'まいにちのAI：Gemma 4 E4B を、小さくても賢さが落ちにくい版（約4.2GB）に入れ替えました。さらに小さい「軽い版」（約3.2GB）も選べます。前の版のデータは自動で消えます。',

@@ -199,6 +199,62 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .page[data-page="sound"]{padding-top:10px} /* 上のバーと A4 のあいだを、A4 と「音名」のあいだと同じくらいに */
 .note-small{font-size:11px;color:var(--label-3);line-height:1.6;margin:0 2px}
 
+/* ===== 耳のトレーニング（サウンドの中） ===== */
+.snd-seg{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--separator)}
+.snd-seg button{height:40px;border-radius:999px;font-size:14px;font-weight:600;color:var(--label-3);transition:color .2s,background .2s}
+.snd-seg button[aria-pressed=true]{background:var(--surface-3);color:var(--label)}
+.snd-seg button:active{transform:scale(.97)}
+#snd-tone,#snd-ear{display:flex;flex-direction:column;gap:14px}
+#snd-tone[hidden],#snd-ear[hidden]{display:none}
+.er-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:6px 4px 0}
+.er-top h3{margin:0;font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
+.er-top p{margin:5px 0 0;font-size:13px;color:var(--label-3);line-height:1.5}
+.er-days{display:flex;gap:7px;flex:0 0 auto;padding-bottom:3px}
+.er-days span{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10px;color:var(--label-3)}
+.er-days i{width:9px;height:9px;border-radius:50%;background:var(--surface-3)}
+.er-days .ok i{background:var(--te-green);box-shadow:0 0 9px #3bd45a99}
+.er-days .now{color:var(--label)}
+.er-go{height:58px;border-radius:29px;background:var(--label);color:#000;font-weight:700;font-size:16px;transition:transform .12s}
+.er-go:active{transform:scale(.97)}
+.er-go.sub{background:var(--surface-2);color:var(--label)}
+.er-modes{border-radius:20px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--separator);overflow:hidden}
+.er-modes button{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;width:100%;min-height:68px;padding:10px 16px 10px 12px;text-align:left;position:relative}
+.er-modes button+button::before{content:"";position:absolute;left:68px;right:0;top:0;height:.5px;background:var(--separator)}
+.er-modes button:active{background:var(--surface-2)}
+.er-modes svg{width:30px;height:30px;justify-self:center;fill:none;stroke:var(--label-2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.er-modes b{display:block;font-size:16px;font-weight:600}
+.er-modes small{display:block;margin-top:2px;font-size:12px;color:var(--label-3)}
+.er-lv{text-align:right;font-size:12px;color:var(--label-3)}
+.er-lv b{font-size:22px;font-weight:700;color:var(--label);font-variant-numeric:tabular-nums;line-height:1}
+.er-bar{display:flex;align-items:center;gap:14px;height:40px}
+.er-bar button{height:40px;padding:0 14px;border-radius:20px;background:var(--surface-2);font-size:14px;font-weight:600;flex:0 0 auto}
+.er-bar button:active{transform:scale(.95)}
+.er-pips{flex:1;display:flex;gap:4px}
+.er-pips i{flex:1;height:4px;border-radius:2px;background:var(--surface-3);transition:background .25s}
+.er-pips .y{background:var(--te-green)}.er-pips .n{background:var(--danger)}.er-pips .c{background:var(--label-2)}
+.er-q{text-align:center;font-size:21px;font-weight:700;letter-spacing:-.01em;margin:4px 0 0}
+.er-q small{display:block;margin-top:6px;font-size:13px;font-weight:400;letter-spacing:0;color:var(--label-3);min-height:20px}
+.er-orb{position:relative;width:min(56vw,226px);aspect-ratio:1;margin:0 auto;border-radius:50%}
+.er-orb.sm{width:150px}
+.er-orb canvas{position:absolute;inset:-14%;width:128%;height:128%}
+.er-orb span{position:absolute;inset:0;display:grid;place-items:center;font-size:44px;font-weight:700;letter-spacing:-.02em;pointer-events:none}
+.er-orb span small{display:block;font-size:12px;font-weight:600;color:var(--label-2);letter-spacing:.02em;text-align:center;margin-top:6px}
+.er-orb.y span{color:var(--te-green)}.er-orb.n span{color:#ff8a8d}
+.er-ans{display:grid;gap:8px;grid-template-columns:repeat(var(--n),1fr)}
+.er-ans button{min-height:54px;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 .5px var(--separator-strong);font-size:16px;font-weight:600;line-height:1.2;transition:transform .12s,background .2s,opacity .2s}
+.er-ans button small{display:block;font-size:11px;font-weight:500;color:var(--label-3);margin-top:2px}
+.er-ans button:active{transform:scale(.95);background:var(--surface-3)}
+.er-ans.done button{opacity:.38}
+.er-ans.done button.y{opacity:1;background:#123b1d;box-shadow:inset 0 0 0 1.5px var(--te-green);color:#c9f7d3}
+.er-ans.done button.n{opacity:1;background:#3b1517;box-shadow:inset 0 0 0 1.5px var(--danger);color:#ffd0d1}
+.er-two{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;min-height:54px}
+.er-two .er-go{height:54px;font-size:15px}
+.er-res{text-align:center;padding:14px 0 2px}
+.er-res b{font-size:92px;font-weight:700;letter-spacing:-.05em;line-height:.95;font-variant-numeric:tabular-nums}
+.er-res b small{font-size:30px;color:var(--label-3);letter-spacing:0;font-weight:600;margin-left:4px}
+.er-res p{margin:12px 0 0;font-size:15px;color:var(--label-2)}
+.er-up{color:var(--te-green)!important}.er-dn{color:var(--warning)!important}
+
 /* ===== tab bar (same as Jam) ===== */
 .tabbar{pointer-events:none;position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;
   padding:0 12px max(10px,env(safe-area-inset-bottom))}
@@ -379,6 +435,11 @@ html:not(.ready) .app,html:not(.ready) .tabbar,html:not(.ready) .embed{visibilit
 
   <!-- SOUND / DRONE -->
   <section class="page" data-page="sound">
+    <div class="snd-seg" id="snd-seg" role="group" aria-label="サウンドの種類">
+      <button data-v="tone" aria-pressed="true">基準音</button><button data-v="ear" aria-pressed="false">耳のトレーニング</button>
+    </div>
+    <div id="snd-ear" hidden></div>
+    <div id="snd-tone">
     <div class="card">
       <div class="drone-freq"><span id="d-name">A4</span><small id="d-hz">440.00 Hz</small></div>
     </div>
@@ -394,6 +455,7 @@ html:not(.ready) .app,html:not(.ready) .tabbar,html:not(.ready) .embed{visibilit
     </div>
     <button class="drone-btn" id="d-btn">▶ 基準音を鳴らす</button>
     <p class="note-small">基準音は「設定」の基準ピッチ・音律・移調に従います。チューナーと同時に使うと、ロングトーンやハーモニー練習ができます（イヤホン推奨）。</p>
+    </div>
   </section>
 
   <!-- METRONOME -->
@@ -495,7 +557,7 @@ html:not(.ready) .app,html:not(.ready) .tabbar,html:not(.ready) .embed{visibilit
 (() => {
 'use strict';
 // Bumped by tools/bump-version.sh on every release; must match version.json.
-const APP_VERSION = '20261224142752';
+const APP_VERSION = '20261231052146';
 // GitHub Pages lets browsers reuse files for 10 minutes and home-screen apps keep them longer,
 // so ask for version.json uncached and, if a newer release is out, reopen under a fresh URL.
 async function checkForUpdate() {
@@ -1023,6 +1085,169 @@ function refreshDrone() {
   $('#d-btn').textContent = drone ? '■ 停止' : '▶ 基準音を鳴らす';
 }
 
+// ---------- 耳のトレーニング ----------
+// 「今日の10問」：4つの種類から出し、全問正解した種類は次からレベルが上がる（1日1回）。種類ごとの練習は、何度でも・好きなレベルで
+const EAR_KEY = 'tuner-metro:ear', EAR_MAX = 10;
+const E = Object.assign({ view: 'tone', lv: {}, days: {}, up: '' }, (() => { try { return JSON.parse(localStorage.getItem(EAR_KEY) || '{}'); } catch (e) { return {}; } })());
+const earSave = () => { try { localStorage.setItem(EAR_KEY, JSON.stringify(E)); } catch (e) {} };
+const earDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const earLv = k => Math.max(1, Math.min(EAR_MAX, E.lv[k] || 1));
+const rnd = n => Math.floor(Math.random() * n), pickOf = a => a[rnd(a.length)];
+const NOTE_LV = [[0, 4, 7], [0, 2, 4, 5, 7], [0, 2, 4, 5, 7, 9, 11], [0, 2, 4, 5, 6, 7, 9, 11], [0, 2, 3, 4, 5, 6, 7, 9, 10, 11], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]];
+const INTS = { 1: '短2度', 2: '長2度', 3: '短3度', 4: '長3度', 5: '完全4度', 6: '増4度', 7: '完全5度', 8: '短6度', 9: '長6度', 10: '短7度', 11: '長7度', 12: 'オクターブ' };
+const INT_LV = [[4, 7, 12], [4, 5, 7, 12], [3, 4, 5, 7, 12], [2, 3, 4, 5, 7, 12], [2, 3, 4, 5, 7, 9, 12], [1, 2, 3, 4, 5, 7, 8, 9, 12], [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]];
+const CHD = { maj: ['', '明るい', [0, 4, 7]], min: ['m', '暗い', [0, 3, 7]], dim: ['dim', '不安', [0, 3, 6]], aug: ['aug', 'ふしぎ', [0, 4, 8]], sus: ['sus4', '宙ぶらりん', [0, 5, 7]],
+  d7: ['7', '進みたい', [0, 4, 7, 10]], M7: ['M7', 'やわらかい', [0, 4, 7, 11]], m7: ['m7', '落ちつく', [0, 3, 7, 10]], h7: ['m7♭5', '切ない', [0, 3, 6, 10]], o7: ['dim7', 'サスペンス', [0, 3, 6, 9]] };
+const CHD_LV = [['maj', 'min'], ['maj', 'min', 'dim'], ['maj', 'min', 'dim', 'aug'], ['maj', 'min', 'dim', 'aug', 'sus'], ['maj', 'min', 'dim', 'aug', 'sus', 'd7'], ['maj', 'min', 'sus', 'd7', 'M7'], ['maj', 'min', 'd7', 'M7', 'm7', 'dim'], ['maj', 'min', 'd7', 'M7', 'm7', 'h7', 'o7', 'aug']];
+const CENTS_LV = [60, 45, 35, 27, 20, 15, 11, 8, 6, 4];
+const at = (a, lv) => a[Math.min(lv, a.length) - 1];
+const EARS = {
+  note: { n: '音当て', s: lv => lv >= 9 ? '基準の音なし・12音' : lv === 8 ? '12音・基準の音も変わる' : lv === 7 ? '12音・2オクターブ' : at(NOTE_LV, lv).length + '音から選ぶ', i: '<path d="M9 17V5l10-2v12"/><circle cx="6.500" cy="17" r="2.500"/><circle cx="16.500" cy="15" r="2.500"/>' },
+  int: { n: '音程', s: lv => lv >= 10 ? '12種類・同時に鳴る' : lv === 9 ? '12種類・下がる向きも' : at(INT_LV, lv).length + '種類から選ぶ', i: '<circle cx="6" cy="17" r="2.500"/><circle cx="18" cy="7" r="2.500"/><path d="m8.500 15 7-6"/>' },
+  chd: { n: '和音', s: lv => lv >= 10 ? '8種類・転回形・一度だけ' : lv === 9 ? '8種類・転回形' : at(CHD_LV, lv).length + '種類から選ぶ', i: '<ellipse cx="12" cy="6.500" rx="4" ry="2.500"/><ellipse cx="12" cy="12" rx="4" ry="2.500"/><ellipse cx="12" cy="17.500" rx="4" ry="2.500"/>' },
+  cent: { n: '高い・低い', s: lv => CENTS_LV[lv - 1] + 'セントの差', i: '<path d="M7 18V7m0 0L4 10m3-3 3 3M17 6v11m0 0 3-3m-3 3-3-3"/>' },
+};
+// 音：コードの画面と同じピアノの録音を、いちばん近い高さから伸び縮みさせる。読めないときは、合成の音
+const EAR_SMP = [[36, 'C2'], [39, 'Ds2'], [42, 'Fs2'], [45, 'A2'], [48, 'C3'], [51, 'Ds3'], [54, 'Fs3'], [57, 'A3'], [60, 'C4'], [63, 'Ds4'], [66, 'Fs4'], [69, 'A4'], [72, 'C5'], [75, 'Ds5'], [78, 'Fs5'], [81, 'A5'], [84, 'C6']], earBuf = {};
+let earOn = [], earRun = null;
+const earNear = m => EAR_SMP.reduce((a, b) => Math.abs(b[0] - m) < Math.abs(a[0] - m) ? b : a);
+function earLoad(m) {
+  const s = earNear(m); if (earBuf[s[1]] !== undefined) return earBuf[s[1]];
+  return earBuf[s[1]] = fetch('chords/samples/piano/' + s[1] + '.mp3').then(r => { if (!r.ok && r.status) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, ng) => { const p = ac().decodeAudioData(b, ok, ng); if (p && p.catch) p.catch(ng); })).catch(() => { delete earBuf[s[1]]; return null; });
+}
+const earHz = m => S.a4 * Math.pow(2, (m - 69) / 12);
+function earTone(m, buf, t, len, vol, tone) {
+  const c = ctx, g = c.createGain(); let o; g.connect(master);
+  if (buf && !tone) { o = c.createBufferSource(); o.buffer = buf; o.playbackRate.value = earHz(m) / (440 * Math.pow(2, (earNear(m)[0] - 69) / 12)); }
+  else { o = c.createOscillator(); const h = [0, 1, .42, .2, .1, .05]; o.setPeriodicWave(c.createPeriodicWave(new Float32Array(h.length), new Float32Array(h))); o.frequency.value = earHz(m); vol *= .42; }
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + (tone ? .03 : .006)); g.gain.setValueAtTime(vol, t + len - .12); g.gain.linearRampToValueAtTime(0, t + len + .16);
+  o.connect(g); o.start(t); o.stop(t + len + .2); earOn.push({ o, g });
+}
+function earHush() { earRun = null; if (!ctx) return; const t = ctx.currentTime; earOn.forEach(({ o, g }) => { try { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .02); o.stop(t + .12); } catch (e) {} }); earOn = []; }
+// 鳴らす手順：[{ m: [音の番号…], len, who }]。who は、玉の色と下の言葉
+async function earPlay(steps, tone) {
+  if (drone) { stopDrone(); refreshDrone(); } if (M.playing) stopMetro();
+  earHush(); ac(); const me = earRun = { steps: [], t0: 0 }, need = [...new Set(steps.flatMap(s => s.m))];
+  const bufs = tone ? {} : Object.fromEntries(await Promise.all(need.map(async m => [m, await earLoad(m)])));
+  if (earRun !== me) return; let t = ctx.currentTime + .06; me.t0 = t;
+  for (const s of steps) { s.m.forEach((m, i) => earTone(m, bufs[m], t + (s.roll || 0) * i, s.len - (s.roll || 0) * i, (s.m.length > 1 ? .5 : .8), tone)); me.steps.push([t, t + s.len, s.who || '', s.m]); t += s.len + (s.gap ?? .14); }
+  me.end = t; earDraw();
+}
+// 問題を作る
+function earMake(k, lv) {
+  if (k === 'note') {
+    const set = lv > 6 ? at(NOTE_LV, 6) : at(NOTE_LV, lv), root = lv === 8 ? rnd(12) : 0, ref = lv >= 9 ? null : 60 + (root > 6 ? root - 12 : root), pc = pickOf(set), m = 60 + pc + (lv >= 7 && lv !== 8 && rnd(2) ? 12 : 0);
+    const q = [{ m: [m], len: 1.5 }];
+    return { k, a: pc, ask: 'この音は？', hint: ref == null ? '基準の音はありません' : `はじめに ${noteName(ref)} が鳴ります`, steps: ref == null ? q : [{ m: [ref], len: .9, who: noteName(ref), gap: .3 }, ...q], opts: [...set].sort((a, b) => a - b).map(p => [p, noteName(p)]), show: noteName(pc), cols: set.length > 7 ? 4 : set.length === 7 ? 4 : set.length === 5 ? 3 : 3,
+      say: v => [{ m: [60 + v], len: 1.1, who: noteName(v), gap: .3 }, { m: [m], len: 1.3, who: noteName(pc) }] };
+  }
+  if (k === 'int') {
+    const set = lv > 8 ? at(INT_LV, 8) : at(INT_LV, lv), d = pickOf(set), down = lv >= 9 && rnd(2), lo = 53 + rnd(12), a = down ? lo + d : lo, b = down ? lo : lo + d, both = lv >= 10 && rnd(2);
+    const line = v => both ? [{ m: [lo, lo + v], len: 1.7 }] : [{ m: [a], len: .8, gap: .05 }, { m: [down ? a - v : a + v], len: 1.2 }];
+    return { k, a: d, ask: '2つの音のあいだは？', hint: both ? '同時に鳴ります' : down ? '下がる向き' : '上がる向き', steps: line(d), opts: set.map(v => [v, INTS[v]]), show: INTS[d], sub: `${noteName(a)} → ${noteName(b)}`, cols: 3,
+      say: v => [...line(v).map((s, i) => ({ ...s, who: INTS[v], gap: i || both ? .5 : .05 })), ...line(d).map(s => ({ ...s, who: INTS[d] }))] };
+  }
+  if (k === 'chd') {
+    const set = at(CHD_LV, lv), c = pickOf(set), root = 53 + rnd(9), inv = lv >= 9 ? rnd(3) : 0;
+    const notes = v => { const n = CHD[v][2].map(x => root + x); for (let i = 0; i < inv; i++) n.push(n.shift() + 12); return n; };
+    const line = v => [...(lv <= 4 ? notes(v).map(m => ({ m: [m], len: .38, gap: .02 })) : []), { m: notes(v), len: 2, roll: lv <= 6 ? .012 : 0 }];
+    const nm = v => noteName(root) + CHD[v][0];
+    return { k, a: c, ask: 'この和音は？', hint: lv <= 4 ? '1音ずつ、そのあと重ねて' : inv ? '転回形もあります' : '重ねて鳴ります', steps: line(c), opts: set.map(v => [v, nm(v), CHD[v][1]]), show: nm(c), sub: notes(c).map(noteName).join(' '), cols: 2, once: lv >= 10,
+      say: v => [{ m: notes(v), len: 1.5, who: nm(v), gap: .4 }, { m: notes(c), len: 1.8, who: nm(c) }] };
+  }
+  const d = CENTS_LV[lv - 1] / 100, a = pickOf([-1, 1, 1, -1, 0]), base = 62 + rnd(12), line = v => [{ m: [base], len: 1, who: '1つめ', gap: .22 }, { m: [base + v * d], len: 1, who: '2つめ' }];
+  return { k, a, ask: '2つめの音は？', hint: `差は ${CENTS_LV[lv - 1]} セント`, tone: true, steps: line(a), opts: [[-1, '低い'], [0, '同じ'], [1, '高い']], show: ['低い', '同じ', '高い'][a + 1], sub: a ? `${a > 0 ? '+' : '−'}${CENTS_LV[lv - 1]} セント` : '差なし', cols: 3, say: () => line(a) };
+}
+let ER = null; // 進めている回：{ day, k, lv, qs, i, ok: [], got }
+const earBox = () => $('#snd-ear');
+function earStart(k) {
+  const day = !k, order = day ? ['note', 'chd', 'cent', 'int', 'note', 'chd', 'cent', 'int', 'note', 'chd'] : Array(10).fill(k);
+  ER = { day, k, lv: day ? null : (E.free || {})[k] || earLv(k), i: 0, ok: [], got: null }; ER.qs = []; let last = '';
+  for (const x of order) { let q, n = 0; do q = earMake(x, ER.lv || earLv(x)); while (q.k + q.a === last && n++ < 6); last = q.k + q.a; ER.qs.push(q); }
+  earRender(); earAsk();
+}
+const earAsk = () => { const q = ER.qs[ER.i]; earPlay(q.steps.map(s => ({ ...s })), q.tone); };
+function earAnswer(v) {
+  const q = ER.qs[ER.i]; if (ER.got != null) return; ER.got = v; const ok = String(v) === String(q.a); ER.ok.push(ok);
+  earRender(); if (!ok) earPlay(q.say(typeof q.a === 'number' ? +v : v), q.tone);
+}
+function earNext() {
+  ER.got = null; ER.i++; if (ER.i < ER.qs.length) { earRender(); earAsk(); return; }
+  earHush(); const T = earDay(), n = ER.ok.filter(Boolean).length; ER.moved = {};
+  if (ER.day) {
+    if (E.up !== T) { E.up = T; for (const k of Object.keys(EARS)) { const r = ER.ok.filter((_, i) => ER.qs[i].k === k), was = earLv(k), y = r.filter(Boolean).length; E.lv[k] = Math.max(1, Math.min(EAR_MAX, was + (y === r.length ? 1 : y === 0 ? -1 : 0))); if (E.lv[k] !== was) ER.moved[k] = E.lv[k] - was; } ER.first = true; }
+    E.days[T] = Math.max(E.days[T] || 0, n); const keys = Object.keys(E.days).sort(); while (keys.length > 400) delete E.days[keys.shift()]; earSave();
+  }
+  earRender();
+}
+function earStreak() { let n = 0; const d = new Date(); if (E.days[earDay(d)] == null) d.setDate(d.getDate() - 1); while (E.days[earDay(d)] != null) { n++; d.setDate(d.getDate() - 1); } return n; }
+function earRender() {
+  const el = earBox();
+  if (!ER) {
+    const T = earDay(), done = E.days[T], st = earStreak(), wk = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+    el.innerHTML = `<div class="er-top"><div><h3>${done != null ? '今日は終わり' : '今日の10問'}</h3><p>${done != null ? `${done} / 10 正解。続きは明日、少しだけ難しく` : '全部当てた種類は、次から難しく'}${st > 1 ? `<br>${st}日続いています` : ''}</p></div>
+      <div class="er-days" aria-label="この7日">${wk.map((d, i) => `<span class="${E.days[earDay(d)] != null ? 'ok' : ''}${i === 6 ? ' now' : ''}"><i></i>${'日月火水木金土'[d.getDay()]}</span>`).join('')}</div></div>
+      <button class="er-go${done != null ? ' sub' : ''}" data-er="day">${done != null ? 'もう一度やる' : 'はじめる'}</button>
+      <h2>好きなだけ練習</h2><div class="er-modes">${Object.entries(EARS).map(([k, m]) => `<button data-er="set" data-k="${k}"><svg viewBox="0 0 24 24">${m.i}</svg><span><b>${m.n}</b><small>${m.s(earLv(k))}</small></span><span class="er-lv">レベル <b>${earLv(k)}</b></span></button>`).join('')}</div>
+      <p class="note-small">ピアノの音は基準ピッチ（A = ${S.a4} Hz）に合わせて鳴ります。小さな差を聞きわける「高い・低い」は、イヤホンがおすすめです。</p>`;
+    return;
+  }
+  if (ER.pick) { const k = ER.pick, m = EARS[k], v = ER.lv;
+    el.innerHTML = `<div class="er-bar"><button data-er="home">もどる</button></div><div class="er-res"><p>${m.n}</p><b id="er-lvn">${v}</b><p id="er-lvs">${m.s(v)}</p></div><input type="range" id="er-lvr" min="1" max="${EAR_MAX}" step="1" value="${v}" aria-label="レベル"><button class="er-go" data-er="free">10問はじめる</button><p class="note-small">いまのレベルは ${earLv(k)} です。ここでの成績は、「今日の10問」のレベルには影響しません。</p>`;
+    $('#er-lvr').oninput = e => { ER.lv = +e.target.value; $('#er-lvn').textContent = ER.lv; $('#er-lvs').textContent = m.s(ER.lv); }; return; }
+  if (ER.i >= ER.qs.length) {
+    const n = ER.ok.filter(Boolean).length, mv = Object.entries(ER.moved);
+    el.innerHTML = `<div class="er-res"><b>${n}<small>/ ${ER.qs.length}</small></b><p>${n === 10 ? '全部正解です' : n >= 8 ? 'かなり聞きとれています' : n >= 5 ? 'いい調子です' : 'まちがえた音は、聞きくらべると覚えやすくなります'}</p>${mv.map(([k, d]) => `<p class="${d > 0 ? 'er-up' : 'er-dn'}">${EARS[k].n}：${d > 0 ? `レベル ${earLv(k)} に上がりました` : `次はレベル ${earLv(k)} でゆっくり`}</p>`).join('')}</div>
+      ${ER.ok.includes(false) ? `<h2>まちがえた問題（押すと鳴ります）</h2><div class="er-modes">${ER.ok.map((ok, i) => ok ? '' : `<button data-er="re" data-i="${i}"><svg viewBox="0 0 24 24">${EARS[ER.qs[i].k].i}</svg><span><b>${ER.qs[i].show}</b><small>${ER.qs[i].sub || EARS[ER.qs[i].k].n}</small></span><span></span></button>`).join('')}</div>` : ''}
+      <div class="er-two"><button class="er-go sub" data-er="home">終わる</button><button class="er-go" data-er="again">もう10問</button></div>`;
+    return;
+  }
+  const q = ER.qs[ER.i], done = ER.got != null, ok = done && String(ER.got) === String(q.a);
+  el.innerHTML = `<div class="er-bar"><button data-er="home">やめる</button><div class="er-pips" aria-label="${ER.i + 1}問め">${ER.qs.map((_, i) => `<i class="${i < ER.ok.length ? (ER.ok[i] ? 'y' : 'n') : i === ER.i ? 'c' : ''}"></i>`).join('')}</div></div>
+    <p class="er-q">${q.ask}<small id="er-hint">${done ? (ok ? '正解' : `正解は ${q.show}`) + (q.sub ? `（${q.sub}）` : '') : q.hint}</small></p>
+    <button class="er-orb${q.opts.length > 6 && q.cols === 2 ? ' sm' : ''}${done ? (ok ? ' y' : ' n') : ''}" data-er="play" aria-label="もう一度聞く"${q.once && !done ? ' disabled' : ''}><canvas id="er-cv"></canvas><span id="er-say"></span></button>
+    <div class="er-ans${done ? ' done' : ''}" style="--n:${q.cols}">${q.opts.map(([v, n, s]) => `<button data-er="a" data-v="${v}" class="${done && String(v) === String(q.a) ? 'y' : done && String(v) === String(ER.got) ? 'n' : ''}"${done ? ' disabled' : ''}>${n}${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>
+    <div class="er-two">${done ? `<button class="er-go sub" data-er="cmp">${ok ? 'もう一度' : '聞きくらべる'}</button><button class="er-go" data-er="next">${ER.i < 9 ? '次へ' : '結果を見る'}</button>` : ''}</div>`;
+  earDraw();
+}
+// 玉：鳴っている音の高さで、輪がゆれる
+let earRaf = 0;
+function earDraw() { if (!earRaf) earRaf = requestAnimationFrame(earFrame); }
+function earFrame() {
+  earRaf = 0; const cv = $('#er-cv'); if (!cv) return;
+  const n = Math.round(cv.clientWidth * Math.min(3, devicePixelRatio)); if (cv.width !== n) cv.width = cv.height = n;
+  const x = cv.getContext('2d'), R = n / 2, t = ctx ? ctx.currentTime : 0, run = earRun, st = run && run.steps.find(s => t >= s[0] && t < s[1]), o = cv.parentElement;
+  const amp = st ? Math.min(1, (t - st[0]) * 12) * Math.exp(-(t - st[0]) * 1.1) : 0, col = o.classList.contains('y') ? '59,212,90' : o.classList.contains('n') ? '255,110,115' : '235,238,255';
+  x.clearRect(0, 0, n, n); const g = x.createRadialGradient(R, R * .86, 0, R, R, R * .8); g.addColorStop(0, `rgba(${col},${.13 + amp * .2})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.beginPath(); x.arc(R, R, R * .8, 0, 7); x.fill();
+  const ms = st ? st[3] : [60], still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (let k = 0; k < 4; k++) {
+    const m = ms[k % ms.length], lobes = 3 + Math.round((m - 48) / 4) + k; x.beginPath();
+    for (let i = 0; i <= 180; i++) { const a = i / 180 * Math.PI * 2, r = R * (.7 - k * .012 + (still ? 0 : amp * .055 * Math.sin(a * Math.max(2, lobes) + t * (5 + k * 1.7) + k))); x[i ? 'lineTo' : 'moveTo'](R + r * Math.cos(a), R + r * Math.sin(a)); }
+    x.strokeStyle = `rgba(${col},${(k ? .16 : .5) + amp * .4})`; x.lineWidth = n / 240 * (k ? 1 : 1.6); x.stroke();
+  }
+  const q = ER && ER.qs && ER.qs[ER.i], done = ER && ER.got != null, big = st ? st[2] || (done && q ? q.show : '') : done && q ? q.show : '', say = $('#er-say'), h = big ? `<div style="padding:0 18px;line-height:1.25;font-size:${big.length > 8 ? (o.classList.contains('sm') ? 14 : 19) : big.length > 5 ? 22 : big.length > 3 ? 28 : 44}px">${big}</div>` : st || (q && q.once) ? '' : '<div><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg><small>もう一度</small></div>';
+  if (say.dataset.h !== h) { say.dataset.h = h; say.innerHTML = h; }
+  if (run && t < (run.end || 0) + .3) earDraw();
+}
+function earView(v) {
+  E.view = v; earSave(); $$('#snd-seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); $('#snd-tone').hidden = v === 'ear'; earBox().hidden = v !== 'ear';
+  if (v === 'ear') { if (drone) { stopDrone(); refreshDrone(); } earRender(); } else { earHush(); ER = null; }
+}
+function earInit() {
+  $('#snd-seg').onclick = e => { const b = e.target.closest('button'); if (b) earView(b.dataset.v); };
+  earBox().addEventListener('click', e => {
+    const b = e.target.closest('[data-er]'); if (!b || b.disabled) return; const a = b.dataset.er, q = ER && ER.qs && ER.qs[ER.i];
+    if (a === 'day') earStart(); else if (a === 'set') { ER = { pick: b.dataset.k, lv: (E.free || {})[b.dataset.k] || earLv(b.dataset.k) }; earRender(); }
+    else if (a === 'free') { E.free = { ...(E.free || {}), [ER.pick]: ER.lv }; earSave(); earStart(ER.pick); }
+    else if (a === 'home') { earHush(); ER = null; earRender(); } else if (a === 'again') earStart(ER.k);
+    else if (a === 'a') earAnswer(b.dataset.v); else if (a === 'next') earNext(); else if (a === 'play') earAsk();
+    else if (a === 'cmp') { if (String(ER.got) === String(q.a)) earAsk(); else earPlay(q.say(typeof q.a === 'number' ? +ER.got : ER.got), q.tone); }
+    else if (a === 're') { const r = ER.qs[+b.dataset.i]; earPlay(r.steps.map(s => ({ ...s })), r.tone); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) earHush(); });
+  if (E.view === 'ear') earView('ear');
+}
+
 // ---------- metronome ----------
 const SUBS = [
   { n: '♩', d: '4分音符', pat: [0] }, { n: '♫', d: '8分音符', pat: [0, .5] }, { n: '3', d: '3連符', pat: [0, 1 / 3, 2 / 3] },
@@ -1413,6 +1638,7 @@ function selectTab(name) {
   if (embed) mountSub(embed); // まだなら、いま組み込む（ふだんは起動のあとに組み込みずみ）
   document.body.classList.toggle('embedded', !!embed);
   document.body.classList.toggle('ymode', name === 'metro');
+  if (name !== 'sound') earHush();
   setTimeout(micUi, 0);
   const hl = $('#tab-hl'), blob = hl.firstElementChild;
   hl.style.transform = `translateX(${Math.max(idx, 0) * 100}%)`;
@@ -1434,6 +1660,7 @@ function init() {
   rangeBind('d-vol', 'dVol', v => Math.round(v * 100) + '%', () => { if (drone) drone.g.gain.setTargetAtTime(droneVol(), ctx.currentTime, 0.03); });
   $('#d-fifth').checked = S.dFifth;
   $('#d-fifth').onchange = e => { S.dFifth = e.target.checked; save(); refreshDrone(); };
+  earInit();
   $('#d-btn').onclick = () => { drone ? stopDrone() : startDrone(); refreshDrone(); };
   // metronome
   $('#go').onclick = toggleMetro;
