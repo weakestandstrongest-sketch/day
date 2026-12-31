@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 共有の一覧の「ひび手帳に保存」：リンクの題名と絵を調べて、ジャンル・タグ・メモをつけて、アプリに渡す
+/// 共有の一覧の「ひび手帳」：リンクの題名と絵を調べて、ジャンル・タグ・メモをつけて、アプリに渡す
 final class ShareController: UIViewController {
     private let model = ShareModel()
 
