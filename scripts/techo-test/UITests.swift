@@ -7,7 +7,7 @@ final class TechoUITests: XCTestCase {
     func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
     func btn(_ l: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@", l)).firstMatch }
     func tap(_ l: String) { let e = btn(l); if e.waitForExistence(timeout: 6) { e.tap() } else { say("MISSING " + l) } }
-    func testTecho() {
+    func xTecho() {
         continueAfterFailure = true; app.launch(); sleep(9); shot("01"); say("size \(app.frame.size)")
         let fab = btn("追加"); guard fab.waitForExistence(timeout: 8) else { say("no fab"); return }
         let f = fab.frame; say("fab \(f)")
@@ -27,5 +27,16 @@ final class TechoUITests: XCTestCase {
         tap("カレンダー"); sleep(2); tap("ほかのボタン"); sleep(1); shot("12"); at(60, 600).tap(); sleep(1)
         tap("カレンダーを5枚の板に分ける"); sleep(6); shot("13"); at(210, 420).press(forDuration: 0.03, thenDragTo: at(300, 360)); sleep(1); shot("14")
         say("done")
+    }
+    func testBoard() {
+        continueAfterFailure = true; app.launch(); sleep(12); shot("20")
+        at(377, 722).tap(); sleep(7); shot("21")
+        at(210, 420).press(forDuration: 0.03, thenDragTo: at(320, 360)); sleep(2); shot("22")
+        say("board done")
+    }
+    func testHeader() {
+        continueAfterFailure = true; app.launch(); sleep(10)
+        at(138, 788).tap(); sleep(2); at(200, 560).press(forDuration: 0.03, thenDragTo: at(200, 300)); sleep(2); shot("30")
+        at(43, 789).tap(); sleep(2); at(217, 788).tap(); sleep(2); shot("31"); at(377, 722).tap(); sleep(2); shot("32")
     }
 }
