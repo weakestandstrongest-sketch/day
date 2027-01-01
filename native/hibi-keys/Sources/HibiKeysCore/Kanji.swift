@@ -156,7 +156,7 @@ public final class Kanji {
         for cut in cuts.prefix(2) {
             var beam = [Way(cl: [], node: root, lp: 0)]
             for (i, k) in cut.enumerated() {
-                var opts = Array(unit(k).prefix(8)), next: [Way] = []
+                var opts = Array(unit(k).prefix(16)), next: [Way] = []
                 for w in ways where w.count == cut.count && w[i].kana == k && !opts.contains(where: { $0.text == w[i].text }) { opts.append(Pick(w[i].text, w[i].from)) }
                 let own = ownLong > 0 ? Set(mine(k)) : []
                 var go: [(b: Way, p: Pick, s: Float)] = []
@@ -189,7 +189,7 @@ public final class Kanji {
     /// 候補を、前の文（とすぐあとの字）に合う順にする。上のほうだけ
     func order(_ p: [Pick], _ kana: String, before ctx: String, after: String) -> [Pick] {
         guard p.count > 1, let j = judge else { return p }
-        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(3)), n = min(p.count, 10)
+        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(3)), n = min(p.count, 16)
         var l: [(Int, Float)] = [], top = -Float.infinity; let t0 = DispatchTime.now().uptimeNanoseconds
         for i in (0..<n).map({ ($0, j.first(root, p[$0].text)) }).sorted(by: { $0.1 > $1.1 }) {
             let late = Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 0.5e9, own = ownLong > 0 && mine(kana).contains(p[i.0].text)
