@@ -42,8 +42,6 @@ public final class Kanji {
     public var budget = 0.06
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
-    /// 前の計算の続きとして解かない（1：語ごとの候補、2：文も）
-    var fresh = 0
 
     public init(memory: URL?) {
         units = conv.createSession()
@@ -114,7 +112,7 @@ public final class Kanji {
         tick += 1
         let key = (afterLatin ? "+" : "") + kana + "\n" + ctx
         if let r = runs[key] { runs[key]!.at = tick; return (r.clauses, r.more) }
-        let n = kana.count, res: ConversionResult = { if fresh > 1 { conv.stopComposition() }; return ask(kana) }()
+        let n = kana.count, res = ask(kana)
         if !afterLatin || n > 2, let o = owned(kana) {
             let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }; runs[key] = (tick, o, more); return (o, more)
         }
@@ -209,7 +207,7 @@ public final class Kanji {
     /// ひとつの語の候補（全部を使うものだけ）
     func options(_ kana: String) -> [Pick] {
         let n = kana.count
-        let r = (try? conv.withSession(units) { if fresh > 0 { conv.stopComposition() }; return self.ask(kana) }) ?? ask(kana)
+        let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
         var out = mine(kana).map { Pick($0) }, seen = Set(out.map(\.text))
         for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
         for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }

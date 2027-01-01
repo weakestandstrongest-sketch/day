@@ -12,7 +12,7 @@ final class Judge {
     static var file: String? { let u = Bundle.module.resourceURL?.appendingPathComponent("model/kana.hlm"); return u.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0.path : nil } }
 
     /// 前の文を読んだところ。あとの計算の場所が足りなければ、覚えた分を捨ててから読む
-    func start(_ ctx: String, need: Int = 220) -> Int32 {
+    func start(_ ctx: String, need: Int = 420) -> Int32 {
         if hlm_room(m) < Int32(need) { hlm_clear(m) }
         return walk(0, ctx)?.node ?? -1
     }
