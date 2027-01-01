@@ -14,5 +14,5 @@ jobs:
           xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios26.0-simulator App.swift leap.swift -o L.app/L 2>&1 | grep error: || true
           for k in "CFBundleIdentifier string t.leap" "CFBundleExecutable string L" "CFBundleName string L" "CFBundlePackageType string APPL" "CFBundleVersion string 1" "CFBundleShortVersionString string 1" "UILaunchScreen dict"; do /usr/libexec/PlistBuddy -c "Add :$k" L.app/Info.plist >/dev/null; done
           xcrun simctl bootstatus $D -b >/dev/null; sleep 30; xcrun simctl install $D L.app; xcrun simctl launch $D t.leap; sleep 8
-          xcrun simctl io $D recordVideo --force /tmp/v.mov & P=$!; sleep 12; kill -INT $P; wait $P || true
+          python3 -c "import subprocess,time,signal,sys; p=subprocess.Popen(['xcrun','simctl','io',sys.argv[1],'recordVideo','--force','/tmp/v.mov']); time.sleep(12); p.send_signal(signal.SIGINT); p.wait(60)" $D
           swift frames.swift /tmp/v.mov; echo "IMG leap BEGIN"; base64 -i /tmp/leap.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
