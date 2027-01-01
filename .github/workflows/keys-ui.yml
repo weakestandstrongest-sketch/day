@@ -8,5 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          python3 scripts/make-kana-lm.py; cd native/hibi-keys; swift --version
-          swift test -c release -Xswiftc -enable-testing 2>&1 | grep -E 'SPEED|OWN|error|Executed' | head -60
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q safetensors numpy packaging
+          mkdir m; for f in model.safetensors vocab.json config.json; do curl -sL -o m/$f https://huggingface.co/sizumita/mitsume-v1-nano/resolve/439969321d08f1a198bb0ce77cb933d98b35bd3f/$f; done
+          python3 scripts/make-kana-lm.py m; cd scripts/lm-speed; S=../../native/hibi-keys/Sources/HibiLM
+          clang -O3 -I$S/include cmp.c $S/hibilm.c -lm -o cmp; python3 cmp.py ../../m ./cmp ../../native/hibi-keys/Sources/HibiKeysCore/Resources/model/kana.hlm
