@@ -141,31 +141,43 @@ public final class Kanji {
     private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
         guard let j = judge, !list.isEmpty else { return nil }
         struct Way { var cl: [Clause]; var node: Int32; var lp: Float }
-        let t0 = DispatchTime.now().uptimeNanoseconds, root = j.start(ctx); guard root >= 0 else { return nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds, root = j.start(ctx), wide = 4, gift: Float = 4; guard root >= 0 else { return nil }
         func late() -> Bool { Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 1e9 }
-        let ways = list.prefix(8).map { clauses($0, kana) }; var best: Way?, cuts: [[String]] = []
-        func offer(_ w: Way) { if w.lp > best?.lp ?? -.infinity { best = w } }
+        let ways = list.prefix(6).map { clauses($0, kana) }; var ends: [Way] = [], cuts: [[String]] = []
         // まず、辞書が出した文をそのまま比べる
         for w in ways {
-            var n = Way(cl: w, node: root, lp: 0), ok = true
-            for c in w { guard let s = j.walk(n.node, c.text) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana, s.lp) }
-            if ok { n.lp += tip * j.closes(n.node); offer(n) }
+            var n = Way(cl: w, node: root, lp: 0), ok = true; let top = ends.map(\.lp).max() ?? -.infinity
+            for c in w { guard let s = j.walk(n.node, c.text, floor: top - 12 - n.lp) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana, s.lp) }
+            if ok { ends.append(n) }
             let k = w.map(\.kana); if k.joined() == kana, !cuts.contains(k) { cuts.append(k) }
+            if late() { break }
         }
-        // つぎに、区切りごとに候補を入れかえながら、前から足していく
-        for cut in cuts.prefix(3) {
+        // つぎに、区切りごとに候補を入れかえながら、前から足していく。よさそうな順に見て、もう上に入れないものは途中でやめる
+        for cut in cuts.prefix(2) {
             var beam = [Way(cl: [], node: root, lp: 0)]
             for (i, k) in cut.enumerated() {
-                if late() { beam = []; break }
-                var opts = Array(unit(k).prefix(8)), next: [Way] = [], seen = Set<String>()
+                var opts = Array(unit(k).prefix(8)), next: [Way] = []
                 for w in ways where w.count == cut.count && w[i].kana == k && !opts.contains(where: { $0.text == w[i].text }) { opts.append(Pick(w[i].text, w[i].from)) }
-                for b in beam { for p in opts {
-                    guard seen.insert(b.cl.map(\.text).joined() + p.text).inserted, let s = j.walk(b.node, p.text) else { continue }
-                    next.append(Way(cl: b.cl + [Clause(kana: k, text: p.text, from: p.from)], node: s.node, lp: b.lp + s.lp + favor(p, k, s.lp)))
-                } }
-                beam = Array(next.sorted { $0.lp > $1.lp }.prefix(6))
+                let own = ownLong > 0 ? Set(mine(k)) : []
+                var go: [(b: Way, p: Pick, s: Float)] = []
+                for b in beam { for p in opts { go.append((b, p, own.contains(p.text) ? 99 : b.lp + j.first(b.node, p.text))) } }
+                go.sort { $0.s > $1.s }
+                for g in go {
+                    let least = next.count < wide ? -Float.infinity : next[wide - 1].lp
+                    if g.s + gift < least { break }; if late() { break }
+                    guard let s = j.walk(g.b.node, g.p.text, floor: g.s == 99 ? -.infinity : least - gift - g.b.lp) else { continue }
+                    let n = Way(cl: g.b.cl + [Clause(kana: k, text: g.p.text, from: g.p.from)], node: s.node, lp: g.b.lp + s.lp + favor(g.p, k, s.lp))
+                    next.insert(n, at: next.firstIndex { $0.lp < n.lp } ?? next.count); if next.count > wide { next.removeLast() }
+                }
+                beam = late() ? [] : next; if beam.isEmpty { break }
             }
-            for var b in beam { b.lp += tip * j.closes(b.node); offer(b) }
+            ends += beam
+        }
+        // 最後の語が、そこで終わっていそうか
+        var best: Way?, seen = Set<String>()
+        for var w in ends.sorted(by: { $0.lp > $1.lp }).prefix(8) where seen.insert(w.cl.map(\.text).joined()).inserted {
+            if let b = best, w.lp <= b.lp { break }
+            w.lp += tip * j.closes(w.node); if w.lp > best?.lp ?? -.infinity { best = w }
         }
         return best?.cl
     }
@@ -177,9 +189,13 @@ public final class Kanji {
     /// 候補を、前の文（とすぐあとの字）に合う順にする。上のほうだけ
     func order(_ p: [Pick], _ kana: String, before ctx: String, after: String) -> [Pick] {
         guard p.count > 1, let j = judge else { return p }
-        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(6)), n = min(p.count, 12)
-        var l: [(Int, Float)] = []
-        for i in 0..<n { guard let s = j.walk(root, p[i].text + next) else { return p }; l.append((i, s.lp + favor(p[i], kana, s.lp))) }
+        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(3)), n = min(p.count, 10)
+        var l: [(Int, Float)] = [], top = -Float.infinity; let t0 = DispatchTime.now().uptimeNanoseconds
+        for i in (0..<n).map({ ($0, j.first(root, p[$0].text)) }).sorted(by: { $0.1 > $1.1 }) {
+            let late = Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 0.5e9, own = ownLong > 0 && mine(kana).contains(p[i.0].text)
+            guard !late, let s = j.walk(root, p[i.0].text + next, floor: own ? -.infinity : top - 10) else { l.append((i.0, -50 + i.1)); continue }
+            let v = s.lp + favor(p[i.0], kana, s.lp); top = max(top, v); l.append((i.0, v))
+        }
         return l.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map { p[$0.0] } + p[n...]
     }
     func peek(_ k: String) -> String { let r = ask(k); return r.mainResults.first.map { "\($0.text) " + $0.data.map { "\($0.word)/\($0.ruby)/\($0.lcid),\($0.rcid)/t\(DicdataStore.wordTypes[$0.lcid]),\(DicdataStore.wordTypes[$0.rcid])" }.joined(separator: " ") } ?? "-" }

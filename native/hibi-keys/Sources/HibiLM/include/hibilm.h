@@ -16,6 +16,8 @@ void hlm_close(HibiLM *_Nullable m);
 int32_t hlm_step(HibiLM *_Nonnull m, int32_t node, uint32_t cp, float *_Nonnull lp);
 /// 計算した字の数（覚えている分）と、覚えたことの捨てかた
 int32_t hlm_used(const HibiLM *_Nonnull m);
+/// これまでに計算した字の数
+int32_t hlm_count(const HibiLM *_Nonnull m);
 int32_t hlm_room(const HibiLM *_Nonnull m);
 void hlm_clear(HibiLM *_Nonnull m);
 #endif
