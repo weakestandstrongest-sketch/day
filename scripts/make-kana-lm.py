@@ -4,7 +4,7 @@
 import array, hashlib, json, os, struct, sys, urllib.request
 REV = '439969321d08f1a198bb0ce77cb933d98b35bd3f'; BASE = f'https://huggingface.co/sizumita/mitsume-v1-nano/resolve/{REV}/'
 OUT = os.path.join(os.path.dirname(__file__), '../native/hibi-keys/Sources/HibiKeysCore/Resources/model/kana.hlm')
-SHA = ''
+SHA = '9b0d6f1d37e078b18795e8ef85c0a7c395c9e804768306ed5da36820bb362e34'
 def get(n):
     if len(sys.argv) > 1: return open(os.path.join(sys.argv[1], n), 'rb').read()
     for t in range(4):

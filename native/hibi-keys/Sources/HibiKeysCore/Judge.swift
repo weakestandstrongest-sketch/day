@@ -9,7 +9,7 @@ final class Judge {
     static let far = 120
     /// このモデルは、あわせて64字までしか習っていない（超えると急に乱れる）。打っている長さに合わせて、前の文を見る長さを決める。
     /// 1字ごとに変えると、前の文を読み直すことになるので、3段だけ
-    static func back(_ typed: Int) -> Int { typed <= 20 ? 40 : typed <= 36 ? 24 : 8 }
+    static func back(_ typed: Int) -> Int { typed <= 30 ? 40 : typed <= 50 ? 24 : 8 }
     init?(_ path: String? = Judge.file) { guard let path, let m = hlm_open(path) else { return nil }; self.m = m }
     deinit { hlm_close(m) }
     static var file: String? { let u = Bundle.module.resourceURL?.appendingPathComponent("model/kana.hlm"); return u.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0.path : nil } }
