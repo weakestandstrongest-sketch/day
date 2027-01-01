@@ -58,7 +58,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private var moving = false
     /// 閉じている途中（もう一度開くと、そこから開き直す）
     private var closing = false
-    /// 開くときに「ひとつの夜明け」（MoonOpen）を流す（yoi）。いま流しているもの
+    /// 開くときに「ほどけて、組み上がる」（MoonOpen）を流す（yoi）。いま流しているもの
     var moonrise = false
     private weak var moon: MoonOpen?
     /// 動きの番号。途中で向きが変わったら、前の動きの片づけをしない
@@ -133,9 +133,10 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         if host == nil, let from, !moonrise, let root = vc.view { return first(from, in: root) }
         guard let v = ensure(), let root = vc.view else { return }
         if !moving { icon = from }
+        let home = moonrise && !moving && MoonOpen.ready ? MoonOpen.Shot(root, foot: HibiNav.shared.tall) : nil // 出す前に、いまの画面を写しておく
         prepareToShow(v, in: root)
         closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0 // アイコンから開いたもの・3つのボタンがあるときは、端のスワイプでは閉じない
-        if moonrise, !moving, MoonOpen.ready, rise(v, in: root) { return }
+        if moonrise, !moving, MoonOpen.ready, rise(v, in: root, home: home) { return }
         if let icon, !moving, let m = mover {
             m.transform = EdgeAppHost.shrunk(to: icon, in: root)
             m.alpha = 0
@@ -193,26 +194,27 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// 夜明けの空の下で、小さくした画面（写真か本物）を用意しておき、月の窓がひらくのに合わせて元の大きさにする
-    private func rise(_ v: UIView, in root: UIView) -> Bool {
-        guard let m = mover else { return false }
+    /// 夜空と粒の下に本物の画面を用意しておき、粒が組み上がったら見せる。動かさないので、写真は使わない（バーもはじめから出しておき、いっしょに組み上げる）
+    private func rise(_ v: UIView, in root: UIView, home: MoonOpen.Shot?) -> Bool {
         let b = root.bounds, from = icon ?? CGRect(x: b.midX - 30, y: b.height * 0.86, width: 60, height: 60)
         turn += 1
         let mine = turn
-        guard let sky = MoonOpen(frame: b, icon: from, onStep: { [weak self, weak m] k, covered in
-            guard let self, self.turn == mine, let m else { return }
-            // 月のまんなかを動かさずに、大きさだけ変える
-            m.transform = CGAffineTransform(translationX: 0, y: (MoonOpen.level - 0.5) * b.height * (1 - k)).scaledBy(x: k, y: k)
-            m.alpha = covered ? 1 : 0
-        }, onEnd: { [weak self] in
-            guard let self, self.turn == mine else { return }
-            self.arrive(m, v, open: true)
+        guard let sky = MoonOpen(frame: b, icon: from, home: home, page: v, foot: HibiNav.shared.tall, onDark: { [weak self, weak v] in
+            guard let self, self.turn == mine, let v else { return }
+            v.alpha = 1
+        }, onEnd: { [weak self, weak v] in
+            guard let self, self.turn == mine, let v else { return }
+            self.arrive(v, v, open: true)
         }) else { return false }
         moving = true
         closing = false
-        m.alpha = 0
-        m.transform = .identity
-        m.layer.shadowOpacity = 0
+        snap?.removeFromSuperview()
+        snap = nil
+        v.alpha = 0
+        v.isHidden = false
+        v.transform = .identity
+        v.layer.shadowOpacity = 0
+        tuckBar?(false, false)
         root.addSubview(sky)
         moon = sky
         HibiNav.shared.front()
@@ -330,7 +332,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         }
         root.endEditing(true)
         HibiNav.shared.front()
-        if !(moonrise && !moving && MoonOpen.ready) { HibiNav.shared.setCovered(true, dark: dark) } // 夜明けの空のあいだは、ボタンの下に地を敷かない（空がそこで切れて見える）。開ききったら arrive で敷く
+        if !(moonrise && !moving && MoonOpen.ready) { HibiNav.shared.setCovered(true, dark: dark) } // 夜空のあいだは、ボタンの下に地を敷かない（空がそこで切れて見える）。開ききったら arrive で敷く
     }
 
     // MARK: Gestures
