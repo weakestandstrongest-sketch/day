@@ -21,7 +21,7 @@ final class SpeedTests: XCTestCase {
                 for x in s { let d = Date(); c.typeKana(String(x)); _ = c.options(c.at); t.append(Date().timeIntervalSince(d) * 1000) }
                 print("SPEED", on, c.text); c.settle()
             }
-            t.sort(); print("SPEED", on ? "前の文あり" : "前の文なし", "ms 中央 \(t[t.count / 2]) 90% \(t[t.count * 9 / 10]) 最大 \(t.last!) メモリ KB +\(mem() - m0) 計 \(mem())")
+            t.sort(); print("SPEED", on ? "前の文あり" : "前の文なし", "ms 中央 \(t[t.count / 2]) 90% \(t[t.count * 9 / 10]) 最大 \(t.last!) メモリ KB +\(mem() - m0) 計 \(mem()) 1打ちの計算 \((c.kanji.judge?.used ?? 0) / t.count) 字")
         }
     }
 }

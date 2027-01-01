@@ -23,7 +23,7 @@ struct HibiLM {
     Mat head, tail, proj, qkv[2], out[2], gate[LAYERS], up[LAYERS], down[LAYERS];
     const float *ln1[LAYERS], *ln2[LAYERS], *norm;
     float cs[DEEP][HD / 2], sn[DEEP][HD / 2];
-    Node *nodes; Slot *slots; int nnode, nslot;
+    Node *nodes; Slot *slots; int nnode, nslot, count;
 };
 
 static inline int32_t dot(const int8_t *w, const int16_t *x, int n) {
@@ -46,7 +46,8 @@ static float fdot(const float *a, const float *b, int n) {
     p = vaddq_f32(vaddq_f32(p, q), vaddq_f32(r, t)); return vgetq_lane_f32(p, 0) + vgetq_lane_f32(p, 1) + vgetq_lane_f32(p, 2) + vgetq_lane_f32(p, 3);
 #else
     float s[16] = {0}, o = 0; for (int i = 0; i < n; i += 16) for (int j = 0; j < 16; j++) s[j] += a[i + j] * b[i + j];
-    for (int j = 0; j < 16; j++) o += s[j]; return o;
+    for (int j = 0; j < 16; j++) o += s[j];
+    return o;
 #endif
 }
 /// y = W x（重みは8ビット、x は計算のときだけ14ビットに丸める）
@@ -98,7 +99,7 @@ static int eval(HibiLM *m, int n) {
     static _Thread_local float all[VOCAB]; float t[TAIL]; mul(&m->head, me->h, all); mul(&m->proj, me->h, t); mul(&m->tail, t, all + HEADV);
     float top = -1e30f; for (int i = 0; i < VOCAB; i++) if (all[i] > top) top = all[i];
     double s = 0; for (int i = 0; i < VOCAB; i++) { float e = all[i] - top; if (e > -18) s += expf(e); }
-    me->z = top + (float)log(s); nd->slot = m->nslot++; return 1;
+    me->z = top + (float)log(s); nd->slot = m->nslot++; m->count++; return 1;
 }
 
 static int token(const HibiLM *m, uint32_t cp) { int a = 0, b = m->ncp - 1; while (a <= b) { int c = (a + b) / 2; if (m->cps[c] == cp) return m->ids[c]; if (m->cps[c] < cp) a = c + 1; else b = c - 1; } return UNK; }
@@ -112,6 +113,7 @@ int32_t hlm_step(HibiLM *m, int32_t n, uint32_t cp, float *lp) {
     *lp = m->nodes[c].lp; return c;
 }
 int32_t hlm_used(const HibiLM *m) { return m->nslot; }
+int32_t hlm_count(const HibiLM *m) { return m->count; }
 int32_t hlm_room(const HibiLM *m) { return SLOTS - m->nslot; }
 void hlm_clear(HibiLM *m) { m->nslot = 0; m->nnode = 1; m->nodes[0] = (Node){ -1, -1, -1, -1, 0, BOS, 0 }; }
 
