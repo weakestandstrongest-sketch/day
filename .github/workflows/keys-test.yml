@@ -18,7 +18,9 @@ jobs:
           pip install -q --index-url https://download.pytorch.org/whl/cpu torch >/dev/null; pip install -q numpy safetensors
           for f in model.safetensors vocab.json config.json; do curl -sfL -A generic-client -o $f https://huggingface.co/sizumita/mitsume-v1-nano/resolve/main/$f; done
           python3 $GITHUB_WORKSPACE/scripts/ime-bench/prep.py /tmp/ime aj.json mck.jsonl
-      - run: IME_DIR=/tmp/ime swift test -c release -Xswiftc -enable-testing --filter BenchTests 2>&1 | tail -30
+      - run: |
+          python3 $GITHUB_WORKSPACE/scripts/make-kana-lm.py /tmp/ime
+          swift build --build-tests -c release -Xswiftc -enable-testing 2>&1 | grep -E "error|Compiling|Build" | tail -20
+          for p in 0 1 2 3; do IME_DIR=/tmp/ime PART=$p swift test --skip-build -c release -Xswiftc -enable-testing --filter BenchTests > /tmp/b$p.txt 2>&1 & sleep 2; done; wait; tail -n 12 /tmp/b?.txt
         working-directory: native/hibi-keys
-      - run: python3 scripts/ime-bench/score.py /tmp/ime
-      - run: python3 scripts/ime-bench/rank.py /tmp/ime 2
+      - run: python3 scripts/ime-bench/live.py /tmp/ime

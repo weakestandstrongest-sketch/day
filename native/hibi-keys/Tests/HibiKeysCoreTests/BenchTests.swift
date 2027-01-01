@@ -1,20 +1,25 @@
 import XCTest
-import KanaKanjiConverterModuleWithDefaultDictionary
 @testable import HibiKeysCore
-
-/// 公開の問題集で、いまの変換の答えと、候補（N）を書き出す
+#if canImport(Glibc)
+import Glibc
+#endif
+/// 公開の問題集で、本物の打ちかた（1字ずつ）の答えと、1打ちの時間を書き出す
 final class BenchTests: XCTestCase {
     struct Q: Codable { var id: String; var ctx: String; var kana: String }
-    struct A: Codable { var id: String; var top: String; var list: [String]; var cost: [Float]; var segs: [String]; var ms: Double; var cuts: [[String]]; var opts: [String: [[String]]] }
+    struct A: Codable { var id: String; var top: String; var segs: [String]; var ms: [Double]; var first: [String]; var lm: Float }
     func testBench() throws {
         guard let d = ProcessInfo.processInfo.environment["IME_DIR"] else { return }
         let u = URL(fileURLWithPath: d), qs = try JSONDecoder().decode([Q].self, from: Data(contentsOf: u.appendingPathComponent("q.json")))
-        let c = Composer(memory: nil), k = Kanji(memory: nil); var out: [A] = []
-        for q in qs {
-            c.settle(); for x in q.kana { c.typeKana(String(x)) }
-            let t = Date(), l = k.bench(q.kana, 40), ms = Date().timeIntervalSince(t) * 1000
-            out.append(A(id: q.id, top: c.text, list: l.list.map(\.0), cost: l.list.map(\.1), segs: c.segs.map(\.text), ms: ms, cuts: l.cuts, opts: l.opts.mapValues { $0.map { [$0.0, String($0.1)] } }))
+        let part = Int(ProcessInfo.processInfo.environment["PART"] ?? "0")!
+        func rss() -> Int { Int((try? String(contentsOfFile: "/proc/self/statm", encoding: .utf8))?.split(separator: " ")[1] ?? "0")! * 4 }
+        let r0 = rss(), c = Composer(memory: nil); c.kanji.budget = 9; var out: [A] = []; XCTAssertNotNil(c.kanji.judge)
+        for (i, q) in qs.enumerated() where i % 4 == part {
+            c.settle(); c.ahead = { q.ctx }; var ms: [Double] = []
+            for x in q.kana { let t = Date(); c.typeKana(String(x)); ms.append(Date().timeIntervalSince(t) * 1000) }
+            let j = c.kanji.judge!, t0 = Date(), o = c.options(c.at); _ = t0
+            out.append(A(id: q.id, top: c.text, segs: c.segs.map(\.text), ms: ms, first: o.prefix(3).map(\.text), lm: j.walk(j.start(""), q.ctx.suffix(20) + "")?.lp ?? 0))
         }
-        try JSONEncoder().encode(out).write(to: u.appendingPathComponent("a.json"))
+        print("SCORE rss KB", r0, rss())
+        try JSONEncoder().encode(out).write(to: u.appendingPathComponent("a\(part).json"))
     }
 }

@@ -1,0 +1,29 @@
+import Foundation
+import HibiLM
+
+/// 前の文とのつながりから、どの字の並びが自然かを量る（mitsume-v1-nano）。すべてこの iPhone の中。
+/// モデルがないとき・読めないときは作れないので、前の文を見ない変換のままになる。
+final class Judge {
+    private let m: OpaquePointer
+    /// 前の文は、ここまで見る
+    static let back = 60
+    init?(_ path: String? = Judge.file) { guard let path, let m = hlm_open(path) else { return nil }; self.m = m }
+    deinit { hlm_close(m) }
+    static var file: String? { let u = Bundle.module.resourceURL?.appendingPathComponent("model/kana.hlm"); return u.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0.path : nil } }
+
+    /// 前の文を読んだところ。あとの計算の場所が足りなければ、覚えた分を捨ててから読む
+    func start(_ ctx: String, need: Int = 220) -> Int32 {
+        if hlm_room(m) < Int32(need) { hlm_clear(m) }
+        return walk(0, ctx)?.node ?? -1
+    }
+    /// node のあとに t が続く当てやすさ
+    func walk(_ node: Int32, _ t: String) -> (node: Int32, lp: Float)? {
+        var n = node, s: Float = 0, p: Float = 0
+        for u in t.unicodeScalars { n = hlm_step(m, n, u.value, &p); if n < 0 { return nil }; s += p }
+        return (n, s)
+    }
+    static func context(_ t: String) -> String {
+        var o = ""; for c in t.suffix(back * 2) { if c.isNewline { if let l = o.last, !"。！？".contains(l) { o.append("。") } } else { o.append(c) } }
+        return String(o.suffix(back))
+    }
+}
