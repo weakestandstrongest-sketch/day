@@ -87,6 +87,15 @@ final class KeysTests: XCTestCase {
         let a = t("はしをわたる"); _ = t("こうか"); let o = k.options(0); k.pick(0, o.dropFirst(4).first ?? o[0]); let want = k.text; k.settle(); print("LEARN \(a) want \(want) now \(t("こうか")) from \(o.prefix(6).map(\.text))")
     }
     /// 長押し：減らす・出さない・忘れる
+    func testHalf() {
+        XCTAssertEqual("ぷにけん".half, "ﾌﾟﾆｹﾝ"); XCTAssertEqual("がっこー".half, "ｶﾞｯｺｰ"); XCTAssertEqual("ゔぁ".half, "ｳﾞｧ"); XCTAssertNil("a".half)
+        let c = Composer(memory: nil); for s in ["ぷにけん", "ありがとう", "かふぇ"] {
+            c.settle(); for x in s { c.typeKana(String(x)) }
+            let i = c.segs.count - 1, o = c.options(i).map(\.text), k = o.firstIndex(of: c.segs[i].kana.half!); print("HALF", s, c.segs.map(\.text), k ?? -1, o.prefix(10)); XCTAssertNotNil(k); if let k { XCTAssertLessThan(k, 10) }
+        }
+        // 選んだら、次からは上のほうに出る
+        c.settle(); for x in "ぷにけん" { c.typeKana(String(x)) }; print("HALF text", c.text, c.segs.count)
+    }
     func testHabit() {
         c.habit = Habit(); defer { c.habit = Habit() }
         _ = flick("はし"); let a = c.options(c.at), top = a[0].text; print("HABIT はし \(a.prefix(8).map(\.text)) text=\(c.text)"); XCTAssertGreaterThan(a.count, 4)

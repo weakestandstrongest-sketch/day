@@ -15348,12 +15348,15 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v360';
+const APP_VER = 'hibi-v361';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.39.0';
+const HIBI_VERSION = '3.40.0';
 const HIBI_CHANGES = [
+  'キーボード：英語の並びから数字の段をなくし、iPhone の英語キーボードと同じ4段・同じくらいの大きさにしました。左下は「123」と「あ」です。空白を2回押すと「. 」になります',
+  'キーボード：英語のフリックと、ふつうの並びを切りかえるボタンを、候補の段の左端に移しました。英語フリックのキーからも数字をなくしました',
+  'キーボード：候補に半角カタカナ（ﾌﾟﾆｹﾝ）が出るようになりました',
   'キーボード：前に書いた文とのつながりを見て、漢字と文の区切りを選ぶようになりました。候補の並びも、文に合うものが先に来ます。考えるのはiPhoneの中だけです',
-  'キーボード：英語もフリックで打てるようになりました。ABCの左上のボタンで切りかえます。選んだ形は、日本語に戻しても覚えています',
+  'キーボード：英語もフリックで打てるようになりました。選んだ形は、日本語に戻しても覚えています',
   'キーボード：フリックのときに浮かぶ字を、Liquid Glass にしました',
   'キーボード：「自分の言葉」の画面を作りました。「これを打つと、これが出る」を登録でき、その言葉はいつも先に出ます。まとめて登録、検索、あとからの直しもできます',
   'Fire：TikTok の「アプリで開いてください」の案内を、自動で閉じるようにしました',

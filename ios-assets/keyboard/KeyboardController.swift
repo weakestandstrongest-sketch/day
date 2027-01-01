@@ -38,7 +38,9 @@ final class KeyboardController: UIInputViewController {
     /// 横の欄（数字など）をしまって、フリックだけを大きく出しているか。候補の段の端のボタンか、2本指で広げて切り替える
     private var alone = UserDefaults.standard.bool(forKey: "alone"), used = false
     private let swap = UIButton(type: .system)
-    private var canSwap: Bool { pad.home == .kana && (pad.page == .kana || pad.page == .digits) && Shape(config).w < 0.99 }
+    /// 英語を、ふつうの並びとフリックで切り替える（候補の段の左端。日本語の「横の欄」と同じ場所）
+    private let form = UIButton(type: .system)
+    private var canSwap: Bool { pad.home == .kana && (pad.page == .kana || pad.page == .digits || pad.page == .abc && pad.abcFlick) && Shape(config).w < 0.99 }
     /// 候補の一覧を出しているか
     private var listing = false
     private static let least: CGFloat = 0.62, most: CGFloat = 0.88
@@ -48,14 +50,17 @@ final class KeyboardController: UIInputViewController {
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true; photo.layer.cornerRadius = 24; photo.layer.cornerCurve = .continuous
         ground.cornerRadius = 24; ground.cornerCurve = .continuous; ground.isHidden = true; back.isUserInteractionEnabled = false; back.layer.cornerCurve = .continuous; back.layer.addSublayer(ground); back.addSubview(photo); back.addSubview(shade); card.addSubview(back); box.addSubview(card)
         fade.colors = [0, 0.16, 0.5, 0.84, 1].map { UIColor(white: 0, alpha: $0).cgColor }
-        for v in [pad, segBar, pickBar, panel, list, more, ok, wipeBar] as [UIView] { card.addSubview(v) }; wipeBar.isHidden = true
+        for v in [segBar, pickBar, pad, panel, list, more, ok, wipeBar] as [UIView] { card.addSubview(v) }; wipeBar.isHidden = true
         let own = UserDefaults.standard; if let s = own.object(forKey: "scale") as? Double, s < 1 { scale = min(max(CGFloat(s), Self.least), Self.most) }; right = own.object(forKey: "right") as? Bool ?? true
         for (b, n, l) in [(move, "", "反対側に寄せる"), (grow, "arrow.up.left.and.arrow.down.right", "もとの大きさにもどす")] { b.accessibilityLabel = l; b.isHidden = true; if !n.isEmpty { b.setImage(Self.sign(n), for: .normal) }; box.addSubview(b) }
         move.addAction(UIAction { [weak self] _ in guard let self else { return }; self.right.toggle(); self.resize(self.scale) }, for: .touchUpInside)
         grow.addAction(UIAction { [weak self] _ in self?.resize(1) }, for: .touchUpInside)
-        pad.accessibilityIdentifier = "pad"; swap.isHidden = true; card.addSubview(swap); card.addSubview(menu); list.isHidden = true; more.isHidden = true
+        pad.accessibilityIdentifier = "pad"; swap.isHidden = true; card.insertSubview(swap, belowSubview: pad); form.isHidden = true; card.insertSubview(form, belowSubview: pad); card.addSubview(menu); list.isHidden = true; more.isHidden = true
         more.addAction(UIAction { [weak self] _ in guard let self else { return }; self.open(list: !self.listing) }, for: .touchUpInside)
         swap.addAction(UIAction { [weak self] _ in guard let self else { return }; self.show(alone: !self.alone) }, for: .touchUpInside)
+        form.addAction(UIAction { [weak self] _ in // 選んだ形は覚えておき、次に ABC を押したときも同じ形で出す
+            guard let self else { return }; UserDefaults.standard.set(!self.pad.abcFlick, forKey: "abcFlick"); self.pad.pressed?()
+            UIView.transition(with: self.pad, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.pad.abcFlick.toggle(); self.pad.layoutIfNeeded() }; self.arrange() }, for: .touchUpInside)
         pad.pinch = { [weak self] r, end in
             guard let self else { return }
             let from = self.pinchFrom ?? self.scale; self.pinchFrom = end ? nil : from
@@ -181,7 +186,7 @@ final class KeyboardController: UIInputViewController {
         CATransaction.commit()
         pad.look = l; segBar.look = l; pickBar.look = l; panel.look = l; list.look = l; more.tintColor = l.ink; list.backgroundColor = photo.image == nil ? .clear : ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(0.62)
         photo.isHidden = photo.image == nil; shade.isHidden = photo.isHidden; shade.backgroundColor = ((config.skin?.dark ?? dark) ? UIColor.black : .white).withAlphaComponent(config.dim ?? 0.35)
-        move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
+        move.tintColor = .secondaryLabel; grow.tintColor = .secondaryLabel; swap.tintColor = l.dim; form.tintColor = l.dim; ok.tintColor = l.cap; ok.backgroundColor = l.key
         // 小さくしたときの余白は、うしろが透けるように、色はキーのある面だけに塗る
         view.backgroundColor = .clear; card.layer.cornerCurve = .continuous
         back.backgroundColor = config.skin == nil && config.look == "dark" && l.photo == false ? UIColor(white: 0.04, alpha: 1) : .clear
@@ -253,12 +258,14 @@ final class KeyboardController: UIInputViewController {
         photo.frame = b; shade.frame = b; CATransaction.begin(); CATransaction.setDisableActions(true); ground.frame = b; CATransaction.commit(); back.frame = b; melt()
         segBar.frame = CGRect(x: 0, y: top, width: b.width - 54, height: barH); ok.frame = CGRect(x: b.width - 48, y: top + 6, width: 42, height: 34); ok.layer.cornerRadius = 17
         // 右端：打っているあいだは ⌄（候補の一覧）。横の欄のボタンが右のときは、同じ場所を打っていないあいだに使う
-        let left = config.left == true, full = !more.isHidden, on = canSwap && !listing && (left || !full), l: CGFloat = on && left ? 44 : 0, r0: CGFloat = full || (on && !left) ? 44 : 0
+        let left = config.left == true, full = !more.isHidden, on = canSwap && !listing && (left || !full), eng = pad.page == .abc && !listing, e: CGFloat = eng ? 44 : 0, l: CGFloat = e + (on && left ? 44 : 0), r0: CGFloat = full || (on && !left) ? 44 : 0
         pickBar.isHidden = listing; pickBar.frame = CGRect(x: l, y: top + barH, width: b.width - l - r0, height: pickH)
         more.frame = CGRect(x: b.width - 46, y: top + barH - 3, width: 44, height: 44); more.setImage(Self.sign(listing ? "chevron.up" : "chevron.down"), for: .normal); more.accessibilityLabel = listing ? "候補をたたむ" : "候補をぜんぶ見る"
         list.frame = CGRect(x: 0, y: top + barH - 4, width: b.width, height: max(b.height - top - barH + 4, 0)); menu.frame = b
-        swap.isHidden = !on; swap.frame = CGRect(x: left ? 0 : b.width - 44, y: top + barH - 3, width: 44, height: 44)
+        swap.isHidden = !on; swap.frame = CGRect(x: left ? e : b.width - 44, y: top + barH - 3, width: 44, height: 44)
         if on { swap.setImage(Self.sign(left ? "sidebar.left" : "sidebar.right"), for: .normal); swap.accessibilityLabel = alone ? "横の欄を出す" : "横の欄をしまう" }
+        form.isHidden = !eng; form.frame = CGRect(x: 0, y: top + barH - 3, width: 44, height: 44)
+        if eng { form.setImage(Self.sign(pad.abcFlick ? "keyboard" : "square.grid.3x3"), for: .normal); form.accessibilityLabel = pad.abcFlick ? "英語をキーボードの並びに" : "英語をフリックに" }
         let r = CGRect(x: 3, y: top + barH + pickH, width: b.width - 6, height: max(b.height - top - barH - pickH - 4, 0)); pad.frame = r; panel.frame = r
     }
 
@@ -344,7 +351,7 @@ final class KeyboardController: UIInputViewController {
         let t = erased ? eve.text : before(); guard !t.isEmpty else { return nil }
         let now = !erased ? t : eve.shown.isEmpty ? String(t.dropLast()) : String(t.dropLast(eve.shown.count)) + shown
         wipe = (Array(t), now); wipeBar.frame = CGRect(x: 0, y: segBar.frame.minY, width: card.bounds.width, height: barH + pickH); wipeBar.set(Array(t), 0, pad.look); tick.prepare()
-        wipeBar.isHidden = false; for v in [segBar, pickBar, more, ok, swap] as [UIView] { v.alpha = 0 }
+        wipeBar.isHidden = false; for v in [segBar, pickBar, more, ok, swap, form] as [UIView] { v.alpha = 0 }
         return Array(t)
     }
     /// 本文の縦のバーも、消える字の前まで動かす。絵文字などは、動く幅がアプリによってちがうので、その手前で止める
@@ -358,7 +365,7 @@ final class KeyboardController: UIInputViewController {
     }
     private func wipeOff(_ n: Int?) {
         if walked != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: walked); walked = 0; edited = Date() } // もとの場所へ戻してから消す
-        wipeBar.isHidden = true; for v in [segBar, pickBar, more, ok, swap] as [UIView] { v.alpha = 1 }
+        wipeBar.isHidden = true; for v in [segBar, pickBar, more, ok, swap, form] as [UIView] { v.alpha = 1 }
         guard let w = wipe else { return }; wipe = nil
         guard let n else { return }
         // ちがうところだけを直す（0字に戻したら、押した瞬間に消えた字も返す）
@@ -409,8 +416,6 @@ final class KeyboardController: UIInputViewController {
         case .pick(let i): choose(i)
         case .edit(let i): edit(i)
         case .page(let p): pad.shift = 0; lifted = false; pad.page = p; box.setNeedsLayout(); lift()
-        case .form: // 選んだ形は覚えておき、次に ABC を押したときも同じ形で出す
-            pad.abcFlick.toggle(); UserDefaults.standard.set(pad.abcFlick, forKey: "abcFlick"); box.setNeedsLayout()
         case .panel:
             let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; open(list: false); panel.isHidden = false; pad.isHidden = true; panel.draw()
         }

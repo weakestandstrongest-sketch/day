@@ -4,7 +4,6 @@ import HibiKeysCore
 enum KeyAct: Equatable {
     case char([String])            // 中・左・上・右・下
     case del, space, enter, daku, shift, cursor, globe, panel
-    case form                                // 英語の並びを、ふつうとフリックで切りかえる
     case page(Page)
     case put(String), edit(Int), pick(Int)   // 横の欄：そのまま入れる・編集・候補
 }
@@ -156,14 +155,13 @@ final class KeyPad: UIView {
         switch page {
         case .abc where abcFlick:
             let w: CGFloat = 0.2, h: CGFloat = 0.25
-            let left = [Key(act: .form, label: "", symbol: "keyboard", side: true), Key(act: .page(home), label: "あいう", side: true), Key(act: .page(home == .kana ? .digits : .sym), label: "☆123", side: true), showGlobe ? cur : panel]
+            let left = [Key(act: .page(home == .kana ? .digits : .sym), label: "☆123", side: true), Key(act: .page(home), label: "あいう", side: true), panel, cur]
             for (i, k) in left.enumerated() { put(k, 0, h * CGFloat(i), w, h) }
-            // 下へのフリックは数字
-            for (i, s) in ["@#/_1", "abc＿2", "def＿3", "ghi＿4", "jkl＿5", "mno＿6", "pqrs7", "tuv＿8", "wxyz9"].enumerated() {
-                var k = flick(s); k.label = s.dropLast().filter { $0 != "＿" }; k.sub = String(s.last!); k.size = 19; put(k, w * CGFloat(1 + i % 3), h * CGFloat(i / 3), w, h)
+            for (i, s) in ["@#/_", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"].enumerated() {
+                var k = flick(s); k.label = s; k.size = 19; put(k, w * CGFloat(1 + i % 3), h * CGFloat(i / 3), w, h)
             }
             put(Key(act: .shift, label: "", symbol: "shift", side: true), w, h * 3, w, h)
-            for (i, s) in ["'\"()&", ".,?!0"].enumerated() { var k = flick(s); k.label = String(s.dropLast()); k.sub = String(s.last!); k.size = 19; put(k, w * CGFloat(2 + i), h * 3, w, h) }
+            for (i, s) in ["'\"()&", ".,?!"].enumerated() { var k = flick(s); k.label = s; k.size = 19; put(k, w * CGFloat(2 + i), h * 3, w, h) }
             put(del, w * 4, 0, w, h); put(Key(act: .space, label: "空白", side: true, fn: true), w * 4, h, w, h); put(enter, w * 4, h * 2, w, h * 2); addSide(&o)
         case .kana, .digits:
             let w: CGFloat = 0.2, h: CGFloat = 0.25, kana = page == .kana
@@ -180,24 +178,32 @@ final class KeyPad: UIView {
                 }
             }
             put(del, w * 4, 0, w, h); put(Key(act: .space, label: "空白", side: true, fn: true), w * 4, h, w, h); put(enter, w * 4, h * 2, w, h * 2); addSide(&o)
-        case .roman, .abc, .sym, .sym2:
-            let letters = page == .roman || page == .abc
+        case .abc: // iPhone の英語キーボードと同じ4段。いちばん下の左は、123 と あ に分ける
+            let h: CGFloat = 0.25, u: CGFloat = 0.1
+            for (r, row) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
+                for (i, c) in row.enumerated() { put(Key(act: .char([String(c)]), label: String(c)), (1 - u * CGFloat(row.count)) / 2 + u * CGFloat(i), h * CGFloat(r), u, h) }
+            }
+            put(Key(act: .shift, label: "", symbol: "shift", side: true), 0, h * 2, 0.13, h); put(del, 0.87, h * 2, 0.13, h)
+            put(Key(act: .page(home == .kana ? .digits : .sym), label: "123", side: true), 0, h * 3, 0.125, h); put(Key(act: .page(home), label: "あ", side: true), 0.125, h * 3, 0.125, h)
+            var x: CGFloat = 0.25; if showGlobe { put(cur, x, h * 3, 0.1, h); x = 0.35 }
+            put(Key(act: .space, label: "空白"), x, h * 3, 0.75 - x, h); put(enter, 0.75, h * 3, 0.25, h)
+        case .roman, .sym, .sym2:
+            let letters = page == .roman
             let lines: [String]
-            if letters { lines = ["1234567890", "qwertyuiop", page == .roman ? "asdfghjklー" : "asdfghjkl", "zxcvbnm"] }
+            if letters { lines = ["1234567890", "qwertyuiop", "asdfghjklー", "zxcvbnm"] }
             else if page == .sym { lines = ["1234567890", "-/:;()¥&@\"", "「」・〜…％＋＝＃＊", ".,?!'_*"] }
             else { lines = ["①②③④⑤⑥⑦⑧⑨⑩", "[]{}#%^*+=", "\\|~<>$€£•°", "→←↑↓○×☆"] }
             let rows: [[String]] = lines.map { l in l.map { String($0) } }
             let h: CGFloat = 0.2, u: CGFloat = 0.1
             for (r, row) in rows.enumerated() where r < 3 {
-                let head = page == .abc && r == 0, u = head ? 0.087 : u, x0 = head ? 0.13 : (1 - u * CGFloat(row.count)) / 2
-                if head { put(Key(act: .form, label: "", symbol: "square.grid.3x3", side: true), 0, 0, 0.13, h) } // 左上：英語もフリックにする
+                let x0 = (1 - u * CGFloat(row.count)) / 2
                 for (i, s) in row.enumerated() { put(Key(act: .char([s]), label: s, side: letters && r == 0), x0 + u * CGFloat(i), h * CGFloat(r), u, h) }
             }
             for (i, s) in rows[3].enumerated() { put(Key(act: .char([s]), label: s), 0.15 + u * CGFloat(i), h * 3, u, h) }
             put(letters ? Key(act: .shift, label: "", symbol: "shift", side: true) : Key(act: .page(page == .sym ? .sym2 : .sym), label: page == .sym ? "#+=" : "123", side: true), 0, h * 3, 0.14, h)
             put(del, 0.86, h * 3, 0.14, h)
-            put(letters ? Key(act: .page(home == .kana && page == .abc ? .digits : .sym), label: "123", side: true) : Key(act: .page(home == .kana ? .kana : .roman), label: "あいう", side: true), 0, h * 4, 0.13, h)
-            put(page == .abc ? Key(act: .page(home), label: "あ", side: true) : Key(act: .page(.abc), label: "ABC", side: true), 0.13, h * 4, 0.12, h)
+            put(letters ? Key(act: .page(.sym), label: "123", side: true) : Key(act: .page(home == .kana ? .kana : .roman), label: "あいう", side: true), 0, h * 4, 0.13, h)
+            put(Key(act: .page(.abc), label: "ABC", side: true), 0.13, h * 4, 0.12, h)
             put(panel, 0.25, h * 4, 0.1, h)
             var x: CGFloat = 0.35; if showGlobe { put(cur, x, h * 4, 0.1, h); x = 0.45 }
             put(Key(act: .space, label: "空白"), x, h * 4, 0.61 - x, h)

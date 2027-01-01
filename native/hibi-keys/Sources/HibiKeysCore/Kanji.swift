@@ -18,6 +18,11 @@ public struct Pick: Equatable {
 
 extension String {
     var hira: String { String(String.UnicodeScalarView(unicodeScalars.map { (0x30A1...0x30F6).contains($0.value) ? Unicode.Scalar($0.value - 0x60)! : $0 })) }
+    /// 半角カタカナ（ぷにけん → ﾌﾟﾆｹﾝ）。かなのほかの字があれば nil
+    var half: String? {
+        var o = ""; for c in kata.precomposedStringWithCanonicalMapping { guard let h = halves[c] else { return nil }; o += h }
+        return o.isEmpty ? nil : o
+    }
     var kata: String { String(String.UnicodeScalarView(unicodeScalars.map { (0x3041...0x3096).contains($0.value) ? Unicode.Scalar($0.value + 0x60)! : $0 })) }
 }
 
@@ -211,7 +216,7 @@ public final class Kanji {
         let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
         var out = mine(kana).map { Pick($0) }, seen = Set(out.map(\.text))
         for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
-        for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }
+        for t in [kana, kana.kata, kana.half ?? kana] where seen.insert(t).inserted { out.append(Pick(t)) }
         return out
     }
     func learn(_ c: [Candidate]) {
@@ -224,3 +229,11 @@ public final class Kanji {
     private func clean() { conv.stopComposition(); _ = try? conv.withSession(units) { conv.stopComposition() }; runs = [:]; words = [:] }
     public func forget() { conv.resetMemory(); clean() }
 }
+
+private let halves: [Character: String] = {
+    var m: [Character: String] = [:]
+    let (a, b) = ("アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンァィゥェォャュョッー、。「」・ヮヵヶヰヱ", "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝｧｨｩｪｫｬｭｮｯｰ､｡｢｣･ﾜｶｹｲｴ"); for (x, y) in zip(a, b.unicodeScalars) { m[x] = String(y) }
+    for (a, b) in zip("ガギグゲゴザジズゼゾダヂヅデドバビブベボヴ", "カキクケコサシスセソタチツテトハヒフヘホウ") { m[a] = m[b]! + "\u{FF9E}" }
+    for (a, b) in zip("パピプペポ", "ハヒフヘホ") { m[a] = m[b]! + "\u{FF9F}" }
+    return m
+}()
