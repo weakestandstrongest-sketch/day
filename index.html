@@ -15319,10 +15319,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v358';
+const APP_VER = 'hibi-v359';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.38.0';
+const HIBI_VERSION = '3.38.1';
 const HIBI_CHANGES = [
+  'Fire：TikTok の「アプリで開いてください」の案内を、自動で閉じるようにしました',
+  'Fire：動画の「ミックス」と「投稿」を、YouTube が出している本物の中身に直しました。これまでは、その言葉で検索した動画が並んでいました。ミックスは、選んだ1本から続けて流れます。投稿は、写真を横にめくれます',
   '大学の時間割と、授業・学期の編集を、日記とそろえた形にしました。時間割の上に次の授業が、授業の編集に「何回目まで終わったか」が出ます。学期の編集では、休みの場所が光の上で見えます',
   '予定の入力：上に、同じ日の前と次の予定が点線でつながって出ます。使っていない項目は下のボタンにまとまり、押すと増えます。下へ動かすと、上が細い帯に縮みます','AIのモデルから Gemma 4 と LLM-jp をなくしました。iPhoneに入っていたデータも自動で消えます',
   'やることの入力を、日記とそろえた形にしました。期限の日が大きく出て、残りの日数が光の長さで見えます。時刻やくり返しは、ボタンを押すと増えます',
