@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Speed
-        run: python3 scripts/make-kana-lm.py; cd native/hibi-keys; swift test -c release -Xswiftc -enable-testing --filter 'SpeedTests|WordsTests' 2>&1 | grep -E 'SPEED|OWN|error|Executed' | head -60
+        run: python3 scripts/make-kana-lm.py; cd native/hibi-keys; swift test -c release -Xswiftc -enable-testing 2>&1 | grep -E 'SPEED|OWN|error|Executed' | head -60
   ui:
     runs-on: macos-26
     timeout-minutes: 45
