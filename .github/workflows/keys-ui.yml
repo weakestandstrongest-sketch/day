@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+      - name: Speed
+        run: python3 scripts/make-kana-lm.py; cd native/hibi-keys; swift test -c release -Xswiftc -enable-testing --filter 'SpeedTests|WordsTests' 2>&1 | grep -E 'SPEED|OWN|error|Executed' | head -60
       - name: Build
         run: |
           set -euo pipefail
