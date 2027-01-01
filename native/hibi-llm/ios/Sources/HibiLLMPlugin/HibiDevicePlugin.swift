@@ -666,6 +666,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             if bar.onTab == nil {
                 bar.onTab = { [weak self] k in self?.notifyListeners("tab", data: ["key": k]) }
                 bar.onFab = { [weak self] in self?.notifyListeners("fab", data: [:]) }
+                bar.onFabHold = { [weak self] k, p in self?.notifyListeners("fabHold", data: ["s": k, "x": Double(p.x), "y": Double(p.y)]) }
+                bar.onBar = { [weak self] in self?.notifyListeners("bar", data: [:]) }
             }
             bar.install(on: vc)
             MainActor.assumeIsolated {
@@ -678,6 +680,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let tabs = call.getArray("tabs", JSObject.self).map { $0.map { HibiTab(id: ($0["key"] as? String) ?? "", title: ($0["title"] as? String) ?? "", symbol: ($0["symbol"] as? String) ?? "circle") } }
             let selected = call.getString("selected"), fab = call.getString("fab"), fabLabel = call.getString("fabLabel")
             let tint = Color.hibi(call.getString("tint")), fabInk = Color.hibi(call.getString("fabInk")), fabShown = call.getBool("fabShown")
+            let compact = call.getBool("compact") ?? false, fabHold = call.getBool("fabHold") ?? false
             let mw = call.getDouble("barWidth").map { CGFloat($0) }, lift = CGFloat(call.getDouble("barLift") ?? 0), scheme = call.getString("scheme") ?? ""
             let apply: (Bool) -> Void = { animated in
                 let set = {
@@ -689,6 +692,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                     if let c = fabInk { st.fabInk = c }
                     if let v = fabShown, v != st.fabShown { st.fabShown = v }
                     if mw != st.maxWidth { st.maxWidth = mw }
+                    if compact != st.compact { st.compact = compact }
+                    if fabHold != st.fabHold { st.fabHold = fabHold }
                 }
                 if animated { set() } else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { set() } }
                 bar.setLift(lift, animated: animated)

@@ -24,6 +24,55 @@ final class HibiTabState: ObservableObject {
     @Published var fabShown = true
     /// バーの幅の上限（タブが少ないアプリ：one は 200。nil なら画面いっぱい）
     @Published var maxWidth: CGFloat? = nil
+    /// 読み進めているあいだ：バーを、いまのタブの丸1つに縮める
+    @Published var compact = false
+    /// ＋を押したままにすると、追加するものを選べる（手帳の画面だけ）
+    @Published var fabHold = false
+}
+
+/// ＋：ぽんと押すと onTap。0.19 秒押したままにすると down、そのまま動かすと move、離すと up（指の場所は画面の左上から）
+struct HoldFab<Label: View>: View {
+    let hold: Bool
+    let label: Label
+    var onTap: () -> Void
+    var onHold: (String, CGPoint) -> Void
+    @GestureState private var pressing = false
+    @State private var held = false
+    @State private var moved = false
+    @State private var on = false
+    @State private var timer: DispatchWorkItem?
+
+    private func begin(_ p: CGPoint) {
+        on = true; moved = false; held = false; timer?.cancel()
+        guard hold else { return }
+        let w = DispatchWorkItem { held = true; onHold("down", p) }
+        timer = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.19, execute: w)
+    }
+    var body: some View {
+        label
+            .scaleEffect(pressing && !held ? 0.94 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: pressing)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .updating($pressing) { _, st, _ in st = true }
+                    .onChanged { v in
+                        if !on { begin(v.startLocation) }
+                        if held { onHold("move", v.location); return }
+                        if hypot(v.translation.width, v.translation.height) > 14 { moved = true }
+                    }
+                    .onEnded { v in
+                        timer?.cancel(); timer = nil; on = false
+                        if held { held = false; onHold("up", v.location) } else if !moved { onTap() }
+                    }
+            )
+            .onChange(of: pressing) { now in
+                // 電話などで指の動きがとちゅうで切れたとき（onEnded が来ない）
+                if !now { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { if !pressing && on { on = false; timer?.cancel(); timer = nil; if held { held = false; onHold("cancel", .zero) } } } }
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTap() }
+    }
 }
 
 /// Lets touches through everywhere except where `hit` says there is a real button.
@@ -46,14 +95,22 @@ struct HibiBarView: View {
     @ObservedObject var s: HibiTabState
     var onTab: (String) -> Void
     var onFab: () -> Void
+    var onFabHold: (String, CGPoint) -> Void = { _, _ in }
+    var onBar: () -> Void = {}
     @Namespace private var ns
 
     var body: some View {
         HStack(spacing: 10) {
-            bar.frame(maxWidth: s.maxWidth)
+            if s.compact {
+                compactBar.transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
+                Spacer(minLength: 0)
+            } else {
+                bar.frame(maxWidth: s.maxWidth).transition(.scale(scale: 0.5, anchor: .leading).combined(with: .opacity))
+            }
             if s.fabShown { fabButton.transition(.scale.combined(with: .opacity)) }
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: s.fabShown)
+        .animation(.spring(response: 0.4, dampingFraction: 0.9), value: s.compact)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: s.maxWidth)
@@ -73,7 +130,7 @@ struct HibiBarView: View {
                         // アイコンの形（家・吹き出し・カレンダー）で高さが変わると文字の高さもずれるので、枠の高さをそろえる
                         Image(systemName: t.symbol).font(.system(size: 19, weight: .medium))
                             .frame(height: 24)
-                        Text(t.title).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(t.title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .foregroundColor(s.selected == t.id ? s.tint : Color.primary)
@@ -93,6 +150,19 @@ struct HibiBarView: View {
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: s.selected) // 選んだタブの丸：すべるように移る（はね返りは控えめ）
     }
 
+    /// 縮んだバー：いまのタブの丸1つ。押すと元のバーに戻る
+    @ViewBuilder private var compactBar: some View {
+        let t = s.tabs.first { $0.id == s.selected }
+        let label = Image(systemName: t?.symbol ?? "circle").font(.system(size: 22, weight: .medium)).foregroundColor(s.tint).frame(width: 62, height: 62).contentShape(Circle())
+        if #available(iOS 26.0, *) {
+            Button(action: onBar) { label }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("下のバーを出す（いまは\(t?.title ?? "")）")
+        } else {
+            Button(action: onBar) { label.background(.ultraThinMaterial, in: Circle()) }.buttonStyle(.plain)
+                .accessibilityLabel("下のバーを出す（いまは\(t?.title ?? "")）")
+        }
+    }
+
     @ViewBuilder private var bar: some View {
         if #available(iOS 26.0, *) {
             LensTabs(tabs: s.tabs.map { LensTab(id: $0.id, title: $0.title, symbol: $0.symbol) }, selected: s.selected, tint: s.tint, onPick: onTab)
@@ -105,11 +175,11 @@ struct HibiBarView: View {
     @ViewBuilder private var fabButton: some View {
         let label = Image(systemName: s.fab).font(.system(size: 25, weight: .semibold)).foregroundColor(s.fabInk).frame(width: 62, height: 62).contentShape(Circle())
         if #available(iOS 26.0, *) {
-            Button(action: onFab) { label }.buttonStyle(.plain)
+            HoldFab(hold: s.fabHold, label: label, onTap: onFab, onHold: onFabHold)
                 .glassEffect(.regular.tint(s.tint).interactive(), in: .circle)
                 .accessibilityLabel(s.fabLabel)
         } else {
-            Button(action: onFab) { label.background(s.tint, in: Circle()) }.buttonStyle(.plain).accessibilityLabel(s.fabLabel)
+            HoldFab(hold: s.fabHold, label: label.background(s.tint, in: Circle()), onTap: onFab, onHold: onFabHold).accessibilityLabel(s.fabLabel)
         }
     }
 }
@@ -124,10 +194,13 @@ final class HibiTabBar {
     private var bottom: NSLayoutConstraint?
     var onTab: ((String) -> Void)?
     var onFab: (() -> Void)?
+    var onFabHold: ((String, CGPoint) -> Void)?
+    var onBar: (() -> Void)?
 
     func install(on vc: UIViewController) {
         guard host == nil, let root = vc.view else { return }
-        let h = UIHostingController(rootView: HibiBarView(s: state, onTab: { [weak self] k in self?.onTab?(k) }, onFab: { [weak self] in self?.onFab?() }))
+        let h = UIHostingController(rootView: HibiBarView(s: state, onTab: { [weak self] k in self?.onTab?(k) }, onFab: { [weak self] in self?.onFab?() },
+                                                            onFabHold: { [weak self] k, p in self?.onFabHold?(k, p) }, onBar: { [weak self] in self?.onBar?() }))
         if #available(iOS 16.4, *) { h.safeAreaRegions = .container } // キーボードをよけない
         h.view.backgroundColor = .clear
         h.view.translatesAutoresizingMaskIntoConstraints = false
@@ -141,6 +214,7 @@ final class HibiTabBar {
             if let mw = st.maxWidth, !st.fabShown { return abs(p.x - size.width / 2) <= mw / 2 } // 真ん中の小さいバー
             let right = size.width - 12
             if st.fabShown && p.x >= right - 62 && p.x <= right { return true }
+            if st.compact { return p.x >= 12 && p.x <= 74 }
             return p.x >= 12 && p.x <= (st.fabShown ? right - 72 : right)
         }
         vc.addChild(h)
@@ -206,6 +280,7 @@ final class HibiTabBar {
     var capsule: (CGRect, CGFloat)? {
         guard let b = box, b.window != nil, !state.hidden, !state.tucked else { return nil }
         let r = b.convert(b.bounds, to: nil)
+        if state.compact { return (CGRect(x: r.minX + 12, y: r.minY, width: 62, height: r.height), r.height / 2) }
         let f = state.maxWidth.map { CGRect(x: r.midX - $0 / 2, y: r.minY, width: $0, height: r.height) }
             ?? CGRect(x: r.minX + 12, y: r.minY, width: r.width - 24 - (state.fabShown ? 72 : 0), height: r.height)
         return (f, f.height / 2)
