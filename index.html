@@ -3233,9 +3233,6 @@ html.ph .ov:not(:has(>.small,>.bare,>.mna,>.nk,>.hb,>.tm,>.mn,>.saifu,>.rcs))::a
 .xse{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;margin:4px 0 16px;height:48px;border-radius:24px;background:var(--surface);padding:0 16px}.xse>.ico{color:var(--ink-2);width:20px;height:20px;flex:none}.xse input,.xse .inp,.xse .inp:focus{flex:1;min-width:0;width:auto;border:0;background:none;outline:0;box-shadow:none;padding:0;min-height:44px;font-size:16.5px;color:var(--ink);-webkit-appearance:none;appearance:none}.xh{font-size:14px;color:var(--ink-2);margin:22px 16px 8px}#qres>.xh:first-child{margin-top:8px}
 .qf{margin:0 0 6px}.qf summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 16px;font-size:14px;color:var(--ink-2);list-style:none}.qf summary::-webkit-details-marker{display:none}.qf summary .ico{width:16px;height:16px;transition:transform .2s}.qf[open] summary .ico{transform:rotate(180deg)}
 .flash{animation:xfl 1.5s}@keyframes xfl{20%,60%{background:color-mix(in srgb,var(--accent) 26%,var(--surface))}}
-/* 4 */
-.evt{display:flex;align-items:center;gap:13px;padding:8px 2px 12px}.evi{width:52px;height:52px;border-radius:16px;background:color-mix(in srgb,var(--c) 24%,var(--surface));color:var(--c);display:grid;place-items:center;flex:none}.evi .ico{width:27px;height:27px}.evt input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:28px;font-weight:700;letter-spacing:-.01em;color:var(--ink);padding:6px 0}.evt input::placeholder{color:var(--ink-3)}.evc{display:flex;justify-content:space-between;padding:2px 0 4px}.evc button{width:40px;height:44px;display:grid;place-items:center}.evc button::before{content:"";width:28px;height:28px;border-radius:50%;background:var(--c)}.evc [aria-pressed=true]::before{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c)}
-.tk-body.ev2{padding-top:10px;gap:14px}.ev2 .ev-list{border-radius:24px}.evp{display:flex;flex-wrap:wrap;gap:8px}.evp button{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:22px;background:var(--surface);padding:0 15px;font-size:15px}.evp .ico{width:18px;height:18px;color:var(--accent)}.evd{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--ink-2);padding:0 4px}.evd .tk-done{border-color:var(--c);width:32px;height:32px;position:relative}.evd .tk-done.on{background:var(--c);color:#fff}.evd .tk-done::after{content:"";position:absolute;inset:-7px}.evb .tk-more{position:static;background:color-mix(in srgb,var(--ink) 10%,transparent);border:0;color:var(--ink)}
 /* 6 */
 .sh-bar .mn-kind{width:172px;margin:0;border:0;background:color-mix(in srgb,var(--ink) 10%,transparent)}.sh-bar .mn-kind button{padding:0;height:34px;font-size:14px}.sh-bar .mn-kind [aria-pressed=true]{background:color-mix(in srgb,var(--ink) 24%,var(--bg))}.mnl{display:flex;justify-content:center;gap:4px}.mnl button{min-height:36px;padding:0 14px;font-size:14px;color:var(--ink-2);position:relative}.mnl button::after{content:"";position:absolute;inset:-4px 0}
 .mn-in .mn-amt{background:none;box-shadow:none;border:0;align-items:center;padding:2px 0 8px;min-height:96px;position:relative}.mn-in .mn-amt b{font-size:clamp(44px,14vw,58px);line-height:1.1;letter-spacing:-.03em}.mn-in .mn-amt b,.mn-in .mn-amt.in b{color:var(--ink)}.mn-in .mn-amt b .ph{color:var(--ink-3);font-weight:700}.mne{display:flex;gap:6px;position:absolute;right:0;top:0}.mne button{min-width:44px;height:36px;border-radius:18px;font-size:14px;color:var(--ink-2);padding:0 10px}
@@ -15104,7 +15101,7 @@ const DKEY='hibi.drafts',clean=d=>JSON.stringify(d,(k,v)=>k[0]=='_'?undefined:v)
  hbe:{n:'習慣',q:'#hbe-name',s:()=>hbeSync(),g:()=>HBX,t:d=>d.name,o:d=>{openHabitEdit(d.id||null);Object.assign(HBX,d);topSheet().innerHTML=hbeHTML()}}};
 const drAll=()=>{try{return JSON.parse(localStorage.getItem(DKEY)||'{}')}catch(e){return{}}},drPut=(k,d)=>{const a=drAll();if(d)a[k]={at:Date.now(),d};else delete a[k];try{localStorage.setItem(DKEY,JSON.stringify(a))}catch(e){}};
 const drOf=sh=>sh&&Object.keys(DR).find(k=>sh.querySelector(DR[k].q));let drSave=0;
-const open1=openSheet;openSheet=function(h,c){const sh=open1(h,c),k=drOf(sh);if(k){sh._dr=k;sh._d0=clean(DR[k].g());const a=drAll()[k];if(a&&!DR[k].g().id&&!drSave){if(Date.now()-a.at<3*864e5)setTimeout(()=>{if(topSheet()==sh&&clean(DR[k].g())==sh._d0)toast(`書きかけの${DR[k].n}があります`,'続きを書く',()=>drResume(k,a.d))},500);else drPut(k)}}return sh};
+const open1=openSheet;openSheet=function(h,c){const sh=open1(h,c),k=drOf(sh);if(k){sh._dr=k;try{if(topSheet()==sh)DR[k].s()}catch(e){}sh._d0=clean(DR[k].g());const a=drAll()[k];if(a&&!DR[k].g().id&&!drSave){if(Date.now()-a.at<3*864e5)setTimeout(()=>{if(topSheet()==sh&&clean(DR[k].g())==sh._d0)toast(`書きかけの${DR[k].n}があります`,'続きを書く',()=>drResume(k,a.d))},500);else drPut(k)}}return sh};
 function drResume(k,d){if(topSheet()&&topSheet()._dr==k){drSave=1;closeSheet();drSave=0}drPut(k);drSave=1;try{DR[k].o(d)}finally{drSave=0}}
 function drKeep(sh,quiet){const k=sh&&sh._dr;if(!k)return;const r=DR[k];if(!r.g())return;try{if(topSheet()==sh)r.s()}catch(e){}const d=r.g();if(!d||clean(d)==sh._d0||!(r.t(d)||'').trim())return;const c=JSON.parse(JSON.stringify(d));drPut(k,c);if(!quiet)setTimeout(()=>toast(`書きかけの${r.n}を残しました`,'続きを書く',()=>drResume(k,c)),30)}
 const close1=closeSheet;closeSheet=function(x){const o=stack[stack.length-1],sh=o&&o.firstElementChild;if(sh&&sh._dr){if(drSave)drPut(sh._dr);else drKeep(sh)}close1(x)};
@@ -15112,16 +15109,6 @@ for(const a of['saveEvent','todoSave','tkSave','saveClass','hbeSave','hbeArch','
 // 繰り返しの予定は、選んでから保存する：選んだあとに閉じるぶんは、残さない
 const choose1=choose;choose=function(m,L,...r){const was=drSave;return choose1(m,was?L.map(([t,f,...z])=>[t,(...q)=>{drSave=1;try{return f(...q)}finally{drSave=0}},...z]):L,...r)};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')stack.forEach(o=>drKeep(o.firstElementChild,1))});addEventListener('pagehide',()=>stack.forEach(o=>drKeep(o.firstElementChild,1)));
-/* ---------- 4. 予定の入力：題名と日時だけ。ほかは押すと行が増える ---------- */
-const form1=eventForm;eventForm=function(){const e=evDraft,t=document.createElement('template');t.innerHTML=form1();const F=t.content,q=s=>F.querySelector(s),base=e._seriesDate||e.date;
- const li=k=>{const b=q(`[data-act="evX"][data-k="${k}"]`);if(!b)return[];const x=b.nextElementSibling;return x&&x.classList.contains('ev-x')?[b,x]:[b]};
- const show=q('.ev-show'),cd=q('#ev-cd').closest('label'),tm=q('[data-act="startTimer"]'),wg=q('#ev-widget')&&q('#ev-widget').closest('label'),memo=q('#ev-memo').closest('.tk-card'),tpl=q('.tpl-row'),occ=q('.tk-body>p.note'),del=q('.ev-del'),done=q('.tk-done');
- const loc=e.routine?'tl':e.calOnly?'cal':'both',P=[['rep','repeat','繰り返し',e.repeat&&e.repeat!='none',()=>li('rep')],['go','train','行き先の駅',!!e.dest,()=>li('go')],['items','bag','持ち物',(e.items||[]).length,()=>li('items')],['cd','star','カウントダウン',e.countdown,()=>[cd]],['show','list','表示する場所',loc!='both',()=>[show]],...(wg?[['wg','grid','ウィジェット',e.noWidget,()=>[wg]]]:[]),['memo','pen','メモ',(e.memo||'').trim(),()=>null]];
- const D=document.createElement('template');D.innerHTML=`<div class="sh-bar evb" style="--c:${e.color}">${XB}<b></b><span class="shr">${q('.tk-more').outerHTML}<button class="r ok" data-act="saveEvent">${e.id?'保存':'追加'}</button></span></div><div class="evt" style="--c:${e.color}"><button class="evi" data-act="evPick" aria-label="アイコンを変える">${ico(e.icon)}</button><input id="ev-title" value="${esc(e.title)}" placeholder="予定のタイトル" maxlength="60" autocomplete="off" aria-label="タイトル"></div><div class="evc">${[...new Set([...COLORS,e.color])].map(c=>`<button style="--c:${c}" data-act="evColor" data-c="${c}" aria-pressed="${c==e.color}" aria-label="色"></button>`).join('')}</div><div class="tk-body ev2" style="--c:${e.color}"><div class="ev-list"></div><div class="evp"></div></div>`;
- const G=D.content,B=G.querySelector('.tk-body'),L=G.querySelector('.ev-list'),A=G.querySelector('.evp');G.querySelector('.sh-bar')._f=1;if(tpl)B.prepend(tpl);if(done){const w=el('<div class="evd"></div>');w.append(done,document.createTextNode(done.classList.contains('on')?'完了しました':'完了にする'));B.prepend(w)}
- L.append(...li('date'),...li('time'));let mm=false;for(const[k,i,n,on,f]of P){if(on||e['_r'+k]){const x=f();if(x)L.append(...x);else mm=true}else A.insertAdjacentHTML('beforeend',`<button data-act="evAdd" data-k="${k}">${ico(i)}${n}</button>`)}
- if(mm)B.append(memo);if(tm)B.append((()=>{const g=el('<div class="ev-list"></div>');g.append(tm);return g})());if(occ)B.append(occ);if(del)B.append(del);if(!A.children.length)A.remove();const o=document.createElement('div');o.append(D.content);return o.innerHTML};
-ACT.evAdd=t=>{syncEvent();const k=t.dataset.k;evDraft['_r'+k]=true;if(k=='cd')evDraft.countdown=true;if(['rep','go','items'].includes(k))evDraft['_x'+k]=true;rerenderEvent();const s=topSheet(),f=$({go:'#ev-dest',items:'#ev-item',memo:'#ev-memo',rep:'#ev-repeat'}[k]||'#none',s);const r=f&&f.closest('.ev-x,.tk-card');r&&!RM&&r.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:300,easing:ease});if(f&&k!='rep')f.focus({preventScroll:true})};
 /* ---------- 5. 設定：種類ごとに8つ。上の欄で探せる ---------- */
 const SG=[['user','user','#C9705A','あなたについて',/あなたについて|^日記$|場所の記録|出発時刻/],['look','palette','#8D7BB5','見た目',/^表示$|今日の画面|iPhoneとの連携/],['cal','cal','#6B88B0','カレンダー',/テンプレート|カレンダーの取り込み|書き出す/],['home','home','#5FA876','ホーム画面',/乗換案内|Asterism|野球|凪/],['key','keyb','#73737a','キーボード',/^$/],['bell','bell','#D98A4E','通知',/^通知|アラーム/],['cloud','cloud','#4F8ED6','バックアップ',/Google|バックアップ|^データ$/],['lock','lock','#86A868','プライバシー',/ロック/]];
 const SIX={user:'<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',keyb:'<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M8 14.500h8M7 10h.01M12 10h.01M17 10h.01"/>'},sic=k=>SIX[k]?SV(SIX[k]):ico(k),XI=(k,c)=>`<i class="xi" style="--c:${c}">${sic(k)}</i>`;
@@ -15234,10 +15221,12 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v355';
+const APP_VER = 'hibi-v356';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.36.0';
+const HIBI_VERSION = '3.36.1';
 const HIBI_CHANGES = [
+  '予定の入力画面を、色の帯とカプセルのある前の形に戻しました',
+  '何も変えずに閉じたのに「書きかけを残しました」と出ることがあるのを直しました',
   '手帳（カレンダー・タイムライン・日記・ふりかえり）を新しくしました。カレンダーは指でつまむと、年・月・週・日と切りかわります。日を押すと、その週が開きます',
   'タイムラインの下に1日の帯が付きました。なぞると、その時刻の予定が見られます。時計のボタンで「いま」を大きく出す見せ方に切りかえられます',
   '日記は、その日の予定や習慣から「半分、書けています」を用意します。「続きを書く」で、のせるものを選んで保存できます',
@@ -15245,7 +15234,6 @@ const HIBI_CHANGES = [
   'カレンダーの右下のボタンで、気分・日にち・習慣・予定・お金の5枚の板に分けられます。指で回せます',
   '上のボタンは「検索」と「…」の2つにまとめました。乗換案内・天気・タイマー・設定などは「…」の中に、名前つきで並びます',
   '＋を押したままにすると、日記・支出・やること・予定をすぐ選べます。下のバーは、読み進めると丸1つに縮みます',
-  '予定の入力は、題名と日時だけになりました。繰り返しや持ち物などは、ボタンを押すと行が増えます',
   '設定を8つに分けて、探せるようにしました。検索は、予定・日記・支出・設定・アプリをまとめて探します',
   '家計簿は、金額を大きく、よく使う4つのカテゴリーをすぐ押せるようにしました',
   '書きかけの予定・やること・あとで・授業・習慣は、閉じても残ります。「続きを書く」で戻れます',
