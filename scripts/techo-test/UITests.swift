@@ -2,7 +2,8 @@ import XCTest
 final class TechoUITests: XCTestCase {
     let app = XCUIApplication()
     func say(_ s: String) { let u = URL(fileURLWithPath: "/tmp/key/log.txt"), d = ("UI " + s + "\n").data(using: .utf8)!; if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(d); try? h.close() } else { try? d.write(to: u) } }
-    func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/key/\(n).png")) }
+    /// 写真は Mac の側で撮る（/tmp/key/want に名前を置くと、撮って消してくれる）
+    func shot(_ n: String) { let w = "/tmp/key/want"; try? n.write(toFile: w, atomically: true, encoding: .utf8); let t = Date(); while FileManager.default.fileExists(atPath: w), Date().timeIntervalSince(t) < 40 { usleep(200_000) }; say("shot \(n) \(Int(Date().timeIntervalSince(t)))s") }
     func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
     func btn(_ l: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@", l)).firstMatch }
     func tap(_ l: String) { let e = btn(l); if e.waitForExistence(timeout: 6) { e.tap() } else { say("MISSING " + l) } }

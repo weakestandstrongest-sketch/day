@@ -25,6 +25,8 @@ import SwiftUI
         b.onBar = { [weak self] in log("bar"); self?.ev("bar", "{}") }
         b.install(on: vc)
         web.loadFileURL(dir.appendingPathComponent("index.html"), allowingReadAccessTo: dir)
+        // 固まったら分かるように、1秒より長く止まったときに書く
+        var last = Date(); Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in let g = Date().timeIntervalSince(last); if g > 1 { log("STALL \(g)") }; last = Date() }
         return true
     }
     func ev(_ n: String, _ d: String) { web.evaluateJavaScript("window.__ev('\(n)',\(d))") }

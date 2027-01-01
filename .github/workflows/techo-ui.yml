@@ -26,7 +26,11 @@ jobs:
       - name: Run
         run: |
           cd K; xcrun simctl bootstatus $D -b > /dev/null; sleep 60
+          ( while true; do if [ -f /tmp/key/want ]; then N=$(cat /tmp/key/want); xcrun simctl io $D screenshot /tmp/key/$N.png >/dev/null 2>&1; rm -f /tmp/key/want; fi; sleep 0.3; done ) &
+          LP=$!
+          ( sleep 100; P=$(pgrep -n -x TechoUI || true); [ -n "$P" ] && sample $P 2 -file /tmp/key/sample.txt >/dev/null 2>&1 ) &
           xcodebuild test-without-building -project TechoUI.xcodeproj -scheme TechoUI -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
+          kill $LP || true; grep -A45 'Call graph' /tmp/key/sample.txt | cut -c1-170 | sed 's/^/TEST S /' || true
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/key/log.txt || true
           for f in ~/Library/Logs/DiagnosticReports/TechoUI*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true

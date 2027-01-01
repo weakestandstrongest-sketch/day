@@ -239,6 +239,8 @@ final class HibiTabBar {
     }
 
     /// バーを、ふだんの位置からさらに上げる（pt）
+    /// バーの下のあき（iPhone のバーのところ）。手帳のボタンをバーとそろえるのに使う
+    var safeBottom: CGFloat { box?.superview?.safeAreaInsets.bottom ?? 0 }
     func setLift(_ lift: CGFloat, animated: Bool = true) {
         guard let bottom, bottom.constant != -10 - lift else { return }
         bottom.constant = -10 - lift

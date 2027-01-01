@@ -3219,7 +3219,7 @@ html.mono .ib{background:color-mix(in srgb,var(--ink) 15%,transparent)!important
 #mnu{position:absolute;right:16px;top:74px;width:258px;border-radius:26px;padding:6px 0;transform-origin:88% 0;transform:scale(.3);opacity:0;visibility:hidden;pointer-events:none;transition:transform .32s cubic-bezier(.32,.72,0,1),opacity .18s,visibility 0s .2s;z-index:12;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;--glass-a:.86;background:color-mix(in srgb,var(--surface) 88%,transparent)}#mnu.on{transform:none;opacity:1;visibility:visible;pointer-events:auto;transition:transform .32s cubic-bezier(.32,.72,0,1),opacity .18s}#mnu button{display:flex;gap:14px;align-items:center;width:100%;height:46px;padding:0 18px;font-size:16.5px;text-align:left}#mnu svg{width:22px;height:22px;color:var(--ink);flex:none}#mnu span{flex:1}#mnu em{font-style:normal;color:var(--ink-2);font-size:14.5px}#mnu .run em,#mnu .run svg{color:var(--accent)}#mnu hr{border:0;height:1px;background:var(--line);margin:5px 18px}
 /* 2 */
 #fdim{position:absolute;inset:0;background:#000a;opacity:0;pointer-events:none;transition:opacity .25s;z-index:7}#fdim.on{opacity:1;pointer-events:auto}#fab.on{z-index:9}#fab{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#fab .ico{transition:transform .3s cubic-bezier(.32,.72,0,1)}#fab.on .ico:not(.pen-c){transform:rotate(45deg)}
-#fpk{position:absolute;right:12px;bottom:84px;width:236px;border-radius:28px;padding:7px;z-index:9;transform-origin:88% 100%;transform:scale(.3);opacity:0;pointer-events:none;visibility:hidden;transition:transform .32s cubic-bezier(.32,.72,0,1),opacity .18s,visibility 0s .2s;background:color-mix(in srgb,var(--surface) 88%,transparent)}#fpk.on{transform:none;opacity:1;pointer-events:auto;visibility:visible;transition:transform .32s cubic-bezier(.32,.72,0,1),opacity .18s}#fpk button{display:flex;align-items:center;gap:13px;width:100%;height:56px;padding:0 16px;border-radius:21px;font-size:17px;touch-action:none}#fpk button.h{background:color-mix(in srgb,var(--ink) 15%,transparent)}#fpk svg{width:23px;height:23px;color:var(--c)}:root.mono #fpk svg{color:var(--ink)}.pkon #sb,.pkon #tb,.pkon #rb{opacity:0;pointer-events:none}
+#fpk{position:absolute;right:12px;bottom:calc(84px + var(--nbl,0px));width:236px;border-radius:28px;padding:7px;z-index:9;transform-origin:88% 100%;transform:scale(.3);opacity:0;pointer-events:none;visibility:hidden;transition:transform .32s cubic-bezier(.32,.72,0,1),opacity .18s,visibility 0s .2s;background:color-mix(in srgb,var(--surface) 88%,transparent)}#fpk.on{transform:none;opacity:1;pointer-events:auto;visibility:visible;transition:transform .32s cubic-bezier(.32,.72,0,1),opacity .18s}#fpk button{display:flex;align-items:center;gap:13px;width:100%;height:56px;padding:0 16px;border-radius:21px;font-size:17px;touch-action:none}#fpk button.h{background:color-mix(in srgb,var(--ink) 15%,transparent)}#fpk svg{width:23px;height:23px;color:var(--c)}:root.mono #fpk svg{color:var(--ink)}.pkon #sb,.pkon #tb,.pkon #rb{opacity:0;pointer-events:none}
 /* 3 */
 #tabs{transition:right .42s cubic-bezier(.32,.72,0,1),grid-template-columns .42s cubic-bezier(.32,.72,0,1),opacity .35s;overflow:hidden}#tabs button{overflow:hidden;transition:opacity .2s}.tbs #tabs{right:calc(100% - 74px);grid-template-columns:var(--tc)}.tbs #tabs button:not([aria-current=page]){opacity:0}.tbs #tabs button span{opacity:0;height:0}.tbs #tabs button[aria-current=page]{justify-content:center;padding:0}.tbs #tabs .pill-ind{width:calc(100% - 10px);transform:none!important;transition:none}#tabs{min-height:62px}#tabs button{font-size:11px;letter-spacing:-.045em}#tabs button span{transition:opacity .2s}
 /* 7・11 */
@@ -3249,11 +3249,11 @@ html.ph .ov:not(:has(>.small,>.bare,>.mna,>.nk,>.hb,>.tm,>.mn,>.saifu,>.rcs))::a
 .tdh{padding:6px 4px 8px}.tdh h2{font-size:34px;margin:0;line-height:1.25;letter-spacing:-.02em}.tdh>p{margin:6px 0 0;color:var(--ink-2)}.tdh>button:not(.tdn){display:flex;align-items:center;gap:8px;min-height:44px;font-size:15.5px;color:var(--ink)}.tdh>button em{font-style:normal;color:var(--ink-2);font-size:13.5px;margin-left:4px}.tdn{display:block;text-align:left;margin-top:22px;width:100%}.tdn small{display:block;color:var(--accent);font-size:15px;font-weight:600}.tdn b{display:block;font-size:29px;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}.tdn>span{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:16px}.tdn .lv{font-size:14px;margin-top:6px}.tdn .lv .ico{width:18px;height:18px}.tdn strong{color:var(--ink)}.tdn0{margin:24px 0 0!important;font-size:19px;color:var(--ink)!important;font-weight:600}.tdl{position:relative;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 12%,transparent);margin:22px 0 6px}.tdl i{position:absolute;top:0;bottom:0;border-radius:4px}.tdl u{position:absolute;top:-5px;bottom:-5px;width:2.5px;margin-left:-1px;border-radius:2px;background:var(--ink)}.tdx{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2)}:root.mono .tdl i{background:var(--ink-2)!important}
 .c2{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1.8px var(--ink-3);display:grid;place-items:center;color:transparent;flex:none}.c2 .ico{width:15px;height:15px;stroke-width:3}.ck[aria-pressed=true] .c2{background:var(--accent);box-shadow:none;color:var(--accent-ink)}.ck[aria-pressed=true]>span{color:var(--ink-2)}.xr.ck+.xr.ck::before{left:55px}.tdo{width:100%;min-height:52px;border-radius:26px;margin-top:10px}
 /* レコード */
-#rb{position:absolute;right:19px;bottom:84px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;z-index:6;color:var(--ink);transition:opacity .25s,transform .35s cubic-bezier(.32,.72,0,1)}#rb .ico{width:25px;height:25px}#rb:active{transform:scale(.92)}html:not(.tjr) #rb{opacity:0;transform:translateY(16px) scale(.8);pointer-events:none}
+#rb{position:absolute;right:19px;bottom:calc(84px + var(--nbl,0px));width:48px;height:48px;border-radius:50%;display:grid;place-items:center;z-index:6;color:var(--ink);transition:opacity .25s,transform .35s cubic-bezier(.32,.72,0,1)}#rb .ico{width:25px;height:25px}#rb:active{transform:scale(.92)}html:not(.tjr) #rb{opacity:0;transform:translateY(16px) scale(.8);pointer-events:none}
 .sheet.rcs{display:flex;flex-direction:column;overflow:hidden}.rcn{display:flex;align-items:center}.rcn b{font-size:17px;min-width:72px;text-align:center}.rcn button{width:44px;height:44px;display:grid;place-items:center;color:var(--ink)}.rcn button:disabled{opacity:.22}.rcn .ico{width:19px;height:19px}.rcd{flex:none;height:min(100vw - 8px,54vh,470px);margin:2px -16px 0}.rcd canvas{width:100%;height:100%;display:block;touch-action:none;outline:0}.rcw{flex:1;min-height:0;overflow-y:auto;padding:14px 4px 10px}.rcw .h{display:flex;align-items:baseline;gap:10px}.rcw .h b{font-size:27px;letter-spacing:-.01em}.rcw .h small{color:var(--ink-2);font-size:15px}.rcw>button{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:12px 0;min-height:48px}.rcw>button+button{border-top:1px solid var(--line)}.rcw p{flex:1;margin:0;font-size:16.5px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.rcw p.n{color:var(--ink-2);padding:12px 0}.rcw img{width:64px;height:64px;border-radius:14px;object-fit:cover;flex:none}.rcw>button>.ico{width:17px;height:17px;color:var(--ink-3);flex:none;margin-top:6px}.rcw .w{color:var(--accent);align-items:center}.rcw .w>.ico{color:inherit;width:20px;height:20px;margin:0}
 @media(prefers-reduced-motion:reduce){#mnu,#fpk,#fdim,#tabs,#fab .ico,#rb{transition:none!important}.dotb,.flash{animation:none}}
 /* 点検で見つけた重なり */
-#jb{right:84px}#tb{bottom:89px}
+#jb{right:84px}#tb{bottom:calc(89px + var(--nbl,0px))}
 /* 14. 済みの習慣：明るい地に白い字をやめて、濃い字に */
 .hb-card.done,.hb-card.done .hb-st{color:#0d1719}.hb-card.done .hb-tx small{color:#0d1719cc}:root.mono .hb-card.done,:root.mono .hb-card.done .hb-st{color:var(--bg)}:root.mono .hb-card.done .hb-tx small{color:color-mix(in srgb,var(--bg) 75%,transparent)}
 @media(max-width:409px){.tl-head>.tl-title h1,.tl-head>.tl-title h1 .yr{font-size:26px!important}}
@@ -7602,8 +7602,9 @@ function nbState0() {
 function nbSync() {
   if (!NATIVE || !nbOn) return;
   cancelAnimationFrame(nbRaf);
-  nbRaf = requestAnimationFrame(() => { const D = DEVP(); if (!D) return; const s = nbState(), h = JSON.stringify(s); glKick(); orbitSync(D); if (h === nbHash) return; nbHash = h; D.tabbarSet(s).catch(() => {}); });
+  nbRaf = requestAnimationFrame(() => { const D = DEVP(); if (!D) return; const s = nbState(), h = JSON.stringify(s); glKick(); orbitSync(D); if (h === nbHash) return; nbHash = h; D.tabbarSet(s).then(r => nbLift(r, s)).catch(() => {}); });
 }
+function nbLift(r, s) { if (nbMode !== 'main' || s.hidden || !r || r.safe == null) return; document.documentElement.style.setProperty('--nbl', Math.max(0, Math.round(r.safe + (s.barLift || 0) - (hmNavOn() ? hmNavH() : 0))) + 'px'); }
 // the apps inside ひび手帳 talk to us with postMessage: they say hello, we say "use the iPhone's bar", they send their tabs
 function nbAppFrame(src) { for (const [k, sel] of Object.entries(NB_APPS)) { const f = [...document.querySelectorAll(sel)].find(x => x.contentWindow === src); if (f) return f; } return null; }
 // 独立したアプリ（Asterism・野球速報・凪）：上の帯を出さず、時計の下まで全部をそのアプリの画面にする。
@@ -7648,7 +7649,7 @@ async function nbStart() {
     await D.addListener('bar', () => { if (ACT.barBack) ACT.barBack(); });
     await D.addListener('glass', e => { const el = glFind(e.id); if (el) { (el.closest('button') || el).click(); haptic('light'); } });
     nbOn = true; nbHash = '';
-    const s = nbState(); await D.tabbarSet(s); nbHash = JSON.stringify(s);
+    const s = nbState(); nbLift(await D.tabbarSet(s), s); nbHash = JSON.stringify(s);
     document.documentElement.classList.add('nbar'); // hides the page's own bar and button
     new MutationObserver(nbSync).observe(document.body, { childList: true });
     new MutationObserver(nbSync).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
@@ -7779,7 +7780,7 @@ async function iosToggle(t) {
   if (!on && k === 'calRead') { IOS_EV = []; render(); }
   if (k === 'sheet') document.documentElement.classList.toggle('isheet', on);
   if (k === 'nativeUI') { NUI(); glHash = ''; glKick(); }
-  if (k === 'nativeBar') { if (on) nbStart(); else { nbOn = false; document.documentElement.classList.remove('nbar'); DEVP().tabbarSet({ hidden: true }).catch(() => {}); } }
+  if (k === 'nativeBar') { if (on) nbStart(); else { nbOn = false; document.documentElement.classList.remove('nbar'); document.documentElement.style.removeProperty('--nbl'); DEVP().tabbarSet({ hidden: true }).catch(() => {}); } }
   if (!on && k === 'calWrite') { try { const C = CALP(); const old = ((await C.listEventsInRange({ from: msOf(addDays(todayISO(), -30)), to: msOf(addDays(todayISO(), 200)) })).result || []).filter(x => x.calendarId === IOSL.calId).map(x => x.id); if (old.length) await C.deleteEventsById({ ids: old }); iosPut({ calHash: '' }); } catch (e) {} }
   rerenderSettings(); iosSync(true); haptic('light');
   return true;
@@ -15246,6 +15247,7 @@ const HIBI_CHANGES = [
   '家計簿は、金額を大きく、よく使う4つのカテゴリーをすぐ押せるようにしました',
   '書きかけの予定・やること・あとで・授業・習慣は、閉じても残ります。「続きを書く」で戻れます',
   '朝の「今日」の画面を作り直しました。次の予定、1日の帯、今日のうちにやることが、1枚で見られます',
+  'tadori：カレンダーのボタンを足しました。その日に通った道の形が小さく出て、日を押すと、その日の道のりをたどれます',
   '閉じるボタンはいつも左上に。小さすぎる文字・押しにくいボタン・薄い文字を直しました',
   'キーボード：消すキーを左へすべらせたときのバーを、Liquid Glassにしました。入力欄の縦のバーも一緒に動くので、どこから消えるかがわかります',
   '翻訳アプリ「kotozute」を足しました。ホーム画面から開けます。打つそばから、下に大きく訳が出ます。日本語を打てば、相手の言葉に変わります',
