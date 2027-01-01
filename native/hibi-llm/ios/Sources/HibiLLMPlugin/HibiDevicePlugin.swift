@@ -706,7 +706,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 if st.hidden { bar.later(HibiBarView.sinkTime + 0.04) { apply(false) } } // 沈みきったらすぐ（待ちを短く）
                 else { bar.later(nil); apply(true) } // 出たまま：動かして変える
             }
-            call.resolve(["ok": true])
+            call.resolve(["ok": true, "safe": Double(bar.safeBottom)])
         }
     }
 
