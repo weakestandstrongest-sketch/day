@@ -58,17 +58,20 @@ static float fdot(const float *a, const float *b, int n) {
 #endif
 }
 #if FAST
-/// 1度に16個ずつ掛けて足す命令（A13 から）。x は上7ビットと下7ビットに分けてあり、答えは dot と同じ
+/// 1度に16個ずつ掛けて足す命令（A13 から）。x は上7ビットと下7ビットに分けてあり、答えは dot と同じ。4行ずつまとめて、x を読む回数を減らす
 __attribute__((target("dotprod"))) static void rows(const Mat *m, const int8_t *hi, const int8_t *lo, float back, float *y) {
-    int n = m->cols;
-    for (int r = 0; r < m->rows; r++) {
-        const int8_t *w = m->w + (size_t)r * n; int32x4_t a = vdupq_n_s32(0), b = a, c = a, d = a;
-        for (int i = 0; i < n; i += 32) {
-            int8x16_t p = vld1q_s8(w + i), q = vld1q_s8(w + i + 16);
-            a = vdotq_s32(a, p, vld1q_s8(hi + i)); b = vdotq_s32(b, p, vld1q_s8(lo + i)); c = vdotq_s32(c, q, vld1q_s8(hi + i + 16)); d = vdotq_s32(d, q, vld1q_s8(lo + i + 16));
+    int n = m->cols, r = 0;
+    for (; r + 4 <= m->rows; r += 4) {
+        const int8_t *w = m->w + (size_t)r * n, *w1 = w + n, *w2 = w1 + n, *w3 = w2 + n; int32x4_t a = vdupq_n_s32(0), b = a, c = a, d = a, e = a, f = a, g = a, h = a;
+        for (int i = 0; i < n; i += 16) {
+            int8x16_t u = vld1q_s8(hi + i), l = vld1q_s8(lo + i), p = vld1q_s8(w + i), q = vld1q_s8(w1 + i), s = vld1q_s8(w2 + i), t = vld1q_s8(w3 + i);
+            a = vdotq_s32(a, p, u); b = vdotq_s32(b, q, u); c = vdotq_s32(c, s, u); d = vdotq_s32(d, t, u);
+            e = vdotq_s32(e, p, l); f = vdotq_s32(f, q, l); g = vdotq_s32(g, s, l); h = vdotq_s32(h, t, l);
         }
-        y[r] = (float)(vaddvq_s32(vaddq_s32(a, c)) * 128 + vaddvq_s32(vaddq_s32(b, d))) * m->s[r] * back;
+        int32x4_t up = vpaddq_s32(vpaddq_s32(a, b), vpaddq_s32(c, d)), dn = vpaddq_s32(vpaddq_s32(e, f), vpaddq_s32(g, h));
+        vst1q_f32(y + r, vmulq_n_f32(vmulq_f32(vcvtq_f32_s32(vaddq_s32(vshlq_n_s32(up, 7), dn)), vld1q_f32(m->s + r)), back));
     }
+    for (; r < m->rows; r++) { const int8_t *w = m->w + (size_t)r * n; int32_t o = 0; for (int i = 0; i < n; i++) o += w[i] * (hi[i] * 128 + lo[i]); y[r] = (float)o * m->s[r] * back; }
 }
 #if defined(__APPLE__)
 static int probe(int *v, size_t *n) { return sysctlbyname("hw.optional.arm.FEAT_DotProd", v, n, NULL, 0) == 0; }
