@@ -380,22 +380,23 @@ final class KeyboardController: UIInputViewController {
     private func key(_ a: KeyAct, _ s: String, _ n: Int) {
         guardText()
         let c = composer, was = cyc; cyc = nil
+        func abc(_ x: String, _ ks: [String]) { if ks.count > 1, "@#/_\"(&".contains(x) { c.typePlain(x) } else { c.typeAbc(x) } }
         switch a {
         case .char(let ks):
             sel = nil; c.fixes = config.eng != false; c.asIs = plainField || config.eng == false
             // 同じキーを続けて押したら、次の字に変える（か→き→く）。フリックや、間をあけたときは変えない
-            if config.multi != false, pad.page != .abc /* apple の pp を、pq にしない */, ks.count > 1, s == ks[0] {
+            if config.multi != false, ks.count > 1, pad.page == .abc ? s.lowercased() == ks[0] : s == ks[0] {
                 if let w = was, w.keys == ks, pad.beat.down - w.at < 0.6 {
                     let n = (w.n + 1) % w.list.count, x = w.list[n]
-                    if !c.turnLast(w.list[w.n], x) { c.backspace(); if pad.page == .kana || x.first?.isNumber == true { c.typeKana(x) } else { c.typePlain(x) } }
+                    if !c.turnLast(w.list[w.n], x) { c.backspace(); if pad.page == .kana || x.first?.isNumber == true { c.typeKana(x) } else if pad.page == .abc { abc(x, ks) } else { c.typePlain(x) } }
                     cyc = (ks, w.list, n, pad.beat.up); apply(); return
                 }
-                cyc = (ks, Self.rounds[s] ?? ks.filter { !$0.isEmpty }, 0, pad.beat.up)
+                let l = Self.rounds[s] ?? ks.filter { !$0.isEmpty }; cyc = (ks, s != ks[0] ? l.map { $0.uppercased() } : l, 0, pad.beat.up) // 大文字で始めたら、大文字のまま回る
             }
             switch pad.page {
             case .roman: c.typeRoman(s == "ー" ? "-" : s)
             case .kana: c.typeKana(s)
-            case .abc: if ks.count > 1, "@#/_\"(&".contains(s) { c.typePlain(s) } else { c.typeAbc(s) }
+            case .abc: abc(s, ks)
             default: if pad.home == .kana, s.first?.isNumber == true { c.typeKana(s) } else { c.typePlain(s) }
             }
             if pad.shift == 1 { pad.shift = 0 }

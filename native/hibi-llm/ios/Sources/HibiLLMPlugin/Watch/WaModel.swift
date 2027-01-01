@@ -43,6 +43,7 @@ struct WaItem: Codable, Hashable, Identifiable {
     }
     /// 「名前・3 日前・12:02」のような1行
     var line: String { [by, live ? "ライブ配信中" : when, dur].filter { !$0.isEmpty }.joined(separator: "・") }
+    var isTall: Bool { kind == "short" || kind == "video" && tall == true }
     /// たて長の動画を、ショートとして
     var asShort: WaItem { var s = self; s.kind = "short"; s.dur = ""; return s }
     /// 大きい絵から順に
@@ -62,6 +63,8 @@ struct WaPage: Codable {
     var loose: Int?
     var videos: [WaItem] { items.filter { $0.kind == "video" } }
     var shorts: [WaItem] { items.filter { $0.kind == "short" } }
+    /// たて長のもの（ショートの形にそろえて）
+    var tallOnes: [WaItem] { items.filter(\.isTall).map { $0.kind == "short" ? $0 : $0.asShort } }
     /// ミックス・再生リスト・投稿
     var others: [WaItem] { items.filter { $0.kind == "playlist" || $0.kind == "post" } }
 }
@@ -503,6 +506,18 @@ final class WaModel {
 
     func search(_ q: String) async throws -> WaPage { try await desk.ask(WaPage.self, "return await __wa.search(q, '')", ["q": q]) }
 
+    /// 検索のショートだけの列（YouTube の「種類：ショート」）。取れなければ空で、ふつうの結果に混ざっていたものだけを使う
+    func resultShorts(_ q: String) async {
+        guard !hideShorts else { return }
+        await row("?s|" + q) { var p = try await self.desk.ask(WaPage.self, "return await __wa.search(q, 'EgIQCQ==')", ["q": q]); if p.tallOnes.isEmpty { p = WaPage() }; return p }
+    }
+    /// 検索の結果を、上の列に出すショートと、下に並べるそのほかに分ける。ショートは nil のあいだ探している
+    func sorted(_ q: String) -> (shorts: [WaItem]?, rest: [WaItem]) {
+        let main = rows["?" + q] ?? WaPage(), rest = main.items.filter { !$0.isTall }
+        guard !hideShorts else { return ([], rest) }
+        guard let s = rows["?s|" + q] else { return (nil, rest) }
+        var have = Set<String>(); return ((s.tallOnes + main.tallOnes).filter { have.insert($0.id).inserted }, rest)
+    }
     func results(_ q: String) async { await row("?" + q) { try await self.search(q) } }
 
     /// 下まで来たので続きを。最初が検索なら検索の続き

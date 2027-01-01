@@ -722,6 +722,9 @@ html.calc-drag #calcShade{transition:none}
 .cc-top .cc-hb{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:var(--ink)}.cc-top .cc-hb .ico{width:22px;height:22px}
 .cc-top .cc-hb[aria-pressed="true"]{background:var(--surface-2);color:var(--accent-t,var(--accent))}
 .cc-top .cc-r{display:flex;align-items:center;gap:2px}
+/* ホーム画面からアプリとして開いたとき：下の「戻る」「ホーム」で閉じるので、× は出さない */
+html.ph-full :is(.al-top,.cc-top) .al-x{display:none}
+html.ph-full .cc-top .cc-r{margin-right:-5px}
 /* 履歴：時計のボタンで、画面とボタンの場所に入れかわる */
 .cc-hist{display:none;flex:1;min-height:0;flex-direction:column}
 .cc-pane.cc-showhist .cc-hist{display:flex}.cc-pane.cc-showhist .cc-screen,.cc-pane.cc-showhist .cc-keys{display:none}
@@ -15348,10 +15351,13 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v361';
+const APP_VER = 'hibi-v362';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.40.0';
+const HIBI_VERSION = '3.41.0';
 const HIBI_CHANGES = [
+  'キーボード：英語のフリックで、同じキーを続けて押すと a→b→c と変わるようにしました（日本語のフリックと同じ）。間をあけて押すと aa のように並びます',
+  'アラーム・計算機：ホーム画面から開いたとき、右上の × をなくしました。計算機の履歴のボタンは右端です',
+  'Fire：YouTube の検索で、ショートをいちばん上の横1列に分けました。横へ送ると続きも出ます。下は、ふつうの動画だけが並びます',
   'キーボード：英語の並びから数字の段をなくし、iPhone の英語キーボードと同じ4段・同じくらいの大きさにしました。左下は「123」と「あ」です。空白を2回押すと「. 」になります',
   'キーボード：英語のフリックと、ふつうの並びを切りかえるボタンを、候補の段の左端に移しました。英語フリックのキーからも数字をなくしました',
   'Fire：はしを2回タップして10秒とばすとき、白い光がゆっくり薄れて消えるようにしました。触ったところから、光の輪が広がります',
