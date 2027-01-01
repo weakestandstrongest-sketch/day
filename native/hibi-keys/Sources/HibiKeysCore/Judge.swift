@@ -16,12 +16,15 @@ final class Judge {
         if hlm_room(m) < Int32(need) { hlm_clear(m) }
         return walk(0, ctx)?.node ?? -1
     }
-    /// node のあとに t が続く当てやすさ
-    func walk(_ node: Int32, _ t: String) -> (node: Int32, lp: Float)? {
+    /// node のあとに t が続く当てやすさ。floor を下回ると分かったら、そこでやめる
+    func walk(_ node: Int32, _ t: String, floor: Float = -.infinity) -> (node: Int32, lp: Float)? {
         var n = node, s: Float = 0, p: Float = 0
-        for u in t.unicodeScalars { n = hlm_step(m, n, u.value, &p); if n < 0 { return nil }; s += p }
+        for u in t.unicodeScalars { if s < floor { return nil }; n = hlm_step(m, n, u.value, &p); if n < 0 { return nil }; s += p }
         return (n, s)
     }
+    /// 最初の1字だけの当てやすさ
+    func first(_ node: Int32, _ t: String) -> Float { var p: Float = 0; guard let u = t.unicodeScalars.first, hlm_step(m, node, u.value, &p) >= 0 else { return -99 }; return p }
+    var used: Int { Int(hlm_count(m)) }
     /// ここで語が終わっていそうか（すぐあとに、句読点や助詞が来る見こみ）
     func closes(_ node: Int32) -> Float {
         var s: Float = 0, p: Float = 0
