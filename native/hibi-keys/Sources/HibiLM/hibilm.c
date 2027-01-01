@@ -11,6 +11,10 @@
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <sys/sysctl.h>
+#define FAST 1
+#endif
 
 enum { D = 512, LAYERS = 6, HEADS = 8, HD = 64, KV = 2, KD = KV * HD, TAIL = 64, HEADV = 3072, TAILV = 4387, VOCAB = HEADV + TAILV, OFF = 5, BOS = 2, UNK = 1, FFM = 640, SLOTS = 640, NODES = 12000, DEEP = 160 };
 
@@ -50,11 +54,29 @@ static float fdot(const float *a, const float *b, int n) {
     return o;
 #endif
 }
+#if FAST
+/// 1度に16個ずつ掛けて足す命令（A13 から）。x は上7ビットと下7ビットに分けてあり、答えは dot と同じ
+__attribute__((target("dotprod"))) static void rows(const Mat *m, const int8_t *hi, const int8_t *lo, float back, float *y) {
+    int n = m->cols;
+    for (int r = 0; r < m->rows; r++) {
+        const int8_t *w = m->w + (size_t)r * n; int32x4_t a = vdupq_n_s32(0), b = a, c = a, d = a;
+        for (int i = 0; i < n; i += 32) {
+            int8x16_t p = vld1q_s8(w + i), q = vld1q_s8(w + i + 16);
+            a = vdotq_s32(a, p, vld1q_s8(hi + i)); b = vdotq_s32(b, p, vld1q_s8(lo + i)); c = vdotq_s32(c, q, vld1q_s8(hi + i + 16)); d = vdotq_s32(d, q, vld1q_s8(lo + i + 16));
+        }
+        y[r] = (float)(vaddvq_s32(vaddq_s32(a, c)) * 128 + vaddvq_s32(vaddq_s32(b, d))) * m->s[r] * back;
+    }
+}
+static int quick(void) { static int q = -1; if (q < 0) { int v = 0; size_t n = sizeof v; q = sysctlbyname("hw.optional.arm.FEAT_DotProd", &v, &n, NULL, 0) == 0 && v; } return q; }
+#endif
 /// y = W x（重みは8ビット、x は計算のときだけ14ビットに丸める）
 static void mul(const Mat *m, const float *x, float *y) {
     float top = 1e-9f; for (int i = 0; i < m->cols; i++) { float a = fabsf(x[i]); if (a > top) top = a; }
     int16_t q[FFM]; float u = 8191.f / top, back = top / 8191.f;
     for (int i = 0; i < m->cols; i++) { float a = x[i] * u; q[i] = (int16_t)(a < 0 ? a - 0.5f : a + 0.5f); }
+#if FAST
+    if (quick()) { int8_t hi[FFM], lo[FFM]; for (int i = 0; i < m->cols; i++) { int a = (q[i] + 64) >> 7; hi[i] = (int8_t)a; lo[i] = (int8_t)(q[i] - a * 128); } rows(m, hi, lo, back, y); return; }
+#endif
     for (int r = 0; r < m->rows; r++) y[r] = (float)dot(m->w + (size_t)r * m->cols, q, m->cols) * m->s[r] * back;
 }
 static void rms(const float *x, const float *w, float *y) { float s = fdot(x, x, D) / D, r = 1.f / sqrtf(s + 1e-6f); for (int i = 0; i < D; i++) y[i] = x[i] * r * w[i]; }
