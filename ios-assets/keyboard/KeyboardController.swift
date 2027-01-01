@@ -138,7 +138,7 @@ final class KeyboardController: UIInputViewController {
         if config.touch == false { pad.finger = nil } else if pad.finger == nil { pad.finger = own.data(forKey: "finger").flatMap { try? JSONDecoder().decode(Finger.self, from: $0) } ?? Finger() }
         if let t = config.reset, t != own.string(forKey: "unfinger") { own.set(t, forKey: "unfinger"); own.removeObject(forKey: "finger"); if pad.finger != nil { pad.finger = Finger() } }
         photo.image = config.photo == true ? picture() : nil
-        pad.home = config.layout == "qwerty" ? .roman : .kana; fit()
+        pad.home = config.layout == "qwerty" ? .roman : .kana; pad.abcFlick = own.bool(forKey: "abcFlick"); fit()
         panel.phrases = config.phrases ?? []
         hap = config.buzz != false && hasFullAccess ? UIImpactFeedbackGenerator(style: .light) : nil
         paint()
@@ -214,7 +214,7 @@ final class KeyboardController: UIInputViewController {
         case .abc:
             guard !plainField else { return nil }
             if guessed?.word != x.word || guessed?.before != x.before { guessed = (x.word, x.before, c.english.letters(x.word, x.before)) }
-            guard let m = guessed?.m, !m.isEmpty, let l = k.first?.lowercased().first else { return nil }; return [log(max(m[l] ?? 0, 1e-4))]
+            guard let m = guessed?.m, !m.isEmpty, k.first?.isEmpty == false else { return nil }; return k.map { t in t.lowercased().first.map { log(max(m[$0] ?? 0, 1e-4)) } ?? -30 }
         default: return nil
         }
     }
@@ -377,7 +377,7 @@ final class KeyboardController: UIInputViewController {
         case .char(let ks):
             sel = nil; c.fixes = config.eng != false; c.asIs = plainField || config.eng == false
             // 同じキーを続けて押したら、次の字に変える（か→き→く）。フリックや、間をあけたときは変えない
-            if config.multi != false, ks.count > 1, s == ks[0] {
+            if config.multi != false, pad.page != .abc /* apple の pp を、pq にしない */, ks.count > 1, s == ks[0] {
                 if let w = was, w.keys == ks, pad.beat.down - w.at < 0.6 {
                     let n = (w.n + 1) % w.list.count, x = w.list[n]
                     if !c.turnLast(w.list[w.n], x) { c.backspace(); if pad.page == .kana || x.first?.isNumber == true { c.typeKana(x) } else { c.typePlain(x) } }
@@ -388,7 +388,7 @@ final class KeyboardController: UIInputViewController {
             switch pad.page {
             case .roman: c.typeRoman(s == "ー" ? "-" : s)
             case .kana: c.typeKana(s)
-            case .abc: c.typeAbc(s)
+            case .abc: if ks.count > 1, "@#/_\"(&".contains(s) { c.typePlain(s) } else { c.typeAbc(s) }
             default: if pad.home == .kana, s.first?.isNumber == true { c.typeKana(s) } else { c.typePlain(s) }
             }
             if pad.shift == 1 { pad.shift = 0 }
@@ -409,6 +409,8 @@ final class KeyboardController: UIInputViewController {
         case .pick(let i): choose(i)
         case .edit(let i): edit(i)
         case .page(let p): pad.shift = 0; lifted = false; pad.page = p; box.setNeedsLayout(); lift()
+        case .form: // 選んだ形は覚えておき、次に ABC を押したときも同じ形で出す
+            pad.abcFlick.toggle(); UserDefaults.standard.set(pad.abcFlick, forKey: "abcFlick"); box.setNeedsLayout()
         case .panel:
             let d = Extras.plans("よてい", config.plans ?? []); panel.plans = d; open(list: false); panel.isHidden = false; pad.isHidden = true; panel.draw()
         }

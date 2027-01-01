@@ -4,6 +4,7 @@ import HibiKeysCore
 enum KeyAct: Equatable {
     case char([String])            // 中・左・上・右・下
     case del, space, enter, daku, shift, cursor, globe, panel
+    case form                                // 英語の並びを、ふつうとフリックで切りかえる
     case page(Page)
     case put(String), edit(Int), pick(Int)   // 横の欄：そのまま入れる・編集・候補
 }
@@ -95,6 +96,9 @@ final class KeyPad: UIView {
     var enterName = "改行" { didSet { if enterName != oldValue { relabel() } } }
     var enterBlue = false { didSet { if enterBlue != oldValue { paint() } } }
     var home: Page = .kana
+    /// 英語（ABC）もフリックで打つ
+    var abcFlick = false { didSet { if abcFlick != oldValue, page == .abc { build() } } }
+    private var flickAbc: Bool { abcFlick && page == .abc }
     var shape = Shape() { didSet { if shape != oldValue { build() } } }
     /// 横の欄に出す候補
     var picks: [String] = [] { didSet { if shape.side == "pick", picks != oldValue { relabel() } } }
@@ -151,6 +155,17 @@ final class KeyPad: UIView {
         let panel = Key(act: .panel, label: "", symbol: "face.smiling", side: true)
         let del = Key(act: .del, label: "", symbol: "delete.left", side: true), enter = Key(act: .enter, label: enterName, side: true, fn: true)
         switch page {
+        case .abc where abcFlick:
+            let w: CGFloat = 0.2, h: CGFloat = 0.25
+            let left = [Key(act: .form, label: "", symbol: "keyboard", side: true), Key(act: .page(home), label: "あいう", side: true), Key(act: .page(home == .kana ? .digits : .sym), label: "☆123", side: true), showGlobe ? cur : panel]
+            for (i, k) in left.enumerated() { put(k, 0, h * CGFloat(i), w, h) }
+            // 下へのフリックは数字
+            for (i, s) in ["@#/_1", "abc＿2", "def＿3", "ghi＿4", "jkl＿5", "mno＿6", "pqrs7", "tuv＿8", "wxyz9"].enumerated() {
+                var k = flick(s); k.label = s.dropLast().filter { $0 != "＿" }; k.sub = String(s.last!); k.size = 19; put(k, w * CGFloat(1 + i % 3), h * CGFloat(i / 3), w, h)
+            }
+            put(Key(act: .shift, label: "", symbol: "shift", side: true), w, h * 3, w, h)
+            for (i, s) in ["'\"()&", ".,?!0"].enumerated() { var k = flick(s); k.label = String(s.dropLast()); k.sub = String(s.last!); k.size = 19; put(k, w * CGFloat(2 + i), h * 3, w, h) }
+            put(del, w * 4, 0, w, h); put(Key(act: .space, label: "空白", side: true, fn: true), w * 4, h, w, h); put(enter, w * 4, h * 2, w, h * 2); addSide(&o)
         case .kana, .digits:
             let w: CGFloat = 0.2, h: CGFloat = 0.25, kana = page == .kana
             let left = [kana ? Key(act: .page(.digits), label: "☆123", side: true) : Key(act: .page(.kana), label: "あいう", side: true), Key(act: .page(.abc), label: "ABC", side: true), panel, cur]
@@ -175,7 +190,8 @@ final class KeyPad: UIView {
             let rows: [[String]] = lines.map { l in l.map { String($0) } }
             let h: CGFloat = 0.2, u: CGFloat = 0.1
             for (r, row) in rows.enumerated() where r < 3 {
-                let x0 = (1 - u * CGFloat(row.count)) / 2
+                let head = page == .abc && r == 0, u = head ? 0.087 : u, x0 = head ? 0.13 : (1 - u * CGFloat(row.count)) / 2
+                if head { put(Key(act: .form, label: "", symbol: "square.grid.3x3", side: true), 0, 0, 0.13, h) } // 左上：英語もフリックにする
                 for (i, s) in row.enumerated() { put(Key(act: .char([s]), label: s, side: letters && r == 0), x0 + u * CGFloat(i), h * CGFloat(r), u, h) }
             }
             for (i, s) in rows[3].enumerated() { put(Key(act: .char([s]), label: s), 0.15 + u * CGFloat(i), h * 3, u, h) }
@@ -215,18 +231,18 @@ final class KeyPad: UIView {
         keys = layoutKeys(); caps = keys.map { _ in Cap() }; caps.forEach { insertSubview($0, at: 0) }
         relabel(); setNeedsLayout()
     }
-    private var wide: Bool { page == .kana || page == .digits }
+    private var wide: Bool { page == .kana || page == .digits || flickAbc }
     private func relabel() {
         for (k, c) in zip(keys, caps) {
             var t = k.label
-            if case .char(let a) = k.act, shift > 0, a[0].count == 1, a[0].first!.isASCII { t = a[0].uppercased() }
+            if case .char(let a) = k.act, shift > 0, a[0].count == 1, a[0].first!.isASCII { t = k.label.uppercased() }
             if k.act == .enter { t = enterName }
             if case .pick(let n) = k.act { t = n < picks.count ? picks[n] : ""; c.isHidden = t.isEmpty }
             c.label.text = k.symbol == nil ? t : ""; c.sub.text = k.sub
             let z = shape.text; c.label.font = k.size.map { look.font($0 * z) } ?? (k.side && !(k.label.count == 1) ? look.font(15 * z, .medium) : look.font((wide ? 24 : 22) * z))
             if case .put = k.act, !k.bare { c.label.numberOfLines = 2 }
             c.sub.font = look.font(10 * z, .medium)
-            c.isAccessibilityElement = true; c.accessibilityTraits = .keyboardKey; c.accessibilityLabel = k.symbol == nil ? t : ["delete.left": "消す", "face.smiling": "絵文字", "globe": "次のキーボード", "shift": "シフト"][k.symbol!] ?? "カーソル"
+            c.isAccessibilityElement = true; c.accessibilityTraits = .keyboardKey; c.accessibilityLabel = k.symbol == nil ? t : ["delete.left": "消す", "face.smiling": "絵文字", "globe": "次のキーボード", "shift": "シフト", "keyboard": "英語をキーボードの並びに", "square.grid.3x3": "英語をフリックに"][k.symbol!] ?? "カーソル"
             let name = k.act == .shift ? (shift == 2 ? "capslock.fill" : shift == 1 ? "shift.fill" : "shift") : k.symbol
             c.icon.image = name.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)) }
         }
@@ -255,7 +271,7 @@ final class KeyPad: UIView {
 
     // ---- 指のくせ
     private func name(_ k: Key) -> String { if case .char(let a) = k.act { return a[0] }; return "" }
-    private var spot: String { "\(page)|\(place)|\(shape.side == "none" ? "" : shape.left ? "l" : "r")\(Int(shape.w * 20))" }
+    private var spot: String { "\(page)\(flickAbc ? "f" : "")|\(place)|\(shape.side == "none" ? "" : shape.left ? "l" : "r")\(Int(shape.w * 20))" }
     /// どのキーのつもりか。字のキーどうしの境目だけ、くせと、次に来そうな字で決める
     private func aim(_ p: CGPoint) -> Int? {
         guard let i = find(p), let f = finger, case .char = keys[i].act else { return find(p) }
@@ -434,7 +450,7 @@ final class KeyPad: UIView {
         guard case .char(let a) = keys[h.i].act else { return }
         bubble.isHidden = true
         let r = rect(h.i).insetBy(dx: 3, dy: 3), off = [CGPoint.zero, CGPoint(x: -1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1)]
-        for i in 0..<5 { let l = cross[i]; l.isHidden = i >= a.count || a[i].isEmpty; if l.isHidden { continue }; l.text = a[i]; l.frame = r.offsetBy(dx: off[i].x * (r.width + 2), dy: off[i].y * (r.height + 2)); bringSubviewToFront(l) }
+        for i in 0..<5 { let l = cross[i]; l.isHidden = i >= a.count || a[i].isEmpty; if l.isHidden { continue }; l.text = shift > 0 && a[i].first!.isASCII ? a[i].uppercased() : a[i]; l.frame = r.offsetBy(dx: off[i].x * (r.width + 2), dy: off[i].y * (r.height + 2)); bringSubviewToFront(l) }
         mark(h)
     }
     private func mark(_ h: Hold) { for (i, l) in cross.enumerated() { l.backgroundColor = i == h.dir ? look.accent : look.pop; l.textColor = i == h.dir ? look.accentInk : look.popInk } }
