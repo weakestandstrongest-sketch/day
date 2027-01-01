@@ -1,6 +1,6 @@
 name: Keyboard speed
 on: { push: { branches: [claude/keyboard-speed] } }
-concurrency: { group: keysspeed, cancel-in-progress: true }
+concurrency: { group: "keysspeed-${{ github.sha }}", cancel-in-progress: false }
 permissions: { contents: read }
 jobs:
   c:
