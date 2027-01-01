@@ -1,51 +1,15 @@
-# キーボードを iPhone のシミュレーターで打ってみる
-name: Keyboard UI test
-on:
-  push:
-    branches: [claude/keyboard-ui]
-concurrency: { group: keysui, cancel-in-progress: true }
+name: Keyboard speed
+on: { push: { branches: [claude/keyboard-speed] } }
+concurrency: { group: keysspeed, cancel-in-progress: true }
 permissions: { contents: read }
 jobs:
-  ui:
-    runs-on: macos-26
-    timeout-minutes: 45
+  c:
+    runs-on: macos-15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: Build
-        run: |
-          set -euo pipefail
-          python3 scripts/make-kana-lm.py
-          which xcodegen || brew install -q xcodegen
-          mkdir -p K/app K/keyboard K/tests /tmp/key
-          cp ios-assets/keyboard/*.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/HibiShared.swift K/keyboard/; cp ios-assets/keyboard/Info.plist K/; cp ios-assets/hibi-keys.entitlements K/group.entitlements
-          sed -i '' 's/^final class KeyboardController: UIInputViewController {/&\
-              static var testPhoto: UIImage?/; s/^        photo.image = .*/&; if let t = Self.testPhoto { photo.image = t }/' K/keyboard/KeyboardController.swift
-          cp scripts/keys-test/App.swift K/app/; cp scripts/keys-test/UITests.swift K/tests/; cp scripts/keys-test/project.yml K/
-          cd K; xcodegen -q
-          D=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
-          x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
-          echo "D=$D" >> $GITHUB_ENV
-          xcrun simctl boot $D || true
-          xcodebuild build-for-testing -project KeyUI.xcodeproj -scheme KeyUI -destination "id=$D" -derivedDataPath dd -skipPackagePluginValidation > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -30 build.log; exit 1; }
-          grep -E "warning:.*keyboard" build.log | sort -u | head -20 || true
-      - name: Run
-        run: |
-          cd K; xcrun simctl bootstatus $D -b > /dev/null; ok=0
-          for i in $(seq 1 30); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
-          go() { xcodebuild test-without-building -project KeyUI.xcodeproj -scheme KeyUI -destination "id=$D" -derivedDataPath dd $(for t in $*; do echo -only-testing:KeyUITests/KeyUITests/$t; done) >> test.log 2>&1 || true; }
-          go testFlick testBoundary testRoman testSkin
-          # 本物のキーボードとして：入っているキーボードを、これだけにする
-          xcrun simctl spawn $D defaults write -g AppleKeyboards -array test.key.ui.keys
-          xcrun simctl spawn $D defaults write -g AppleKeyboardsExpanded -int 1
-          ( for i in $(seq 1 60); do sleep 3; for q in $(pgrep -f HibiKeys.appex); do footprint -p $q 2>/dev/null | grep -iE "footprint" | head -2 | sed "s/^/ext $i /"; ps -o rss= -p $q | sed "s/^/ext $i rss /"; done; done ) > /tmp/ext.txt 2>&1 &
-          go testReal testShared testPinch testCaret
-          grep -E "error:|Test Case|crash|Fatal" test.log | head -30
-          sed 's/^/TEST /' /tmp/key/log.txt || true
-          sort -u /tmp/ext.txt | head -60 | sed 's/^/TEST /' || true
-          for f in ~/Library/Logs/DiagnosticReports/{KeyUI,HibiKeys}*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
-          for f in /tmp/key/*.png; do
-            sips -s format jpeg -s formatOptions 60 --resampleWidth 420 "$f" --out s.jpg >/dev/null
-            echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
-          done
+      - run: |
+          cd scripts/lm-speed; python3 gen.py; S=../../native/hibi-keys/Sources/HibiLM; sysctl hw.optional.arm.FEAT_DotProd hw.optional.arm.FEAT_I8MM hw.l2cachesize machdep.cpu.brand_string || true
+          clang -O3 -I$S/include b.c $S/hibilm.c -o b; for i in 1 2 3; do ./b | sed 's/^/LM fast /'; done
+          sed 's/define FAST 1/define FAST 0/' $S/hibilm.c > slow.c; clang -O3 -I$S/include b.c slow.c -o s; for i in 1 2 3; do ./s | sed 's/^/LM slow /'; done
+          clang -O3 -g -fno-inline -I$S/include -DN=40000 b.c $S/hibilm.c -o p; (for i in $(seq 60); do ./p >/dev/null; done) & sleep 1; for i in 1 2 3; do sample p 2 2>/dev/null | grep -A14 "Sort by top" ; done || true
