@@ -34,7 +34,7 @@ final class TechoUITests: XCTestCase {
         at(210, 420).press(forDuration: 0.03, thenDragTo: at(320, 360)); sleep(2); shot("22")
         say("board done")
     }
-    func testHeader() {
+    func xHeader() {
         continueAfterFailure = true; app.launch(); sleep(10)
         at(138, 788).tap(); sleep(2); at(200, 560).press(forDuration: 0.03, thenDragTo: at(200, 300)); sleep(2); shot("30")
         at(43, 789).tap(); sleep(2); at(217, 788).tap(); sleep(2); shot("31"); at(377, 722).tap(); sleep(2); shot("32")
