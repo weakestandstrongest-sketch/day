@@ -11,10 +11,12 @@ let package = Package(
         .package(url: "https://github.com/azooKey/AzooKeyKanaKanjiConverter", revision: "6da817432df43103904332a237a424a1ff015d14")
     ],
     targets: [
+        // 前の文を見て候補を並べ直す、小さな言語モデルの計算
+        .target(name: "HibiLM", cSettings: [.unsafeFlags(["-O3"])]),
         .target(
             name: "HibiKeysCore",
-            dependencies: [.product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter")],
-            resources: [.copy("Resources/english.txt"), .copy("Resources/english-us.txt"), .copy("Resources/english-uk.txt")],
+            dependencies: [.product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"), "HibiLM"],
+            resources: [.copy("Resources/english.txt"), .copy("Resources/english-us.txt"), .copy("Resources/english-uk.txt"), .copy("Resources/model")],
             swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "HibiKeysCoreTests", dependencies: ["HibiKeysCore"], swiftSettings: [.swiftLanguageMode(.v5)])
     ]

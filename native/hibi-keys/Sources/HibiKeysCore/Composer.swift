@@ -48,6 +48,10 @@ public final class Composer {
     /// まちがえたつづりを、空白で直すか／アドレスなど、打ったままにする欄か
     public var fixes = true, asIs = false
 
+    /// 打ちはじめるときの、カーソルより前の文（変換のときに見るだけで、どこにも残さない）
+    public var ahead: () -> String = { "" }
+    private var lead = ""
+
     public init(memory: URL?) { learns = memory != nil; kanji = Kanji(memory: memory) }
 
     public var segs: [Seg] { done + liveSegs + after }
@@ -144,6 +148,8 @@ public final class Composer {
     private func atoms() -> [Atom] { solid + mixer.split(raw) }
 
     private func rebuild() {
+        if done.isEmpty, liveSegs.isEmpty { lead = String(ahead().suffix(Judge.back * 2)) }
+        let gone = lead + done.map(\.text).joined()
         var out: [Seg] = [], run = "", runRaw = ""; guesses = []; tail = ""
         func flush(_ last: Bool) {
             guard !run.isEmpty else { return }
@@ -151,7 +157,7 @@ public final class Composer {
             var k = run; var rest = ""
             if last { while let c = k.last, c.isASCII, c.isLetter { rest = String(c) + rest; k.removeLast() } }
             if !k.isEmpty {
-                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ")
+                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ", before: Judge.context(gone + out.map(\.text).joined()))
                 out += r.clauses.map { liked($0) }
                 if last, rest.isEmpty { guesses = habit.sort(r.more.filter { $0.text != r.clauses.map(\.text).joined() }); tail = k }
                 if out.last?.latin == false { out[out.count - 1].raw = runRaw }
@@ -213,7 +219,8 @@ public final class Composer {
             for t in [r, r.capitalized, r.uppercased()] where !o.contains(Pick(t)) { o.append(Pick(t)) }
             return o
         }
-        var o = habit.sort(kanji.options(s.kana), keep: [s.kana, s.kana.kata])
+        let front = Judge.context(lead + segs[..<i].map(\.text).joined())
+        var o = habit.sort(kanji.order(kanji.options(s.kana), s.kana, before: front, after: segs[(i + 1)...].prefix(3).map(\.text).joined()), keep: [s.kana, s.kana.kata])
         if !o.contains(Pick(s.text)) { o.insert(Pick(s.text, s.from), at: 0) }
         let ex = Extras.dates(s.kana, now: now()) + Extras.plans(s.kana, plans, now: now())
         o.insert(contentsOf: ex.map { Pick($0) }, at: min(1, o.count))
@@ -293,7 +300,7 @@ public final class Composer {
         if i == nil { liveSegs = []; solid = []; raw = ""; tail = ""; guesses = [] } else { rebuild() }
         if i == nil { trim() }
     }
-    private func trim() { if done.count > keep { learn(done.prefix(done.count - keep)); dropped += done.prefix(done.count - keep).map(\.text).joined(); done.removeFirst(done.count - keep) } }
+    private func trim() { if done.count > keep { learn(done.prefix(done.count - keep)); let t = done.prefix(done.count - keep).map(\.text).joined(); dropped += t; lead = String((lead + t).suffix(Judge.back * 2)); done.removeFirst(done.count - keep) } }
     private var dropped = ""
     /// 直せなくなった（前のほうの）字
     public func takeDropped() -> String { defer { dropped = "" }; return dropped }
@@ -308,6 +315,6 @@ public final class Composer {
     /// ここまでで一区切り（場所を動かした・送った・閉じた）
     public func settle() {
         for s in done where s.abc && s.text == s.kana && !asIs && !english.knows(s.text) && s.text.allSatisfy({ $0.isLetter || $0 == "'" }) { wrote(s.text, 1) }
-        learn(done + liveSegs + after); done = []; after = []; dropped = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
+        learn(done + liveSegs + after); done = []; after = []; dropped = ""; lead = ""; liveSegs = []; solid = []; raw = ""; tail = ""; guesses = []
     }
 }

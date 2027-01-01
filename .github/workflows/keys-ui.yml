@@ -14,6 +14,7 @@ jobs:
       - name: Build
         run: |
           set -euo pipefail
+          python3 scripts/make-kana-lm.py
           which xcodegen || brew install -q xcodegen
           mkdir -p K/app K/keyboard K/tests /tmp/key
           cp ios-assets/keyboard/*.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/HibiShared.swift K/keyboard/; cp ios-assets/keyboard/Info.plist K/; cp ios-assets/hibi-keys.entitlements K/group.entitlements

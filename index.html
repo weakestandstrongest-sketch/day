@@ -5737,7 +5737,7 @@ function keysHTML() {
     <button class="btn" data-act="kyPhAdd">追加する</button></div></div>
   <div class="set-sec"><h4>使いかた</h4><div class="set-list"><ul class="ky-ul"><li>打った字は、確定しなくてもそのまま本文に入ります。</li><li>消すキーを押したまま左へすべらせると、消す範囲を選べます。右へ戻して離せば、何も消えません。</li><li>上に並ぶ語を押すと、漢字を選び直せます。カーソルもその語の終わりに移り、そこから打てます。もう一度押すと、いちばん後ろに戻ります。</li><li>語のあいだの線を左右に動かすと、区切りが変わります。</li><li>語を長押しすると、押した場所で2つに分かれます。</li><li>「空白」を長押しすると、指の動きに合わせてカーソルが動きます。改行した文なら、上下にも動かせます。</li><li>「あした」「らいしゅうのもくようび」で日付、「いま」で時刻が候補に出ます。</li><li>ローマ字の並びなら、英語はそのまま打てます（mainnimergesuru → mainにmergeする）。</li></ul></div></div>
   <div class="set-sec"><h4>覚えたこと</h4><div class="set-list"><button class="btn ghost" data-act="kyForget">覚えた変換を消す</button><button class="btn ghost" data-act="kyUnfinger">覚えた指のくせを消す</button>
-    <details class="ver-log"><summary>使っているもの</summary><p class="note">変換エンジン：AzooKeyKanaKanjiConverter（MIT License, © 2023 Miwa / Ensan）<br>変換の辞書：azooKey_dictionary_storage（Apache License 2.0, © 2024 Miwa / ensan）<br>英単語：SCOWL（© 2000-2018 Kevin Atkinson）、symspellpy（MIT License, © mmb L）、Google Books Ngram（CC BY 3.0）<br>かなの並びの統計：wordfreq（CC BY-SA 4.0, © Robyn Speer）</p></details></div></div>`;
+    <details class="ver-log"><summary>使っているもの</summary><p class="note">変換エンジン：AzooKeyKanaKanjiConverter（MIT License, © 2023 Miwa / Ensan）<br>変換の辞書：azooKey_dictionary_storage（Apache License 2.0, © 2024 Miwa / ensan）<br>英単語：SCOWL（© 2000-2018 Kevin Atkinson）、symspellpy（MIT License, © mmb L）、Google Books Ngram（CC BY 3.0）<br>前の文に合わせた並べ直し：mitsume-v1-nano（Apache License 2.0, © sizumita。言語モデルの部分を8ビットに変えたもの）<br>かなの並びの統計：wordfreq（CC BY-SA 4.0, © Robyn Speer）</p></details></div></div>`;
 }
 /* ---- キーボードの練習 ----
    本物のキーボードは、打った字をその場で漢字に変えるので、読みの速さと打ちまちがいは測れない。

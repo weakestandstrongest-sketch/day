@@ -100,6 +100,7 @@ final class KeyboardController: UIInputViewController {
     private func makeComposer() -> Composer {
         let lib = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?.appendingPathComponent("keys-memory", isDirectory: true)
         let c = Composer(memory: config.learn == false ? nil : lib); c.kanji.setWords(config.words ?? []); c.plans = config.plans ?? []
+        c.ahead = { [weak self] in guard let self, self.shown.isEmpty else { return "" }; return self.textDocumentProxy.documentContextBeforeInput ?? "" } // 前の文に合わせて変換する
         c.mixer.taught = Set(UserDefaults.standard.stringArray(forKey: "taught") ?? [])
         if let d = UserDefaults.standard.data(forKey: "habit"), let h = try? JSONDecoder().decode(Habit.self, from: d) { c.habit = h; c.habitChanged = false }
         return c
