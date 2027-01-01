@@ -134,14 +134,13 @@ final class KeyPad: UIView {
     private(set) var beat = (down: TimeInterval(0), up: TimeInterval(0))
     private var count = 0
     private var holds: [UITouch: Hold] = [:]
-    private let bubble = UILabel()
-    private var cross: [UILabel] = []
+    private let bubble = Drop()
+    private var cross: [Drop] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame); isMultipleTouchEnabled = true
-        bubble.textAlignment = .center; bubble.layer.cornerRadius = 12; bubble.layer.cornerCurve = .continuous; bubble.clipsToBounds = true; bubble.isHidden = true; bubble.font = .systemFont(ofSize: 28)
         addSubview(bubble)
-        for _ in 0..<5 { let l = UILabel(); l.textAlignment = .center; l.font = .systemFont(ofSize: 21, weight: .medium); l.layer.cornerRadius = 10; l.layer.cornerCurve = .continuous; l.clipsToBounds = true; l.isHidden = true; addSubview(l); cross.append(l) }
+        for _ in 0..<5 { let l = Drop(); addSubview(l); cross.append(l) }
         rail.isHidden = true; addSubview(rail); build()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -255,8 +254,7 @@ final class KeyPad: UIView {
             c.backgroundColor = on ? look.down : own ? look.fn : blue ? look.accent : k.bare ? .clear : k.side ? look.side : look.key
             c.label.textColor = own ? look.fnInk : blue ? look.accentInk : k.side ? look.sideInk : look.cap; c.sub.textColor = look.capDim; c.icon.tintColor = k.side ? look.sideInk : look.cap; c.layer.borderColor = k.bare ? UIColor.clear.cgColor : look.edge.cgColor
         }
-        bubble.backgroundColor = look.pop; bubble.textColor = look.popInk; bubble.font = look.font(28)
-        for l in cross { l.backgroundColor = look.pop; l.textColor = look.popInk; l.font = look.font(21, .medium) }
+        bubble.label.font = look.font(28); for l in cross { l.label.font = look.font(22, .medium) }
     }
     private func rect(_ i: Int) -> CGRect { let f = keys[i].frame, b = bounds; return CGRect(x: f.minX * b.width, y: f.minY * b.height, width: f.width * b.width, height: f.height * b.height) }
     override func layoutSubviews() { super.layoutSubviews(); for (i, c) in caps.enumerated() { c.frame = rect(i).insetBy(dx: wide ? 3 : 2.5, dy: wide ? 3 : 3.5); c.layer.cornerRadius = look.round(c.frame.size) } }
@@ -443,17 +441,19 @@ final class KeyPad: UIView {
         guard case .char(let a) = keys[h.i].act, let s = value(h) else { return }
         if !cross[0].isHidden { mark(h); return }
         let r = rect(h.i), w = max(r.width, 46), hh: CGFloat = 50
-        bubble.text = s; bubble.isHidden = a.count > 1 && h.dir == 0
+        bubble.label.text = s; bubble.set(on: false, look); bubble.isHidden = a.count > 1 && h.dir == 0
         bubble.frame = CGRect(x: min(max(r.midX - w / 2, 2), bounds.width - w - 2), y: r.minY - hh + 2, width: w, height: hh); bringSubviewToFront(bubble)
     }
     private func guide(_ h: Hold) {
         guard case .char(let a) = keys[h.i].act else { return }
         bubble.isHidden = true
         let r = rect(h.i).insetBy(dx: 3, dy: 3), off = [CGPoint.zero, CGPoint(x: -1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1)]
-        for i in 0..<5 { let l = cross[i]; l.isHidden = i >= a.count || a[i].isEmpty; if l.isHidden { continue }; l.text = shift > 0 && a[i].first!.isASCII ? a[i].uppercased() : a[i]; l.frame = r.offsetBy(dx: off[i].x * (r.width + 2), dy: off[i].y * (r.height + 2)); bringSubviewToFront(l) }
+        for i in 0..<5 { let l = cross[i]; l.isHidden = i >= a.count || a[i].isEmpty; if l.isHidden { continue }; l.label.text = shift > 0 && a[i].first!.isASCII ? a[i].uppercased() : a[i]; l.frame = r.offsetBy(dx: off[i].x * (r.width + 2), dy: off[i].y * (r.height + 2)); bringSubviewToFront(l) }
+        // ガラスの向こうに、下のキーの字が残らないように
+        for c in caps where cross.contains(where: { !$0.isHidden && $0.frame.insetBy(dx: 6, dy: 6).intersects(c.frame) }) { for v in [c.label, c.sub, c.icon] as [UIView] { v.alpha = 0 } }
         mark(h)
     }
-    private func mark(_ h: Hold) { for (i, l) in cross.enumerated() { l.backgroundColor = i == h.dir ? look.accent : look.pop; l.textColor = i == h.dir ? look.accentInk : look.popInk } }
+    private func mark(_ h: Hold) { for (i, l) in cross.enumerated() where !l.isHidden { l.set(on: i == h.dir, look) } }
     /// きせかえの「押したとき」：キーから輪がひろがる／粒がはじける。描くのは押したときだけで、終わったら消す
     private func effect(_ i: Int) {
         guard let fx = look.skin?.fx, fx != "none", !UIAccessibility.isReduceMotionEnabled, (layer.sublayers?.filter { $0.name == "fx" }.count ?? 0) < 60 else { return }
@@ -475,8 +475,41 @@ final class KeyPad: UIView {
             }
         }
     }
-    private func hideBubbles() { bubble.isHidden = true; cross.forEach { $0.isHidden = true } }
+    private func hideBubbles() {
+        bubble.isHidden = true; guard cross.contains(where: { !$0.isHidden }) else { return }
+        cross.forEach { $0.isHidden = true }; if !tracking { for c in caps { for v in [c.label, c.sub, c.icon] as [UIView] { v.alpha = 1 } } }
+    }
     func release() { last = nil; missed = nil; pinched(true); tracking = false; stopWipe(nil); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+}
+
+/// Liquid Glass（iOS 26 より前は、すりガラス）
+func glass(_ v: UIVisualEffectView, _ r: CGFloat, tint: UIColor?) {
+    #if compiler(>=6.2)
+    if #available(iOS 26.0, *) {
+        let g = UIGlassEffect(style: .regular); g.tintColor = tint
+        v.effect = g; v.cornerConfiguration = .corners(radius: .fixed(Double(r))); return
+    }
+    #endif
+    v.effect = UIBlurEffect(style: tint == nil ? .systemThinMaterial : .systemThickMaterial); v.layer.cornerRadius = r; v.layer.cornerCurve = .continuous; v.clipsToBounds = true
+}
+/// 押したときに浮かぶ字。1つぶのガラス
+final class Drop: UIView {
+    let label = UILabel()
+    private let pane = UIVisualEffectView(effect: nil)
+    private var was: (tint: UIColor?, dark: Bool)?
+    override init(frame: CGRect) {
+        super.init(frame: frame); isUserInteractionEnabled = false; isHidden = true; addSubview(pane); pane.contentView.addSubview(label)
+        label.textAlignment = .center; label.adjustsFontSizeToFitWidth = true; label.minimumScaleFactor = 0.5
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { super.layoutSubviews(); pane.frame = bounds; label.frame = bounds.insetBy(dx: 3, dy: 0) }
+    /// on：指が向いている字。色つきのガラスにする
+    func set(on: Bool, _ look: Look) {
+        var w: CGFloat = 0; let d = look.popInk.getWhite(&w, alpha: nil) ? w > 0.5 : look.dark, tint = on ? look.accent : look.pop.withAlphaComponent(0.4)
+        label.textColor = on ? look.accentInk : look.popInk
+        if let p = was, p.dark == d, p.tint == tint { return }
+        was = (tint, d); overrideUserInterfaceStyle = d ? .dark : .light; glass(pane, 16, tint: tint)
+    }
 }
 
 /// 消す範囲を選ぶときの目盛り。1つが1字で、長い目盛りは文の切れ目
@@ -493,15 +526,6 @@ final class Rail: UIView {
         face.contentMode = .center; face.image = UIImage(systemName: "delete.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)); knob.contentView.addSubview(face)
     }
     required init?(coder: NSCoder) { fatalError() }
-    private func glass(_ v: UIVisualEffectView, _ r: CGFloat, tint: UIColor?) {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            let g = UIGlassEffect(style: .regular); g.tintColor = tint
-            v.effect = g; v.cornerConfiguration = .corners(radius: .fixed(Double(r))); return
-        }
-        #endif
-        v.effect = UIBlurEffect(style: tint == nil ? .systemThinMaterial : .systemThickMaterial); v.layer.cornerRadius = r; v.layer.cornerCurve = .continuous; v.clipsToBounds = true
-    }
     func set(_ t: [Character], from: CGFloat, key: CGFloat, _ look: Look) {
         self.from = from; self.key = key
         // きせかえでは、暗い画面でも明るい地のことがある。上の段の字の色で決める

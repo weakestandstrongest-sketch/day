@@ -74,6 +74,9 @@ final class KeyUITests: XCTestCase {
     }
     /// 英語のフリック：左上で切りかえ、日本語に戻しても覚えている
     func testAbcFlick() {
+        for (n, a) in [("76", ["-photo"]), ("77", ["-light"]), ("78", ["-skin2", "-photo"])] {
+            open(a); if let p = at("な") { DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) { self.shot("\(n)-glass") }; co(p).press(forDuration: 0.6, thenDragTo: co(CGPoint(x: p.x + 40, y: p.y)), withVelocity: .slow, thenHoldForDuration: 1.2) }
+        }
         open(["-real", "-share", "abcflick"]); kana("あ"); tap("決める"); tap("ABC"); sleep(1); shot("71-abc")
         if at("英語をフリックに") != nil { tap("英語をフリックに") }; sleep(1); cache = [:]; shot("72-flick")
         for l in ["tuv", "TUV"] where app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", l)).firstMatch.exists { flick(l, 0, 0.1); tap(l) }
