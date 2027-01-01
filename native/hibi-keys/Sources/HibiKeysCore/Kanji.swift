@@ -39,7 +39,8 @@ public final class Kanji {
     /// 語ごとの候補の控え（打つたびに同じ語を引き直さない）
     private var words: [String: [Pick]] = [:]
     /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
-    public var budget = 0.06
+    public var budget = 0.07
+    var opts = 16
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
 
@@ -141,7 +142,7 @@ public final class Kanji {
     private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
         guard let j = judge, !list.isEmpty else { return nil }
         struct Way { var cl: [Clause]; var node: Int32; var lp: Float }
-        let t0 = DispatchTime.now().uptimeNanoseconds, root = j.start(ctx), wide = 4, gift: Float = 4; guard root >= 0 else { return nil }
+        let root = j.start(ctx), t0 = DispatchTime.now().uptimeNanoseconds, wide = 4, gift: Float = 4; guard root >= 0 else { return nil }
         func late() -> Bool { Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 1e9 }
         let ways = list.prefix(6).map { clauses($0, kana) }; var ends: [Way] = [], cuts: [[String]] = []
         // まず、辞書が出した文をそのまま比べる
@@ -153,23 +154,23 @@ public final class Kanji {
             if late() { break }
         }
         // つぎに、区切りごとに候補を入れかえながら、前から足していく。よさそうな順に見て、もう上に入れないものは途中でやめる
-        for cut in cuts.prefix(2) {
+        for cut in cuts.prefix(late() ? 1 : 2) {
             var beam = [Way(cl: [], node: root, lp: 0)]
             for (i, k) in cut.enumerated() {
-                var opts = Array(unit(k).prefix(8)), next: [Way] = []
+                var opts = Array(unit(k).prefix(self.opts)), next: [Way] = []
                 for w in ways where w.count == cut.count && w[i].kana == k && !opts.contains(where: { $0.text == w[i].text }) { opts.append(Pick(w[i].text, w[i].from)) }
                 let own = ownLong > 0 ? Set(mine(k)) : []
                 var go: [(b: Way, p: Pick, s: Float)] = []
-                for b in beam { for p in opts { go.append((b, p, own.contains(p.text) ? 99 : b.lp + j.first(b.node, p.text))) } }
+                for b in late() ? Array(beam.prefix(1)) : beam { for p in opts { go.append((b, p, own.contains(p.text) ? 99 : b.lp + j.first(b.node, p.text))) } }
                 go.sort { $0.s > $1.s }
                 for g in go {
                     let least = next.count < wide ? -Float.infinity : next[wide - 1].lp
-                    if g.s + gift < least { break }; if late() { break }
+                    if g.s + gift < least { break }; if late(), !next.isEmpty { break }
                     guard let s = j.walk(g.b.node, g.p.text, floor: g.s == 99 ? -.infinity : least - gift - g.b.lp) else { continue }
                     let n = Way(cl: g.b.cl + [Clause(kana: k, text: g.p.text, from: g.p.from)], node: s.node, lp: g.b.lp + s.lp + favor(g.p, k, s.lp))
                     next.insert(n, at: next.firstIndex { $0.lp < n.lp } ?? next.count); if next.count > wide { next.removeLast() }
                 }
-                beam = late() ? [] : next; if beam.isEmpty { break }
+                beam = next; if beam.isEmpty { break }
             }
             ends += beam
         }
@@ -181,6 +182,7 @@ public final class Kanji {
         }
         return best?.cl
     }
+    func why(_ k: String, _ ctx: String) -> String { let l = ask(k).mainResults.filter { covers($0, k.count) }.prefix(6).map { clauses($0, k).map { $0.kana + "=" + $0.text }.joined(separator: "|") }; let j = judge!, x = Judge.context(ctx); return "\(l) \(unit("こうしきに").prefix(20).map(\.text)) " + ["結果を公式に", "結果を口式に"].map { t in let w = j.walk(j.start(x), t)!; return "\(w.lp) \(j.closes(w.node))" }.joined(separator: " / ") }
     private func unit(_ k: String) -> [Pick] {
         if let w = words[k] { return w }
         if words.count > 120 { words = [:] }
