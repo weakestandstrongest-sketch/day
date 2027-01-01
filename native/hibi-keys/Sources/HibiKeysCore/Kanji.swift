@@ -132,7 +132,7 @@ public final class Kanji {
     /// 自分で選んで覚えた言葉・登録した言葉は、少しひいきする
     private func favor(_ p: Pick, _ kana: String, _ lp: Float) -> Float {
         let d = p.from?.data ?? []
-        if ownLong > 0, mine(kana).contains(p.text) || d.first.map({ f in mine(f.ruby).contains(f.word) && Self.tails.contains(d.dropFirst().map(\.ruby).joined().hira) }) == true { return max(-4 - lp, 2) } // 珍しい字でも負けないように
+        if ownLong > 0, mine(kana).contains(p.text) || d.first.map({ f in mine(f.ruby).contains(f.word) && d.dropFirst().allSatisfy { $0.word == $0.ruby.hira } }) == true { return max(-4 - lp, 2) } // 珍しい字でも負けないように
         return d.contains { $0.metadata.contains(.isLearned) } ? 4 : 0
     }
     /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
