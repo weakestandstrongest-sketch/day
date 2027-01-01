@@ -25,12 +25,18 @@ let fake = """
 
 /// ひび手帳のかわりの画面。すぐにミュージックを開く
 final class Base: UIViewController {
+    func fakeHome(_ white: Bool) {
+        view.backgroundColor = white ? .white : UIColor(white: 0.07, alpha: 1)
+        func text(_ t: String, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat) { let l = UILabel(); l.text = t; l.font = .systemFont(ofSize: size, weight: .bold); l.textColor = white ? .black : .white; l.sizeToFit(); l.frame.origin = CGPoint(x: x, y: y); view.addSubview(l) }
+        text("Friday", 56, 28, 90)
+        for i in 0..<24 { let x = CGFloat(i % 4) * 96 + 40, y = CGFloat(i / 4) * 92 + 240; let b = UIView(frame: CGRect(x: x, y: y, width: 52, height: 52)); b.layer.cornerRadius = 14; b.backgroundColor = white ? .darkGray : UIColor(white: 0.55, alpha: 1); view.addSubview(b); text("app", 12, x + 14, y + 56) }
+    }
     var mocked = false, faked = false
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemIndigo
         for k in ["wa.genres", "wa.searches", "wa.going", "wa.later", "wa.order", "wa.seen", "wa.asFeed"] { OrbitEmbed.embedded = true; OrbitEmbed.defaults.removeObject(forKey: k) }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); EdgeApps.watch.open(vc: self)
+            try? await Task.sleep(for: .seconds(1)); HibiNav.shared.set(on: true, light: false, height: 48, in: self.view); if ProcessInfo.processInfo.arguments.contains("yoi") { self.fakeHome(ProcessInfo.processInfo.arguments.contains("white")); MoonOpen.prepare(); try? await Task.sleep(for: .seconds(4)); mark("moon ready \(MoonOpen.ready)"); EdgeApps.orbit.open(vc: self, from: CGRect(x: 38, y: 790, width: 60, height: 60)); return } else { EdgeApps.watch.open(vc: self) }
             while true {
                 try? await Task.sleep(for: .milliseconds(200))
                 if !mocked, let m = WaHost.model { mocked = true; m.film.webView.configuration.userContentController.addUserScript(WKUserScript(source: mock, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .page)) }

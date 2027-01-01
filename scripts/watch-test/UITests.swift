@@ -161,3 +161,12 @@ extension MuUITests {
         for _ in 0..<4 { drag((0.9, 0.4), (0.1, 0.4)) }; sleep(2); shot("slid"); for _ in 0..<4 { drag((0.9, 0.4), (0.1, 0.4)) }; sleep(3); shot("slid-end"); app.swipeUp(); sleep(2); shot("down"); tell("end")
     }
 }
+extension MuUITests {
+    func testYoi() {
+        for (n, a) in [["yoi"], ["yoi", "white"]].enumerated() {
+            app.launchArguments = a; app.launch(); usleep(4_600_000)
+            for i in 0..<(n == 0 ? 26 : 14) { shot("yoi\(n)-\(i)"); usleep(n == 0 ? 700_000 : 1_700_000) }
+            sleep(8); shot("yoi\(n)-end"); say("yoi alive=\(app.state == .runningForeground) \((try? String(contentsOfFile: "/tmp/mu/marks.txt", encoding: .utf8)) ?? "")"); app.terminate()
+        }
+    }
+}
