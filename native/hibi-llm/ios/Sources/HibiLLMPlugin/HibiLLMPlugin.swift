@@ -9,7 +9,7 @@ import FoundationModels
 
 /// まいにち（ひび手帳の AI）を iPhone の中で動かす。
 ///
-/// - GGUF のモデル（Gemma 4・Qwen3.5・LFM3・LLM-jp・Bonsai）は llama.cpp で動かす。
+/// - GGUF のモデル（Qwen3.5・LFM3・Bonsai）は llama.cpp で動かす。
 ///   ファイルは Hugging Face から一度だけダウンロードして、アプリの中（Application Support/hibi-models）に置く。
 /// - Apple Intelligence は iOS 26 の Foundation Models で動かす（ダウンロードなし）。
 /// - 会話の書式（chat template）は JavaScript の側で組み立てて、ここには組み立て済みの文字列が来る。
@@ -38,7 +38,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     private let lock = NSLock()
     private var appleTask: Any? // Task<Void, Never> (kept untyped so the class needs no iOS 26 availability)
 
-    /// 入れ替えて選べなくなったモデル（LLM-jp-4.1、Gemma 4 E4B の前の版）のファイルを片づける。約5GBずつあり、置いたままだと画面から消せない
+    /// 一覧から消したモデル（LLM-jp、Gemma 4）のファイルを片づける。3〜5GBずつあり、置いたままだと画面から消せない
     public override func load() {
         Self.live = self; Tongue.shared.talk = engine
         DispatchQueue.global(qos: .utility).async {
@@ -50,7 +50,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
             for dir in ["hibi-models", "orbit-models"] {
-                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.1-8b-thinking-Q4_K_M.gguf.part", "gemma-4-E4B-it-Q4_K_M.gguf", "gemma-4-E4B-it-Q4_K_M.gguf.part"] {
+                for name in ["llm-jp-4.1-8b-thinking-Q4_K_M.gguf", "llm-jp-4.2-8b-thinking-Q4_K_M.gguf", "gemma-4-E4B-it-Q4_K_M.gguf", "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", "gemma-4-E4B-it-qat-mobile-UD-Q2_K_XL.gguf"].flatMap({ [$0, $0 + ".part"] }) {
                     let file = base.appendingPathComponent(dir, isDirectory: true).appendingPathComponent(name)
                     if fm.fileExists(atPath: file.path) { try? fm.removeItem(at: file) }
                 }

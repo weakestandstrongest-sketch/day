@@ -2199,6 +2199,10 @@ button.set-row .ico{width:18px;height:18px;color:var(--ink-3)}
 .tk-foot{position:sticky;bottom:0;padding:18px 0 calc(16px + var(--sab,env(safe-area-inset-bottom,0px)));margin-top:14px;background:linear-gradient(transparent,var(--bg) 30%)}
 .tk-go{width:100%;min-height:58px;border-radius:999px;background:var(--c);color:#fff;font-size:17px;font-weight:700;box-shadow:none}
 .tk-go:disabled{opacity:.45}
+.tk-mini{position:sticky;top:0;height:0;z-index:5;margin:0 -16px;color:#fff;touch-action:none}.tk-mini>div{position:absolute;inset:0 0 auto;height:68px;display:flex;align-items:center;gap:12px;padding:0 16px;background:linear-gradient(rgba(0,0,0,.1),rgba(0,0,0,.1)),var(--c);opacity:0;visibility:hidden;transform:translateY(-14px);transition:opacity .2s,transform .32s cubic-bezier(.32,.72,0,1),visibility 0s .32s}.mnon>.tk-mini>div{opacity:1;visibility:visible;transform:none;transition-delay:0s}.mnon>.tk-head{pointer-events:none}:root.mono .tk-mini>div{background:#2a2a2c}
+.tk-mini .tt{flex:1;min-width:0;text-align:left;color:#fff;min-height:48px}.tk-mini b,.tk-mini small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}.tk-mini b{font-size:16px}.tk-mini small{font-size:13px}.tk-mini .tk-done,.tk-main .tk-done{position:relative}.tk-mini .tk-done::after,.tk-main .tk-done::after{content:"";position:absolute;inset:-8px}@media (prefers-reduced-motion:reduce){.tk-mini>div{transform:none;transition:none}}
+.nb1{display:flex;align-items:center;gap:6px;min-height:22px;margin-top:10px;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden}.nb1::before{content:"";width:74px;height:22px;margin-right:10px;flex:none;background:repeating-linear-gradient(#ffffffb8 0 4px,#0000 4px 9px) center/3px 100% no-repeat}.nb1 b{font-weight:600;overflow:hidden;text-overflow:ellipsis}.nb1 em{font-style:normal;opacity:.85}.nb1 i{font-style:normal;font-size:12px;font-weight:600;border:1px solid #ffffffb0;border-radius:9px;padding:1px 7px;margin-left:2px;flex:none}.nbs .tk-main{margin-top:0}.nb1.n{margin-top:12px}.nbs .tk-main{padding-top:6px}.tk-head.nbs{padding-bottom:16px}
+.ev-ad{display:flex;flex-wrap:wrap;gap:8px}.ev-ad .chip{min-height:44px;border-radius:22px;padding:0 15px;display:inline-flex;align-items:center;gap:8px;font-size:15px;background:var(--surface)}.ev-ad .ico{width:18px;height:18px;color:var(--c)}
 /* event editor (Structured style) */
 .tk-more{position:absolute;right:20px;top:25px}
 .tk-more .ico{width:24px;height:24px;stroke-width:2.6}
@@ -10818,7 +10822,7 @@ function closeSheet(dragged) {
 let drag = null;
 document.addEventListener('touchstart', e => {
   if (ISH()) return;
-  const bar = e.target.closest('.sh-bar, .tk-head, .tm-top'); if (!bar || e.target.closest('button,input')) return;
+  const bar = e.target.closest('.sh-bar, .tk-head, .tk-mini, .tm-top'); if (!bar || e.target.closest('button,input')) return;
   const sh = bar.closest('.sheet'); drag = { sh, y: e.touches[0].clientY, dy: 0, t: Date.now() }; sh.style.transition = 'none';
 }, { passive: true });
 document.addEventListener('touchmove', e => {
@@ -10876,7 +10880,7 @@ document.addEventListener('touchstart', e => {
   if (!ISH() || e.touches.length > 1) return;
   const sh = topSheet(); if (!sh || !sh.contains(e.target) || sh.classList.contains('fs') || sh.classList.contains('small')) return;
   if (e.target.closest('input, textarea, select, [contenteditable], canvas, iframe, .leaflet-container, [data-nodrag], .al-wheel, .tl-scroll')) return;
-  const head = !!e.target.closest('.sh-bar, .tk-head, .tm-top');
+  const head = !!e.target.closest('.sh-bar, .tk-head, .tk-mini, .tm-top');
   const sc = shScroller(e.target, sh);
   // a small scrolling strip (a wheel, a row of chips) keeps its own gesture
   if (!head && sc && sc !== sh && sc.clientHeight < sh.clientHeight * 0.4) return;
@@ -10944,19 +10948,33 @@ function openEvent(id, date, preset) {
   if (!ev && !evDraft.title) setTimeout(() => { const t = $('#ev-title'); t && t.focus({ preventScroll: true }); }, 450);
 }
 function nextSlot() { const d = new Date(); let m = d.getHours() * 60 + d.getMinutes(); m = Math.min(23 * 60, Math.ceil(m / 30) * 30); return hhmm(m); }
+/* 同じ日の、前と次の予定（授業も）。入力画面の上に点線でつないで出す */
+function evNear(e) {
+  if (e.allDay || multiDay(e)) return null;
+  const d = e.date, s = toMin(e.start), L = [];
+  occurrences(d, d).forEach(o => { const v = o.ev; if (v.id !== e.id && !v.allDay && (!v.routine || v.cls) && !multiDay(v) && v.start && o.date === d) L.push([toMin(v.start), toMin(v.start) + evLen(v), v.title || '予定']); });
+  L.sort((a, b) => a[0] - b[0]);
+  return { p: L.filter(x => x[0] < s).pop(), n: L.find(x => x[0] >= s), end: s + evLen(e) };
+}
+const evNb = (x, k) => { const t = x[k]; if (!t) return `<em>${k === 'p' ? 'この日のはじめの予定' : 'このあとの予定はありません'}</em>`; const cut = k === 'p' ? t[1] > toMin(evDraft.start) : t[0] < x.end; return `<span class="num">${k === 'p' ? '〜' + hhmm(t[1] % 1440).replace(/^0/, '') : hhmm(t[0]).replace(/^0/, '') + '〜'}</span><b>${esc(t[2])}</b>${cut ? '<i>重なり</i>' : ''}`; };
 function eventForm() {
   const e = evDraft, base = e._seriesDate || e.date, days = e.days && e.days.length ? e.days : [wd(base)], T = todayISO();
   const live = e.id && S.events.find(x => x.id === e.id), occ = e._occ || e.date, done = live && !e.allDay && isDone(live, occ);
   const rel = { [T]: '今日', [addDays(T, 1)]: '明日', [addDays(T, -1)]: '昨日' }[e.date] || '';
   const timeLbl = e.allDay ? `終日${e.endDate && e.endDate !== e.date ? `（〜${md(e.endDate)}）` : ''}` : multiDay(e) ? `${hm(e.start)} – ${md(e.endDate)} ${hm(e.end)}` : `${hm(e.start)} – ${endLabel(e)}`;
   const rep = e.repeat && e.repeat !== 'none', repLbl = rep ? repeatOptions(base).find(x => x[0] === e.repeat)[1] + (e.until ? `（${md(e.until)}まで）` : '') : '繰り返さない';
-  const chev = k => ico(e['_x' + k] ? 'down' : 'right');
-  return `<div class="tk-head" style="--c:${e.color}"><div class="tk-grab"></div>
+  const chev = k => ico(e['_x' + k] ? 'down' : 'right'), nb = evNear(e);
+  // 使っていない行は、下のボタンにたたむ。一度出した行は、この画面を閉じるまで出したまま
+  const O = e._on || {}, use = { rep: rep, show: e.routine || e.calOnly, cd: e.countdown, go: e.dest || e.from, items: (e.items || []).length, memo: e.memo, wg: e.noWidget }, sh = k => use[k] || O[k] || e['_x' + k];
+  const hid = [['rep', 'repeat', '繰り返し'], ['show', 'list', '表示する場所'], ['cd', 'star', 'カウントダウン'], ['go', 'train', '行き先の駅'], ['items', 'bag', '持ち物'], ['memo', 'pen', 'メモ'], ...(NATIVE ? [['wg', 'grid', 'ウィジェット']] : [])].filter(x => !sh(x[0]));
+  const dn = live && !e.allDay ? `<button class="tk-done${done ? ' on' : ''}" data-act="evDoneT" aria-label="完了にする">${ico('check')}</button>` : '<span></span>';
+  return `<div class="tk-mini" style="--c:${e.color}"><div><button class="tk-x" data-act="close" aria-label="閉じる">${ico('x')}</button><button class="tt" data-act="evTop" aria-label="上へ戻る"><b id="ev-mt">${esc(e.title) || '予定'}</b><small class="num" data-live="m-time">${timeLbl}</small></button>${dn}</div></div><div class="tk-head${nb ? ' nbs' : ''}" style="--c:${e.color}"><div class="tk-grab"></div>
     <button class="tk-x" data-act="close" data-glass="xmark" aria-label="閉じる">${ico('x')}</button>
     <button class="tk-x tk-more" data-act="evMore" data-glass="ellipsis" data-glass-menu="ev" aria-label="その他の操作">${ico('more')}</button>
+    ${nb ? `<div class="nb1" data-live="nb-p">${evNb(nb, 'p')}</div>` : ''}
     <div class="tk-main"><button class="tk-icon" data-act="evPick" aria-label="色とアイコンを変える"><span class="sq cap">${ico(e.icon)}</span><span class="pal" data-glass="paintpalette">${ico('palette')}</span></button>
       <div class="tk-tt"><small class="num" data-live="h-time">${timeLbl}</small><input id="ev-title" value="${esc(e.title)}" placeholder="予定のタイトル" maxlength="60" autocomplete="off" aria-label="タイトル">${rep ? `<span class="tk-rep" aria-label="繰り返し">${ico('repeat')}</span>` : ''}</div>
-      ${live && !e.allDay ? `<button class="tk-done${done ? ' on' : ''}" data-act="evDoneT" aria-label="完了にする">${ico('check')}</button>` : '<span></span>'}</div></div>
+      ${dn}</div>${nb ? `<div class="nb1 n" data-live="nb-n">${evNb(nb, 'n')}</div>` : ''}</div>
   <div class="tk-body" style="--c:${e.color}">
     ${!e.id && S.templates.length ? `<div class="tpl-row">${S.templates.map(t => `<button class="tpl" style="--c:${t.color}" data-act="useTpl" data-id="${t.id}">${ico(t.icon)}${esc(t.title)}<small class="num">${t.allDay ? '終日' : hm(t.start)}</small></button>`).join('')}</div>` : ''}
     <div class="ev-list">
@@ -10968,22 +10986,23 @@ function eventForm() {
         : `<div class="dt-grid t"><span class="dt-l">開始</span><input class="inp" type="date" id="ev-sdate" value="${e.date}" aria-label="開始日"><input class="inp" type="time" id="ev-start" value="${e.start}" aria-label="開始時刻">
           <span class="dt-l">終了</span><input class="inp" type="date" id="ev-end-date2" min="${e.date}" value="${multiDay(e) ? e.endDate : e.date}" aria-label="終了日"><input class="inp" type="time" id="ev-end" value="${e.end}" aria-label="終了時刻"></div>
           <div data-live="t-note">${multiDay(e) ? `<p class="note" style="margin:8px 0 0">${md(e.date)}(${WD[wd(e.date)]}) ${hm(e.start)} から ${md(e.endDate)}(${WD[wd(e.endDate)]}) ${hm(e.end)} まで（${diffDays(e.date, e.endDate) + 1}日間）。日をまたぐ予定は、カレンダーにだけ表示します。</p>` : `<p class="note" id="ev-on" style="margin:8px 0 0" ${overnight(e) ? '' : 'hidden'}>終了が開始より前なので、次の日に終わる予定（夜勤など）として保存します。終了日を変えると、何日もまたぐ予定にできます。</p>`}</div>`}</div>` : ''}
-      <button class="ev-li" data-act="evX" data-k="rep">${ico('repeat')}<span>${repLbl}</span>${chev('rep')}</button>
+      ${sh('rep') ? `<button class="ev-li" data-act="evX" data-k="rep">${ico('repeat')}<span>${repLbl}</span>${chev('rep')}</button>` : ''}
       ${e._xrep ? `<div class="ev-x"><div class="fld"><label for="ev-repeat">繰り返し</label><select class="inp" id="ev-repeat">${repeatOptions(base).map(([k, l]) => `<option value="${k}" ${e.repeat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         ${e.repeat === 'weekly' ? `<div class="fld"><span class="lb">曜日</span><div class="wdays">${weekOrder().map(w => `<button data-act="evDay" data-w="${w}" aria-pressed="${days.includes(w)}">${WD[w]}</button>`).join('')}</div></div>` : ''}
         ${rep ? `<div class="fld" style="margin:0"><label for="ev-until">繰り返しの終わり（空欄ならずっと）</label><div class="until-row"><input class="inp" type="date" id="ev-until" value="${e.until || ''}">${e.until ? '<button data-act="clrUntil">クリア</button>' : ''}</div></div>` : ''}</div>` : ''}
-      <div class="ev-li ev-show" data-live="show">${ico('list')}<span>表示する場所<small>${e.routine ? 'ルーティン：タイムラインにだけ出します' : e.calOnly ? 'カレンダーにだけ出します（タイムラインには出ません）' : 'カレンダーとタイムラインの両方に出します'}</small>
-        <span class="seg">${[['both', '両方'], ['cal', 'カレンダー'], ['tl', 'タイムライン']].map(([k, l]) => `<button data-act="evShow" data-k="${k}" aria-pressed="${(e.routine ? 'tl' : e.calOnly ? 'cal' : 'both') === k}">${l}</button>`).join('')}</span></span></div>
-      <label class="ev-li">${ico('star')}<span>カウントダウン<small>カレンダーの上に「あと◯日」を出します</small></span><input type="checkbox" class="sw-in" id="ev-cd" ${e.countdown ? 'checked' : ''}></label>
-      <button class="ev-li" data-act="evX" data-k="go">${ico('train')}<span>行き先の駅${e.dest ? `<small>${esc(e.from || S.settings.homeStation || '出発駅')} → ${esc(e.dest)}</small>` : '<small>入れると「何時に出ればいいか」を出します</small>'}</span>${chev('go')}</button>
+      ${sh('show') ? `<div class="ev-li ev-show" data-live="show">${ico('list')}<span>表示する場所<small>${e.routine ? 'ルーティン：タイムラインにだけ出します' : e.calOnly ? 'カレンダーにだけ出します（タイムラインには出ません）' : 'カレンダーとタイムラインの両方に出します'}</small>
+        <span class="seg">${[['both', '両方'], ['cal', 'カレンダー'], ['tl', 'タイムライン']].map(([k, l]) => `<button data-act="evShow" data-k="${k}" aria-pressed="${(e.routine ? 'tl' : e.calOnly ? 'cal' : 'both') === k}">${l}</button>`).join('')}</span></span></div>` : ''}
+      ${sh('cd') ? `<label class="ev-li">${ico('star')}<span>カウントダウン<small>カレンダーの上に「あと◯日」を出します</small></span><input type="checkbox" class="sw-in" id="ev-cd" ${e.countdown ? 'checked' : ''}></label>` : ''}
+      ${sh('go') ? `<button class="ev-li" data-act="evX" data-k="go">${ico('train')}<span>行き先の駅${e.dest ? `<small>${esc(e.from || S.settings.homeStation || '出発駅')} → ${esc(e.dest)}</small>` : '<small>入れると「何時に出ればいいか」を出します</small>'}</span>${chev('go')}</button>` : ''}
       ${e._xgo ? `<div class="ev-x"><div class="row2"><div class="fld" style="margin:0"><label for="ev-from">出発駅</label><input class="inp" id="ev-from" value="${esc(e.from || '')}" placeholder="${esc(S.settings.homeStation || '例：名鉄岐阜')}" maxlength="40" autocomplete="off"></div><div class="fld" style="margin:0"><label for="ev-dest">行き先の駅</label><input class="inp" id="ev-dest" value="${esc(e.dest || '')}" placeholder="例：栄" maxlength="40" autocomplete="off"></div></div>
         ${!S.settings.homeStation && !e.from ? '<p class="note" style="margin:8px 0 0">出発駅を空にすると、設定 → 出発時刻のお知らせ の「家の最寄り駅」を使います。</p>' : ''}${leaveInfoHTML(e, occ)}</div>` : ''}
-      <button class="ev-li" data-act="evX" data-k="items">${ico('bag')}<span>持ち物</span><em class="num">${(e.items || []).length ? `${packedOf(e, occ).length}/${e.items.length}` : ''}</em>${chev('items')}</button>
+      ${sh('items') ? `<button class="ev-li" data-act="evX" data-k="items">${ico('bag')}<span>持ち物</span><em class="num">${(e.items || []).length ? `${packedOf(e, occ).length}/${e.items.length}` : ''}</em>${chev('items')}</button>` : ''}
       ${e._xitems ? `<div class="ev-x">${packListHTML(e, occ)}<div class="add-row" style="margin-top:6px"><input class="inp" id="ev-item" placeholder="持ち物を追加（例：学生証）" maxlength="30" autocomplete="off" enterkeyhint="done"><button data-act="evItemAdd">追加</button></div>${packSugg(e)}</div>` : ''}
       ${live && !e.allDay ? `<button class="ev-li" data-act="startTimer">${ico('play')}<span>集中タイマー</span><em>${S.timer && S.timer.id === e.id ? '計測中' : 'はじめる'}</em>${ico('right')}</button>` : ''}
     </div>
-    ${NATIVE ? `<div class="tk-card"><label class="toggle ev-wg"><span>ウィジェットに出す<small>オフにすると、ホーム画面のウィジェットには出しません（カレンダーやタイムラインには出ます）</small></span><input type="checkbox" id="ev-widget" ${e.noWidget ? '' : 'checked'}></label></div>` : ''}
-    <div class="tk-card"><textarea id="ev-memo" rows="4" placeholder="メモ、リンク、電話番号など…" aria-label="メモ">${esc(e.memo)}</textarea></div>
+    ${hid.length ? `<div class="ev-ad">${hid.map(([k, i, l]) => `<button class="chip" data-act="evAdd" data-k="${k}">${ico(i)}${l}</button>`).join('')}</div>` : ''}
+    ${NATIVE && sh('wg') ? `<div class="tk-card"><label class="toggle ev-wg"><span>ウィジェットに出す<small>オフにすると、ホーム画面のウィジェットには出しません（カレンダーやタイムラインには出ます）</small></span><input type="checkbox" id="ev-widget" ${e.noWidget ? '' : 'checked'}></label></div>` : ''}
+    ${sh('memo') ? `<div class="tk-card"><textarea id="ev-memo" rows="4" placeholder="メモ、リンク、電話番号など…" aria-label="メモ">${esc(e.memo)}</textarea></div>` : ''}
     ${e._occ ? '<p class="note" style="margin:0 6px">繰り返しの予定です。保存するときに「この回だけ」か「すべての回」かを選べます。</p>' : ''}
     ${e.id ? `<button class="ev-del" data-act="delEvent">${ico('trash')}${e._occ ? '繰り返しをすべて削除' : '削除'}</button>` : ''}
   </div>
@@ -11019,7 +11038,11 @@ function refreshEventLive() {
   for (const id of ['ev-end-date', 'ev-end-date2']) { const a = $('#' + id, sh), b = $('#' + id, tmp); if (a && b) a.min = b.min; }
   for (const id of ['ev-date', 'ev-sdate']) { const a = $('#' + id, sh); if (a && a !== document.activeElement && a.value !== evDraft.date) a.value = evDraft.date; }
 }
-function rerenderEvent() { const sh = topSheet(), y = sh.scrollTop; sh.innerHTML = eventForm(); sh.scrollTop = y; }
+function rerenderEvent() { const sh = topSheet(), y = sh.scrollTop; sh.innerHTML = eventForm(); sh.scrollTop = y; evMini(sh); }
+// 題名が上へ隠れたら、細い帯を出す
+function evMini(sh) { const t = $('.tk-head .tk-tt', sh), m = $('.tk-mini', sh); if (t && m) { const on = t.getBoundingClientRect().bottom < m.getBoundingClientRect().top + 64; if (on !== sh.classList.contains('mnon')) sh.classList.toggle('mnon', on); } }
+document.addEventListener('scroll', e => { const s = e.target; if (s.dataset && s.dataset.kind === 'event') evMini(s); }, { capture: true, passive: true });
+document.addEventListener('input', e => { if (e.target.id === 'ev-title') { const b = $('#ev-mt'); if (b) b.textContent = e.target.value || '予定'; } });
 function cleanEv(x) { const o = JSON.parse(JSON.stringify(x)); for (const k of Object.keys(o)) if (k[0] === '_') delete o[k]; delete o.sample; return o; }
 function saveOccurrence(orig, occ, next, scope) {
   if (scope === 'one') {
@@ -12631,6 +12654,8 @@ const ACT = {
   packT: t => { const ev = S.events.find(x => x.id === t.dataset.id); if (!ev) return; const it = (ev.items || [])[+t.dataset.i]; if (!it) return; togglePacked(ev, t.dataset.d, it); save(); render(); },
   evShow: t => { syncEvent(); const k = t.dataset.k; if (k !== 'cal' && multiDay(evDraft)) { toast('日をまたぐ予定は、カレンダーにだけ表示します'); return; } evDraft.routine = k === 'tl'; if (k === 'cal') evDraft.calOnly = true; else delete evDraft.calOnly; rerenderEvent(); },
   evX: t => { syncEvent(); const k = '_x' + t.dataset.k; evDraft[k] = !evDraft[k]; rerenderEvent(); },
+  evAdd: t => { syncEvent(); const e = evDraft, k = t.dataset.k; (e._on = e._on || {})[k] = 1; if (k === 'cd') e.countdown = true; if (k === 'wg') e.noWidget = true; if (/^(rep|go|items)$/.test(k)) e['_x' + k] = true; rerenderEvent(); const sh = topSheet(), f = $({ go: '#ev-dest', items: '#ev-item', memo: '#ev-memo' }[k] || '#ev-none', sh); if (f) { f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); } },
+  evTop: () => topSheet().scrollTo({ top: 0, behavior: 'smooth' }),
   evDoneT: () => { const e = evDraft, ev = S.events.find(x => x.id === e.id); if (!ev) return; const d = e._occ || e.date; ev.done = Object.assign({}, ev.done); if (ev.done[d]) delete ev.done[d]; else ev.done[d] = true; save(); render(); syncEvent(); e.done = JSON.parse(JSON.stringify(ev.done)); rerenderEvent(); },
   tkColor: t => { const d = pickMode === 'ev' ? evDraft : tkDraft; d.color = t.dataset.c; topSheet().innerHTML = pickHTML(); if (tkHost) { const y = tkHost.scrollTop; tkHost.innerHTML = pickMode === 'ev' ? eventForm() : tkHTML(); tkHost.scrollTop = y; } },
   tkIcon: t => { const d = pickMode === 'ev' ? evDraft : tkDraft; d.icon = t.dataset.k; d._iconSet = true; topSheet().innerHTML = pickHTML(); if (tkHost) { const y = tkHost.scrollTop; tkHost.innerHTML = pickMode === 'ev' ? eventForm() : tkHTML(); tkHost.scrollTop = y; } },
@@ -15269,10 +15294,11 @@ const APP_VER = 'hibi-v357';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
 const HIBI_VERSION = '3.37.0';
 const HIBI_CHANGES = [
+  '予定の入力：上に、同じ日の前と次の予定が点線でつながって出ます。使っていない項目は下のボタンにまとまり、押すと増えます。下へ動かすと、上が細い帯に縮みます','AIのモデルから Gemma 4 と LLM-jp をなくしました。iPhoneに入っていたデータも自動で消えます',
   'やることの入力を、日記とそろえた形にしました。期限の日が大きく出て、残りの日数が光の長さで見えます。時刻やくり返しは、ボタンを押すと増えます',
   '大学の「課題」で、課題を押すと編集できるようになりました。課題・学期・設定の画面も作り直しました',
   'ほしいものの入力を、値段と写真が大きく出る形にしました',
-  '1年のカレンダーで、月の名前とカウントダウンが重なっていたのを直しました。毎日のルーティンは、点の濃さに数えなくなりました',
+  '1年のカレンダーで、月の名前とカウントダウンが重なっていたのを直しました。授業と毎日のルーティンは、点の濃さに数えなくなりました',
   '予定の入力画面を、色の帯とカプセルのある前の形に戻しました',
   '何も変えずに閉じたのに「書きかけを残しました」と出ることがあるのを直しました',
   '手帳（カレンダー・タイムライン・日記・ふりかえり）を新しくしました。カレンダーは指でつまむと、年・月・週・日と切りかわります。日を押すと、その週が開きます',
