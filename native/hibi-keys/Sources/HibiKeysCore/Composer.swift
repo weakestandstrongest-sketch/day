@@ -148,7 +148,7 @@ public final class Composer {
     private func atoms() -> [Atom] { solid + mixer.split(raw) }
 
     private func rebuild() {
-        if done.isEmpty, liveSegs.isEmpty { lead = String(ahead().suffix(Judge.back * 2)) }
+        if done.isEmpty, liveSegs.isEmpty { lead = String(ahead().suffix(Judge.far)) }
         let gone = lead + done.map(\.text).joined()
         var out: [Seg] = [], run = "", runRaw = ""; guesses = []; tail = ""
         func flush(_ last: Bool) {
@@ -300,7 +300,7 @@ public final class Composer {
         if i == nil { liveSegs = []; solid = []; raw = ""; tail = ""; guesses = [] } else { rebuild() }
         if i == nil { trim() }
     }
-    private func trim() { if done.count > keep { learn(done.prefix(done.count - keep)); let t = done.prefix(done.count - keep).map(\.text).joined(); dropped += t; lead = String((lead + t).suffix(Judge.back * 2)); done.removeFirst(done.count - keep) } }
+    private func trim() { if done.count > keep { learn(done.prefix(done.count - keep)); let t = done.prefix(done.count - keep).map(\.text).joined(); dropped += t; lead = String((lead + t).suffix(Judge.far)); done.removeFirst(done.count - keep) } }
     private var dropped = ""
     /// 直せなくなった（前のほうの）字
     public func takeDropped() -> String { defer { dropped = "" }; return dropped }

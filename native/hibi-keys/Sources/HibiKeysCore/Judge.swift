@@ -5,6 +5,8 @@ import HibiLM
 /// モデルがないとき・読めないときは作れないので、前の文を見ない変換のままになる。
 final class Judge {
     private let m: OpaquePointer
+    /// 手もとに持っておく前の文
+    static let far = 120
     /// このモデルは、あわせて64字までしか習っていない（超えると急に乱れる）。打っている長さに合わせて、前の文を見る長さを決める。
     /// 1字ごとに変えると、前の文を読み直すことになるので、3段だけ
     static func back(_ typed: Int) -> Int { typed <= 20 ? 40 : typed <= 36 ? 24 : 8 }
