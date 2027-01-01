@@ -21,6 +21,6 @@ jobs:
       - run: |
           python3 $GITHUB_WORKSPACE/scripts/make-kana-lm.py /tmp/ime
           swift build --build-tests -c release -Xswiftc -enable-testing 2>&1 | grep -E "error|Compiling|Build" | tail -20
-          for p in 0 1 2 3; do IME_DIR=/tmp/ime PART=$p swift test --skip-build -c release -Xswiftc -enable-testing --filter BenchTests > /tmp/b$p.txt 2>&1 & sleep 2; done; wait; tail -n 12 /tmp/b?.txt
+          for p in 0 1 2; do IME_DIR=/tmp/ime PART=$p swift test --skip-build -c release -Xswiftc -enable-testing --filter BenchTests > /tmp/b$p.txt 2>&1 & sleep 2; done; wait; tail -n 12 /tmp/b?.txt
         working-directory: native/hibi-keys
       - run: python3 scripts/ime-bench/live.py /tmp/ime

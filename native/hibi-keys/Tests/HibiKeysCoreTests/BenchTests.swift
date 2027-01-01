@@ -13,7 +13,7 @@ final class BenchTests: XCTestCase {
         let part = Int(ProcessInfo.processInfo.environment["PART"] ?? "0")!
         func rss() -> Int { Int((try? String(contentsOfFile: "/proc/self/statm", encoding: .utf8))?.split(separator: " ")[1] ?? "0")! * 4 }
         let r0 = rss(), c = Composer(memory: nil); c.kanji.budget = 9; var out: [A] = []; XCTAssertNotNil(c.kanji.judge)
-        let tip = [0, 0.3, 0.6, 1][part]; c.kanji.tip = Float(tip)
+        c.kanji.tip = 1; c.kanji.fresh = part
         for (i, q) in qs.enumerated() where i % 5 < 2 {
             c.settle(); c.ahead = { q.ctx }; var ms: [Double] = []
             if i % 35 == 0 { for x in q.kana { let t = Date(); c.typeKana(String(x)); ms.append(Date().timeIntervalSince(t) * 1000) } } else { c.typeKana(q.kana) }
