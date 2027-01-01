@@ -200,7 +200,7 @@ public final class Composer {
         let s = segs[i]
         if s.latin, s.abc, !asIs {
             // 打ったまま → 英語の候補 → 大文字ちがい → 日本語
-            var o = [Pick(s.kana)]; func add(_ l: [Pick]) { for p in l where !o.contains(p) { o.append(p) } }
+            let m = kanji.mine(s.kana); var o = (m.contains(s.text) ? [] : [Pick(s.kana)]) + m.map { Pick($0) }; if !o.contains(Pick(s.kana)) { o.append(Pick(s.kana)) }; func add(_ l: [Pick]) { for p in l where !o.contains(p) { o.append(p) } }
             if s.text != s.kana { add([Pick(s.text)]) }; add(english.suggest(s.kana, before(i)).map { Pick($0) }); add([s.kana.lowercased(), s.kana.prefix(1).uppercased() + s.kana.dropFirst().lowercased(), s.kana.uppercased()].map { Pick($0) })
             if let k = kana(s.kana) { add(Array(habit.sort(kanji.options(k), keep: [k, k.kata]).prefix(8))) }
             return o

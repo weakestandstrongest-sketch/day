@@ -1,7 +1,12 @@
 import Foundation
 import KanaKanjiConverterModuleWithDefaultDictionary
 
-public struct UserWord: Codable, Equatable { public var w: String; public var r: String; public init(w: String, r: String) { self.w = w; self.r = r } }
+public struct UserWord: Codable, Equatable { 
+    public var w: String; public var r: String
+    /// 自分で登録したもの（予定の名前なら nil）
+    public var own: Bool?
+    public init(w: String, r: String, own: Bool? = nil) { self.w = w; self.r = r; self.own = own }
+}
 
 /// 変換の候補ひとつ
 public struct Pick: Equatable {
@@ -24,6 +29,8 @@ public final class Kanji {
     private var opt: ConvertRequestOptions
     private var runs: [String: (at: Int, clauses: [Clause], more: [Pick])] = [:]
     private var tick = 0
+    /// 自分で登録した言葉（よみ → 言葉）。そのよみを打ったら、いつもいちばん先に出す
+    private var own: [String: [String]] = [:], ownLong = 0
 
     public init(memory: URL?) {
         units = conv.createSession()
@@ -36,6 +43,8 @@ public final class Kanji {
     }
 
     public func setWords(_ w: [UserWord]) {
+        own = [:]; for x in w.prefix(600) where x.r.count > 1 && !x.w.isEmpty && x.own == true { own[x.r.hira.lowercased(), default: []].insert(x.w, at: 0) } // 新しいものが先
+        ownLong = own.keys.map(\.count).max() ?? 0
         conv.importDynamicUserDictionary(w.prefix(600).filter { !$0.r.isEmpty && !$0.w.isEmpty }.map { DicdataElement(word: $0.w, ruby: $0.r.hira.kata, cid: 1288, mid: 501, value: -5) })
         runs = [:]
     }
@@ -68,6 +77,20 @@ public final class Kanji {
         close()
         return left.isEmpty ? out : [Clause(kana: kana, text: c.text, from: c)]
     }
+    /// 登録した言葉
+    func mine(_ kana: String) -> [String] { own[kana.hira.lowercased()] ?? [] }
+    private static let tails = ["が", "を", "に", "で", "と", "も", "の", "は", "へ", "や", "か", "ね", "よ", "から", "まで", "より", "には", "では", "とは", "って", "とか", "だ", "です", "さん", "くん", "ちゃん", "せんせい"]
+    /// 登録したよみそのものか、それに助詞がついただけのとき。長いよみから見る
+    private func owned(_ kana: String) -> [Clause]? {
+        guard ownLong > 0 else { return nil }
+        let a = Array(kana)
+        for n in stride(from: min(a.count, ownLong), through: 2, by: -1) {
+            guard let w = mine(String(a[..<n])).first else { continue }
+            let rest = String(a[n...]); if !rest.isEmpty, !Self.tails.contains(rest) { continue }
+            return [Clause(kana: String(a[..<n]), text: w, from: nil)] + (rest.isEmpty ? [] : rest == "せんせい" ? [Clause(kana: rest, text: "先生", from: nil)] : [Clause(kana: rest, text: rest, from: nil)])
+        }
+        return nil
+    }
     /// 「10じ」は、いつも「10時」に
     private static func oclock(_ c: Clause) -> Clause {
         guard c.kana.range(of: "^[0-9]{1,2}じ", options: .regularExpression) != nil, let r = c.text.range(of: "^[0-9]{1,2}[次字児事地]", options: .regularExpression) else { return c }
@@ -79,6 +102,9 @@ public final class Kanji {
         let key = afterLatin ? "+" + kana : kana
         if let r = runs[key] { runs[key]!.at = tick; return (r.clauses, r.more) }
         let n = kana.count, res = ask(kana)
+        if !afterLatin || n > 2, let o = owned(kana) {
+            let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }; runs[key] = (tick, o, more); return (o, more)
+        }
         let best = res.mainResults.first { covers($0, n) }
         // 「iPhoneで…」の「で」を「出」にしない
         if afterLatin, n > 1, let d = best?.data.first, d.ruby.count == 1, d.word != d.ruby.hira, "でにをがはとのもへ".contains(d.ruby.hira) {
@@ -103,7 +129,7 @@ public final class Kanji {
     func options(_ kana: String) -> [Pick] {
         let n = kana.count
         let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
-        var out: [Pick] = [], seen = Set<String>()
+        var out = mine(kana).map { Pick($0) }, seen = Set(out.map(\.text))
         for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
         for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }
         return out

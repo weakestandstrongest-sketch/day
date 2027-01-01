@@ -3182,6 +3182,7 @@ html,body{overscroll-behavior:none}
 .rh~.card .hb-big2 b{font-size:34px;letter-spacing:-.02em;font-weight:600}.rh~.card .hb-big2 small{font-size:14px}.rh~.card .hb-ic{border-radius:50%}.rh~.card .legend,.rh~.card .hb-leg{font-size:13px}.rh~.card .rank{gap:13px}.rh~.card .rank div{font-size:14.5px}.rh~.card .rank .trk{height:8px}.rh~.card .em-row{font-size:14.5px;padding:11px 0}.rh~.card .words{justify-content:flex-start}.rh~.card .words span{border:0;border-radius:14px;padding:5px 13px}.mem-reel:nth-child(n){transform:none;border-radius:20px;box-shadow:none}.mem-reel::after{box-shadow:none}.thk .chx{min-height:38px;padding:0 14px;font-size:13.5px}
 .wr-go{background:var(--surface);padding:84px 18px 17px;color:var(--ink);--yr:linear-gradient(90deg,var(--accent),var(--surface-2))}.wr-go::before{content:"";position:absolute;left:0;right:0;top:0;height:70px;background:var(--yr)}.wr-go::after{display:none}.wr-go small{letter-spacing:0;font-size:13px;color:var(--ink-2);font-weight:400}.wr-go b{font-size:22px}.wr-go span{font-size:14px;color:var(--ink-2)}
 /* 書く画面 */
+.kw-f{display:grid;grid-template-columns:2fr 3fr;gap:10px}.kw-f label{display:block;background:var(--surface-2);border-radius:16px;padding:10px 14px 8px;min-width:0}.kw-f small{display:block;font-size:12px;color:var(--ink-2)}.kw-f input{width:100%;border:0;background:none;color:var(--ink);font-size:17px;padding:6px 0;outline:0}.kw-f label:focus-within{box-shadow:0 0 0 2px var(--accent)}.kw-b{display:flex;gap:10px;margin:12px 0 4px}.kw-b .btn{flex:1}.kw-r{display:grid;grid-template-columns:2fr 3fr 20px;gap:10px;align-items:center;width:100%;min-height:52px;text-align:left;border-bottom:1px solid var(--line);color:var(--ink);padding:6px 4px}.kw-r small{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}.kw-r span{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kw-r .ico{width:16px;height:16px;color:var(--ink-2)}.kw-r[aria-pressed=true]{background:var(--surface-2);border-radius:12px}
 .zb1{grid-template-columns:auto 1fr auto;padding-top:22px}.x1{width:40px;height:40px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;padding:0!important;color:var(--ink)!important}.x1 .ico{width:19px;height:19px}.s1{height:40px;border-radius:20px;background:var(--accent);color:var(--accent-ink)!important;padding:0 20px!important;font-size:15px}
 .pic .rm{position:absolute;right:12px;bottom:12px;height:36px;border-radius:18px;padding:0 15px;font-size:13px;font-weight:600;color:#fff;background:#0006!important}
 .md1{display:flex;justify-content:space-between;margin:0 -4px}.md1 button{width:44px;height:64px;display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:7px}.md1 i{width:28px;height:28px;border-radius:46% 54% 50% 50%/52% 46% 54% 48%;background:var(--c);transition:transform .35s cubic-bezier(.32,.72,0,1),box-shadow .2s;flex:none}.md1 small{font-size:11px;white-space:nowrap;color:var(--ink);opacity:0;transition:opacity .2s}.md1 [aria-pressed=true] i{transform:scale(1.18);box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c)}.md1 [aria-pressed=true] small{opacity:1}
@@ -5643,7 +5644,7 @@ async function keysSend() {
   const k = KEYS(), T = todayISO(), plans = [], titles = new Set();
   if (k.plans) for (let i = 0; i < 45; i++) { const d = addDays(T, i); let day = []; try { day = tlDay(d); } catch (e) {} for (const o of day) { const e = o.ev; if (e.noWidget || !e.title) continue; if (e.title.length > 1 && e.title.length < 21) titles.add(e.title); if (i < 14 && !e.routine && plans.length < 40) plans.push(Object.assign({ d, n: e.title }, e.allDay ? {} : { t: e.start })); } }
   const sk = kskNow(), ph = !!sk && sk.bg === 'photo', mark = ph ? sk.id + '.' + (sk.v || 0) : '';
-  const c = { layout: k.layout, look: k.look, dim: ph ? sk.dim : k.dim, buzz: !!k.buzz, multi: k.multi !== false, learn: !!k.learn, touch: k.touch !== false, eng: k.eng !== false, reset: k.reset || undefined, photo: ph, skin: sk ? kskRes(sk) : undefined, side: k.side, left: !!k.left, keyW: kyW(k), keyH: k.keyH, text: k.text, favs: k.favs, words: k.words, phrases: k.phrases, plans, forget: k.forget || undefined }, json = JSON.stringify(c), t = [...titles].slice(0, 200), h = json + t.join();
+  const c = { layout: k.layout, look: k.look, dim: ph ? sk.dim : k.dim, buzz: !!k.buzz, multi: k.multi !== false, learn: !!k.learn, touch: k.touch !== false, eng: k.eng !== false, reset: k.reset || undefined, photo: ph, skin: sk ? kskRes(sk) : undefined, side: k.side, left: !!k.left, keyW: kyW(k), keyH: k.keyH, text: k.text, favs: k.favs, words: k.words.map(x => ({ w: x.w, r: x.r, own: true })), phrases: k.phrases, plans, forget: k.forget || undefined }, json = JSON.stringify(c), t = [...titles].slice(0, 200), h = json + t.join();
   let had = ''; try { had = localStorage.getItem('hibi.keysPhoto') || ''; } catch (e) {}
   keysGot.stamp = kStamp(json + mark); if (h === keysHash && !(ph && had !== mark)) return;
   const give = extra => D.keysSet(Object.assign({ json: JSON.stringify(Object.assign({ stamp: keysGot.stamp }, c)), titles: t }, extra)), photo = async () => { const p = await kskBake(sk).catch(() => null); if (!p) throw new Error('photo'); return { photo: p }; };
@@ -5662,6 +5663,23 @@ async function keysCheck() {
 const keysNote = () => (!keysOn ? '' : keysGot.seen && keysGot.seen === keysGot.stamp ? 'ok' : keysGot.seen ? 'old' : 'none');
 const keysNoteHTML = () => { const n = keysNote(); return n === 'ok' ? `<div class="ky-ok">${ico('check')}<span>設定ときせかえが届いています<small>ほかのアプリでは、地球のマークを長押しして「ひび」を選びます</small></span></div>`
   : `<div class="set-sec"><h4>${n === 'old' ? 'あと1回、キーボードを出してください' : 'きせかえが出ないとき'}</h4><div class="set-list"><p class="note" style="margin:0">${n === 'old' ? '変えたところは、下の「試し打ち」で「ひび」のキーボードを出すと届きます。' : 'iPhoneの設定の「キーボード」で「フルアクセスを許可」をオンにしてから、下の「試し打ち」で「ひび」のキーボードを出してください。届くと、ここの表示が変わります。打った内容はどこにも送りません。'}</p>${n === 'old' ? '' : '<button class="btn" data-act="kyOpen">iPhoneの設定を開く</button>'}</div></div>`; };
+// 自分の言葉：よみを打つと、いつもいちばん先に出る（native/hibi-keys の Kanji.owned）
+let KW = null;
+const kwYomi = t => { const r = String(t || '').normalize('NFKC').trim().toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)); return /^(?:[ぁ-ゖー]{2,30}|[a-z0-9][a-z0-9'._-]{1,29})$/.test(r) ? r : ''; };
+const kwRows = () => { const q = KW.q.trim(), h = kwYomi(q) || q; return KEYS().words.map((x, i) => [x, i]).filter(([x]) => !q || x.w.includes(q) || x.r.includes(h)).reverse().map(([x, i]) => `<button class="kw-r" data-act="kwEdit" data-i="${i}" aria-pressed="${KW.i === i}"><small>${esc(x.r)}</small><span>${esc(x.w)}</span>${ico('pen')}</button>`).join('') || `<p class="note">${q ? '見つかりませんでした' : 'まだありません。友だちの名前、ゼミや店の名前、メールアドレスの略などを入れておくと便利です。'}</p>`; };
+function kwHTML() {
+  const n = KEYS().words.length, ed = KW.i >= 0;
+  return `${zbar('自分の言葉')}<div class="pg1">
+  <div class="kw-f"><label><small>これを打つと</small><input id="kw-r" value="${esc(KW.r)}" placeholder="よみ・略語" maxlength="30" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label><label><small>これが出る</small><input id="kw-w" value="${esc(KW.w)}" placeholder="出したい言葉" maxlength="200" autocomplete="off"></label></div>
+  <div class="kw-b">${ed ? '<button class="btn ghost" data-act="kwDel">消す</button><button class="btn ghost" data-act="kwStop">やめる</button>' : ''}<button class="btn primary" data-act="kwAdd">${ed ? '直す' : '登録する'}</button></div>
+  <p class="note">よみをそのまま打ったときは、いつもこの言葉が先に出ます。「が」「を」「さん」などが続いても大丈夫です。英数字の略語は、ABCで打つと候補に出ます。</p>
+  <div class="chips ad1"><button class="chip" data-act="kwMany" aria-pressed="${KW.many}">${ico('plus')}まとめて登録</button></div>
+  ${KW.many ? '<textarea class="inp" id="kw-many" rows="6" placeholder="たかなし 小鳥遊&#10;ぜみしつ 第3ゼミ室&#10;めあど name@example.com" aria-label="1行に1つ、よみと言葉"></textarea><p class="note">1行に1つ、「よみ」「空白」「言葉」の順に書きます。</p><button class="btn" data-act="kwPour">まとめて登録する</button>' : ''}
+  <h4 class="h1x">登録した言葉${n ? `<span class="num">${n}</span>` : ''}</h4>${n > 8 ? `<input class="inp" id="kw-q" value="${esc(KW.q)}" placeholder="さがす" autocomplete="off" aria-label="登録した言葉をさがす">` : ''}<div id="kw-l">${kwRows()}</div></div>`;
+}
+const kwBox = () => stack.map(o => o.firstElementChild).find(s => s.dataset.kind === 'kywords');
+const kwRe = () => { const sh = kwBox(); if (sh) { const y = sh.scrollTop; sh.innerHTML = kwHTML(); sh.scrollTop = y; } keysRe(); };
+document.addEventListener('input', e => { const t = e.target; if (!KW) return; if (t.id === 'kw-r') KW.r = t.value; else if (t.id === 'kw-w') KW.w = t.value; else if (t.id === 'kw-q') { KW.q = t.value; $('#kw-l').innerHTML = kwRows(); } });
 // 試し打ちのらんに指があっても、知らせの所だけは書き換える
 const keysNoteRe = () => { const e = $('#ky-note'); if (e && keysOn) e.innerHTML = keysNoteHTML(); else keysRe(); };
 document.addEventListener('focusin', e => { if (e.target.id === 'ky-try') [700, 1800, 4000].forEach(t => setTimeout(keysCheck, t)); });
@@ -5700,6 +5718,7 @@ function keysHTML() {
   ${!NATIVE ? '<p class="note">キーボードは、iPhoneのアプリ版で使えます。設定は、ここで先に決めておけます。</p>' : keysOn ? '' : `<div class="set-sec"><h4>はじめに1回だけ</h4><div class="set-list"><ol class="ky-ol"><li>下のボタンで、iPhoneの設定を開く</li><li>「キーボード」を押して「ひび」をオンにする</li><li>「フルアクセスを許可」もオンにする（きせかえ・振動・登録した言葉のため）</li><li>文字を打つところで、地球のマークを長押しして「ひび」を選ぶ</li></ol>
     <button class="btn primary" data-act="kyOpen">iPhoneの設定を開く</button>
     <p class="note" style="margin:0">「フルアクセス」をオンにすると、打った内容を送れてしまうという注意がiPhoneから出ます。このキーボードは、打った内容をどこにも送りません。オフのままでも文字は打てます。</p></div></div>`}
+  <div class="set-sec"><div class="set-list"><button class="set-row kt-go" data-act="kwOpen"><span>自分の言葉<small>人の名前や略語など。「これを打ったら、これを出す」を決められます</small></span><span>${k.words.length ? k.words.length + '個' : '登録する'}</span></button></div></div>
   <div class="set-sec"><h4>試し打ち</h4><textarea class="inp" id="ky-try" rows="3" placeholder="ここで打ってみてください"></textarea></div>
   <div class="set-sec"><h4>練習</h4><div class="set-list"><button class="set-row kt-go" data-act="kyDrill"><span>1分間の練習<small>打つ速さと、まちがえやすい字がわかります</small></span><span>${kdRec().runs.length ? `最高 ${Math.max(...kdRec().runs.map(x => x[1]))}` : ''}</span></button></div></div>
   <div class="set-sec"><h4>打ちかた</h4><div class="set-list">
@@ -5711,10 +5730,6 @@ function keysHTML() {
     <label class="toggle"><span>指のくせに合わせる<small>いつも押す場所のずれを覚えて、キーの当たりを少しずつ合わせます。境目を押したときは、次に来そうな字を選びます。残すのはずれの数字だけです</small></span><input type="checkbox" data-ky="touch" ${k.touch !== false ? 'checked' : ''}></label>
     <label class="toggle"><span>英語の候補と直し<small>ABCで打つと、アメリカ英語の候補が出ます。まちがえたつづりは空白で直ります。元に戻すときは、上の語を押して選びます</small></span><input type="checkbox" data-ky="eng" ${k.eng !== false ? 'checked' : ''}></label>
     <label class="toggle"><span>予定の名前を変換に使う<small>予定や授業の名前が候補に出ます。「よてい」と打つと、これからの予定が並びます</small></span><input type="checkbox" data-ky="plans" ${k.plans ? 'checked' : ''}></label></div></div>
-  <div class="set-sec"><h4>言葉の登録</h4><div class="set-list">
-    ${k.words.map((w, i) => `<div class="set-row"><span>${esc(w.w)} <small>${esc(w.r)}</small></span><button data-act="kyWordDel" data-i="${i}">削除</button></div>`).join('')}
-    <div class="row2"><div class="fld" style="margin:0"><input class="inp" id="ky-r" placeholder="よみ（ひらがな）" maxlength="30" autocapitalize="off"></div><div class="fld" style="margin:0"><input class="inp" id="ky-w" placeholder="言葉" maxlength="60"></div></div>
-    <button class="btn" data-act="kyWordAdd">登録する</button></div></div>
   <div class="set-sec"><h4>よく使う文</h4><div class="set-list">
     <p class="note">キーボードの左上のボタン →「定型文」から入れます。上の候補のところには出ません。</p>
     ${k.phrases.map((w, i) => `<div class="set-row"><span>${esc(w)}</span><button data-act="kyPhDel" data-i="${i}">削除</button></div>`).join('')}
@@ -6037,8 +6052,22 @@ queueMicrotask(() => Object.assign(ACT, {
   kyLeft: t => { keysPut({ left: t.dataset.v === 'true' }); kyKataRe(); },
   kyFlat: () => { keysPut({ side: 'none', left: false, keyW: 1, keyH: 1, text: 1 }); kyKataRe(); },
   kyOpen: () => { const D = DEVP(); if (D) D.appSettings(); },
-  kyWordAdd: () => { const r = $('#ky-r').value.trim(), w = $('#ky-w').value.trim(); if (!/^[ぁ-ゖァ-ヶー]+$/.test(r)) return toast('よみは、ひらがなで入れてください'); if (!w) return toast('言葉を入れてください'); document.activeElement.blur(); keysPut({ words: [...KEYS().words.filter(x => x.w !== w || x.r !== r), { w, r }].slice(-400) }); keysRe(); },
-  kyWordDel: t => { keysPut({ words: KEYS().words.filter((_, i) => i !== +t.dataset.i) }); keysRe(); },
+  kwOpen: () => { KW = { i: -1, r: '', w: '', q: '', many: false }; const sh = openSheet(kwHTML(), 'full'); sh.dataset.kind = 'kywords'; },
+  kwAdd: () => {
+    const r = kwYomi(KW.r), w = KW.w.trim(); if (!r) return toast('よみは、ひらがなか英数字の2文字以上で入れてください'); if (!w) return toast('出したい言葉を入れてください');
+    const old = KEYS().words, at = KW.i, l = old.filter((x, i) => i !== at && !(x.w === w && x.r === r)); if (l.length >= 400) return toast('登録できるのは400個までです');
+    l.splice(at >= 0 ? Math.min(at, l.length) : l.length, 0, { w, r }); keysPut({ words: l }); toast(at >= 0 ? '直しました' : `「${r}」で「${w.slice(0, 14)}${w.length > 14 ? '…' : ''}」が出ます`); Object.assign(KW, { i: -1, r: '', w: '' }); kwRe(); if (at < 0) $('#kw-r')?.focus();
+  },
+  kwEdit: t => { const i = +t.dataset.i, x = KEYS().words[i]; if (!x) return; Object.assign(KW, { i, r: x.r, w: x.w, many: false }); kwRe(); kwBox()?.scrollTo({ top: 0, behavior: 'smooth' }); },
+  kwStop: () => { Object.assign(KW, { i: -1, r: '', w: '' }); kwRe(); },
+  kwDel: () => { const w = KEYS().words, x = w[KW.i]; if (!x) return; const i = KW.i; keysPut({ words: w.filter((_, n) => n !== i) }); Object.assign(KW, { i: -1, r: '', w: '' }); kwRe(); toast(`「${x.w.slice(0, 14)}」を消しました`, '元に戻す', () => { const l = [...KEYS().words]; l.splice(i, 0, x); keysPut({ words: l }); kwRe(); }); },
+  kwMany: () => { KW.many = !KW.many; kwRe(); if (KW.many) $('#kw-many')?.focus(); },
+  kwPour: () => {
+    const l = [...KEYS().words]; let ok = 0; const bad = [];
+    for (const line of $('#kw-many').value.split('\n')) { const t = line.trim(); if (!t) continue; const m = t.match(/^(\S+?)(?:\s*(?:→|->|=|,|、)\s*|\s+)(.+)$/), r = m && kwYomi(m[1]), w = m && m[2].trim().slice(0, 200); if (!r || !w || l.length >= 400) { bad.push(t); continue; } const i = l.findIndex(x => x.r === r && x.w === w); if (i < 0) l.push({ w, r }); ok++; }
+    keysPut({ words: l }); KW.many = bad.length > 0; kwRe(); if (bad.length) $('#kw-many').value = bad.join('\n');
+    toast(bad.length ? `${ok}個を登録しました。残りの${bad.length}行は、形がちがいます` : `${ok}個を登録しました`);
+  },
   kyPhAdd: () => { const p = $('#ky-p').value.trim(); if (!p) return toast('文を入れてください'); document.activeElement.blur(); keysPut({ phrases: [...KEYS().phrases.filter(x => x !== p), p].slice(-60) }); keysRe(); },
   kyPhDel: t => { keysPut({ phrases: KEYS().phrases.filter((_, i) => i !== +t.dataset.i) }); keysRe(); },
   kyUnfinger: () => { keysPut({ reset: uid() }); toast('次にキーボードを出したときに消えます'); },
