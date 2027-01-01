@@ -221,6 +221,8 @@ public final class Composer {
         }
         let front = Judge.context(lead + segs[..<i].map(\.text).joined(), typed: segs[i].kana.count)
         var o = habit.sort(kanji.order(kanji.options(s.kana), s.kana, before: front, after: segs[(i + 1)...].prefix(3).map(\.text).joined()), keep: [s.kana, s.kana.kata])
+        // 半角カタカナは、奥にかくれないように
+        if s.kana.count > 1, let h = s.kana.half, let j = o.firstIndex(of: Pick(h)), j > 7 { o.insert(o.remove(at: j), at: 7) }
         if !o.contains(Pick(s.text)) { o.insert(Pick(s.text, s.from), at: 0) }
         let ex = Extras.dates(s.kana, now: now()) + Extras.plans(s.kana, plans, now: now())
         o.insert(contentsOf: ex.map { Pick($0) }, at: min(1, o.count))
