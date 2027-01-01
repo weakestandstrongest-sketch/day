@@ -155,3 +155,9 @@ extension MuUITests {
         tap("見る"); sleep(9); tell("playing"); drag((0.5, 0.18), (0.5, 0.75)); sleep(2); shot("mini"); tap("つづき"); sleep(2); shot("going"); tap("再生履歴"); sleep(3); shot("history"); tell("end")
     }
 }
+extension MuUITests {
+    func testFind() {
+        start(); sleep(6); go("検索", "tab=search"); let f = app.textFields.firstMatch; if f.waitForExistence(timeout: 6) { f.tap(); f.typeText("neko\n") }; usleep(2_200_000); shot("wait"); sleep(5); shot("find"); tell("find")
+        for _ in 0..<4 { drag((0.9, 0.4), (0.1, 0.4)) }; sleep(2); shot("slid"); for _ in 0..<4 { drag((0.9, 0.4), (0.1, 0.4)) }; sleep(3); shot("slid-end"); app.swipeUp(); sleep(2); shot("down"); tell("end")
+    }
+}
