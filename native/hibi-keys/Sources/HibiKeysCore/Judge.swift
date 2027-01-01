@@ -22,6 +22,13 @@ final class Judge {
         for u in t.unicodeScalars { n = hlm_step(m, n, u.value, &p); if n < 0 { return nil }; s += p }
         return (n, s)
     }
+    /// ここで語が終わっていそうか（すぐあとに、句読点や助詞が来る見こみ）
+    func closes(_ node: Int32) -> Float {
+        var s: Float = 0, p: Float = 0
+        for u in Self.ends { guard hlm_step(m, node, u, &p) >= 0 else { return -3 }; s += exp(p) }
+        return log(max(s, 1e-5))
+    }
+    private static let ends = "。、！？」…）がをにのはでともへやかねよだ\nっしま".unicodeScalars.map(\.value)
     static func context(_ t: String) -> String {
         var o = ""; for c in t.suffix(back * 2) { if c.isNewline { if let l = o.last, !"。！？".contains(l) { o.append("。") } } else { o.append(c) } }
         return String(o.suffix(back))

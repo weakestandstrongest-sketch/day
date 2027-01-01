@@ -10,7 +10,7 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(put("たかなし"), "鷹梨"); XCTAssertEqual(put("たかなしさん"), "鷹梨さん"); XCTAssertEqual(put("めあどを"), "me@example.comを")
         XCTAssertEqual(c.segs.first?.kana, "めあど"); XCTAssertEqual(c.options(0).first?.text, "me@example.com")
         XCTAssertFalse(put("あめりかにいく").contains("雨宮"), c.text)
-        for s in ["たかなしさんにあう", "きょうはたかなしさんとごはん", "めあどをおしえて", "ごごはぜみしつにいる", "あめがふる", "しらないあめだま"] { print("OWN \(s) → \(put(s)) \(c.segs.map(\.text))") }
+        for s in ["たかなしさんにあう", "きょうはたかなしさんとごはん", "めあどをおしえて", "ぜみしつのかぎをかりた", "ごごはぜみしつにいる", "あめがふる", "しらないあめだま"] { print("OWN \(s) → \(put(s)) \(c.segs.map(\.text))") }
         for _ in 0..<40 { c.backspace() }; XCTAssertTrue(c.isEmpty)
         for x in "okk" { c.typeAbc(String(x)) }; XCTAssertEqual(c.text, "okk"); XCTAssertEqual(c.options(0).prefix(2).map(\.text), ["okk", "応用数理研究会"])
         c.kanji.setWords([]); XCTAssertNotEqual(put("たかなし"), "鷹梨")

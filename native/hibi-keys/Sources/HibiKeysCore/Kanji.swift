@@ -38,6 +38,8 @@ public final class Kanji {
     private var words: [String: [Pick]] = [:]
     /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
     public var budget = 0.06
+    /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
+    var tip: Float = 1
 
     public init(memory: URL?) {
         units = conv.createSession()
@@ -128,10 +130,9 @@ public final class Kanji {
     }
     // ---- 前の文とのつながりで選ぶ
     /// 自分で選んで覚えた言葉・登録した言葉は、少しひいきする
-    private func favor(_ p: Pick, _ kana: String) -> Float {
-        if ownLong > 0, mine(kana).contains(p.text) { return 12 }
-        guard let d = p.from?.data else { return 0 }
-        if ownLong > 0, d.contains(where: { mine($0.ruby).contains($0.word) }) { return 12 }
+    private func favor(_ p: Pick, _ kana: String, _ lp: Float) -> Float {
+        let d = p.from?.data ?? []
+        if ownLong > 0, mine(kana).contains(p.text) || d.first.map({ f in mine(f.ruby).contains(f.word) && Self.tails.contains(d.dropFirst().map(\.ruby).joined().hira) }) == true { return max(-4 - lp, 2) } // 珍しい字でも負けないように
         return d.contains { $0.metadata.contains(.isLearned) } ? 4 : 0
     }
     /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
@@ -145,8 +146,8 @@ public final class Kanji {
         // まず、辞書が出した文をそのまま比べる
         for w in ways {
             var n = Way(cl: w, node: root, lp: 0), ok = true
-            for c in w { guard let s = j.walk(n.node, c.text) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana) }
-            if ok { offer(n) }
+            for c in w { guard let s = j.walk(n.node, c.text) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana, s.lp) }
+            if ok { n.lp += tip * j.closes(n.node); offer(n) }
             let k = w.map(\.kana); if k.joined() == kana, !cuts.contains(k) { cuts.append(k) }
         }
         // つぎに、区切りごとに候補を入れかえながら、前から足していく
@@ -158,11 +159,11 @@ public final class Kanji {
                 for w in ways where w.count == cut.count && w[i].kana == k && !opts.contains(where: { $0.text == w[i].text }) { opts.append(Pick(w[i].text, w[i].from)) }
                 for b in beam { for p in opts {
                     guard seen.insert(b.cl.map(\.text).joined() + p.text).inserted, let s = j.walk(b.node, p.text) else { continue }
-                    next.append(Way(cl: b.cl + [Clause(kana: k, text: p.text, from: p.from)], node: s.node, lp: b.lp + s.lp + favor(p, k)))
+                    next.append(Way(cl: b.cl + [Clause(kana: k, text: p.text, from: p.from)], node: s.node, lp: b.lp + s.lp + favor(p, k, s.lp)))
                 } }
                 beam = Array(next.sorted { $0.lp > $1.lp }.prefix(6))
             }
-            beam.forEach(offer)
+            for var b in beam { b.lp += tip * j.closes(b.node); offer(b) }
         }
         return best?.cl
     }
@@ -176,7 +177,7 @@ public final class Kanji {
         guard p.count > 1, let j = judge else { return p }
         let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(6)), n = min(p.count, 12)
         var l: [(Int, Float)] = []
-        for i in 0..<n { guard let s = j.walk(root, p[i].text + next) else { return p }; l.append((i, s.lp + favor(p[i], kana))) }
+        for i in 0..<n { guard let s = j.walk(root, p[i].text + next) else { return p }; l.append((i, s.lp + favor(p[i], kana, s.lp))) }
         return l.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map { p[$0.0] } + p[n...]
     }
     func peek(_ k: String) -> String { let r = ask(k); return r.mainResults.first.map { "\($0.text) " + $0.data.map { "\($0.word)/\($0.ruby)/\($0.lcid),\($0.rcid)/t\(DicdataStore.wordTypes[$0.lcid]),\(DicdataStore.wordTypes[$0.rcid])" }.joined(separator: " ") } ?? "-" }
