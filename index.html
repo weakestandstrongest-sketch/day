@@ -15070,7 +15070,7 @@ FB.addEventListener('pointerup',e=>{clearTimeout(hT);if(!hold)return;noClickUnti
 FB.addEventListener('pointercancel',()=>{clearTimeout(hT);hold=0;pkSet(0)});FB.addEventListener('contextmenu',e=>e.preventDefault());PK.inert=true;
 PB.forEach(b=>b.onclick=()=>{if(pkOn)pkGo(b)});DIM.onclick=()=>pkSet(0);document.addEventListener('keydown',e=>{if(e.key=='Escape'&&pkOn)pkSet(0)});
 // iPhone 本物の＋：押したまま・動かした・離した を受けとる
-(async()=>{const D=NATIVE&&DEVP();if(!D)return;try{await D.addListener('fabHold',e=>{if(e.s=='down'){if(stack.length||nbMode)return;hold=1;pkSet(1)}else if(e.s=='move'){if(pkOn)pkMove(e.x,e.y)}else if(e.s=='up'){const h=pkOn&&pkHit(e.x,e.y);hold=0;if(h)pkGo(h)}else pkSet(0)})}catch(e){}})();
+(async()=>{const D=NATIVE&&DEVP();if(!D)return;try{await D.addListener('fabHold',e=>{if(e.s=='down'){if(stack.length||nbMode!='main')return;hold=1;pkSet(1)}else if(e.s=='move'){if(pkOn)pkMove(e.x,e.y)}else if(e.s=='up'){const h=pkOn&&pkHit(e.x,e.y);hold=0;if(h)pkGo(h)}else pkSet(0)})}catch(e){}})();
 const fab0=ACT.fab;ACT.fab=t=>{if(pkOn)return pkSet(0);fab0(t)};
 /* ---------- 3. 読み進めると、下のバーが丸1つに縮む ---------- */
 let lY=0,aY=0;const TBS=$('#tabs');const shrink=v=>{if(root.classList.contains('tbs')==!!v)return;if(v)TBS.style.setProperty('--tc',TABDEF.map(t=>t[0]==st.tab?'minmax(0,1fr)':'minmax(0,0fr)').join(' '));root.classList.toggle('tbs',!!v)};
