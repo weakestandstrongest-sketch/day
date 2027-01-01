@@ -505,7 +505,7 @@ final class Drop: UIView {
     override func layoutSubviews() { super.layoutSubviews(); pane.frame = bounds; label.frame = bounds.insetBy(dx: 3, dy: 0) }
     /// on：指が向いている字。色つきのガラスにする
     func set(on: Bool, _ look: Look) {
-        var w: CGFloat = 0; let d = look.popInk.getWhite(&w, alpha: nil) ? w > 0.5 : look.dark, tint = on ? look.accent : look.pop.withAlphaComponent(0.4)
+        var w: CGFloat = 0; let d = look.popInk.getWhite(&w, alpha: nil) ? w > 0.5 : look.dark, tint = on ? look.accent : look.pop.withAlphaComponent(0.2)
         label.textColor = on ? look.accentInk : look.popInk
         if let p = was, p.dark == d, p.tint == tint { return }
         was = (tint, d); overrideUserInterfaceStyle = d ? .dark : .light; glass(pane, 16, tint: tint)

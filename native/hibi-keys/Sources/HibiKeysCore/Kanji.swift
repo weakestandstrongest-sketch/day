@@ -42,6 +42,8 @@ public final class Kanji {
     public var budget = 0.06
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
+    /// 前の計算の続きとして解かない（1：語ごとの候補、2：文も）
+    var fresh = 0
 
     public init(memory: URL?) {
         units = conv.createSession()
@@ -112,7 +114,7 @@ public final class Kanji {
         tick += 1
         let key = (afterLatin ? "+" : "") + kana + "\n" + ctx
         if let r = runs[key] { runs[key]!.at = tick; return (r.clauses, r.more) }
-        let n = kana.count, res = ask(kana)
+        let n = kana.count, res: ConversionResult = { if fresh > 1 { conv.stopComposition() }; return ask(kana) }()
         if !afterLatin || n > 2, let o = owned(kana) {
             let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }; runs[key] = (tick, o, more); return (o, more)
         }
@@ -156,7 +158,7 @@ public final class Kanji {
         for cut in cuts.prefix(2) {
             var beam = [Way(cl: [], node: root, lp: 0)]
             for (i, k) in cut.enumerated() {
-                var opts = Array(unit(k).prefix(16)), next: [Way] = []
+                var opts = Array(unit(k).prefix(8)), next: [Way] = []
                 for w in ways where w.count == cut.count && w[i].kana == k && !opts.contains(where: { $0.text == w[i].text }) { opts.append(Pick(w[i].text, w[i].from)) }
                 let own = ownLong > 0 ? Set(mine(k)) : []
                 var go: [(b: Way, p: Pick, s: Float)] = []
@@ -189,7 +191,7 @@ public final class Kanji {
     /// 候補を、前の文（とすぐあとの字）に合う順にする。上のほうだけ
     func order(_ p: [Pick], _ kana: String, before ctx: String, after: String) -> [Pick] {
         guard p.count > 1, let j = judge else { return p }
-        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(3)), n = min(p.count, 16)
+        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(3)), n = min(p.count, 10)
         var l: [(Int, Float)] = [], top = -Float.infinity; let t0 = DispatchTime.now().uptimeNanoseconds
         for i in (0..<n).map({ ($0, j.first(root, p[$0].text)) }).sorted(by: { $0.1 > $1.1 }) {
             let late = Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 0.5e9, own = ownLong > 0 && mine(kana).contains(p[i.0].text)
@@ -207,7 +209,7 @@ public final class Kanji {
     /// ひとつの語の候補（全部を使うものだけ）
     func options(_ kana: String) -> [Pick] {
         let n = kana.count
-        let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
+        let r = (try? conv.withSession(units) { if fresh > 0 { conv.stopComposition() }; return self.ask(kana) }) ?? ask(kana)
         var out = mine(kana).map { Pick($0) }, seen = Set(out.map(\.text))
         for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
         for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }
