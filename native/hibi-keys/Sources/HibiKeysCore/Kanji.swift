@@ -40,7 +40,7 @@ public final class Kanji {
     private var words: [String: [Pick]] = [:]
     /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
     public var budget = 0.07
-    var opts = 16
+    var opts = 8
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
 
@@ -140,7 +140,7 @@ public final class Kanji {
     }
     /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
     private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
-        guard let j = judge, !list.isEmpty else { return nil }
+        guard let j = judge, !list.isEmpty, kana.count <= 64 else { return nil }
         struct Way { var cl: [Clause]; var node: Int32; var lp: Float }
         let root = j.start(ctx), t0 = DispatchTime.now().uptimeNanoseconds, wide = 4, gift: Float = 4; guard root >= 0 else { return nil }
         func late() -> Bool { Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 1e9 }
