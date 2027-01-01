@@ -157,7 +157,7 @@ public final class Composer {
             var k = run; var rest = ""
             if last { while let c = k.last, c.isASCII, c.isLetter { rest = String(c) + rest; k.removeLast() } }
             if !k.isEmpty {
-                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ", before: Judge.context(gone + out.map(\.text).joined()))
+                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ", before: Judge.context(gone + out.map(\.text).joined(), typed: k.count))
                 out += r.clauses.map { liked($0) }
                 if last, rest.isEmpty { guesses = habit.sort(r.more.filter { $0.text != r.clauses.map(\.text).joined() }); tail = k }
                 if out.last?.latin == false { out[out.count - 1].raw = runRaw }
@@ -219,7 +219,7 @@ public final class Composer {
             for t in [r, r.capitalized, r.uppercased()] where !o.contains(Pick(t)) { o.append(Pick(t)) }
             return o
         }
-        let front = Judge.context(lead + segs[..<i].map(\.text).joined())
+        let front = Judge.context(lead + segs[..<i].map(\.text).joined(), typed: segs[i].kana.count)
         var o = habit.sort(kanji.order(kanji.options(s.kana), s.kana, before: front, after: segs[(i + 1)...].prefix(3).map(\.text).joined()), keep: [s.kana, s.kana.kata])
         if !o.contains(Pick(s.text)) { o.insert(Pick(s.text, s.from), at: 0) }
         let ex = Extras.dates(s.kana, now: now()) + Extras.plans(s.kana, plans, now: now())
