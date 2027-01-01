@@ -77,14 +77,14 @@ final class KeyUITests: XCTestCase {
         for (n, a) in [("76", ["-photo"]), ("77", ["-light"]), ("78", ["-skin2", "-photo"])] {
             open(a); if let p = at("な") { DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) { self.shot("\(n)-glass") }; co(p).press(forDuration: 0.6, thenDragTo: co(CGPoint(x: p.x + 40, y: p.y)), withVelocity: .slow, thenHoldForDuration: 1.2) }
         }
-        open(["-real", "-share", "abcflick"]); kana("あ"); tap("決める"); tap("ABC"); sleep(1); shot("71-abc")
-        if at("英語をフリックに") != nil { tap("英語をフリックに") }; sleep(1); cache = [:]; shot("72-flick")
-        for l in ["tuv", "TUV"] where app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", l)).firstMatch.exists { flick(l, 0, 0.1); tap(l) }
-        sleep(1); cache = [:]; say("abcflick 1 text=\(text)")
-        if let p = at("abc") { co(p).tap(); co(at("pqrs")!).tap(); co(at("pqrs")!).tap(); flick("jkl", 0, -46); flick("def", -46, 0); tap("空白"); flick("abc", 0, 46) }; sleep(1); say("abcflick 2 text=\(text) picks=\(picks())"); shot("73-typed")
-        if let p = at("pqrs") { DispatchQueue.global().asyncAfter(deadline: .now() + 0.6) { self.shot("74-guide") }; co(p).press(forDuration: 1.0) }
-        cache = [:]; tap("あいう"); sleep(1); cache = [:]; kana("い"); tap("決める"); cache = [:]; tap("ABC"); sleep(1); cache = [:]; say("abcflick back \(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "abc")).firstMatch.exists)"); shot("75-back")
-        tap("英語をキーボードの並びに"); sleep(1); cache = [:]; tap("q"); sleep(1); say("abcflick qwerty text=\(text)")
+        open(["-side", "num", "-left"]); tap("ABC"); sleep(1); cache = [:]; shot("71-abc"); if let p = at("q") { DispatchQueue.global().asyncAfter(deadline: .now() + 0.6) { self.shot("72-q") }; co(p).press(forDuration: 1.0) }
+        for c in "ok" { tap(String(c)) }; tap("空白"); tap("空白"); sleep(1); say("abc text=\(text)"); shot("73-typed"); tap("あ"); sleep(1); cache = [:]; shot("74-kana"); tap("ABC"); sleep(1); cache = [:]
+        tap("英語をフリックに"); sleep(1); cache = [:]; shot("75-flick"); tap("決める")
+        if let p = at("abc") { co(p).tap(); co(at("pqrs")!).tap(); co(at("pqrs")!).tap(); flick("jkl", 0, -46); flick("def", -46, 0) }; sleep(1); say("abcflick text=\(text)"); shot("76-typed")
+        cache = [:]; tap("あいう"); sleep(1); cache = [:]; tap("決める"); tap("ABC"); sleep(1); cache = [:]; say("abcflick back \(at("abc") != nil)")
+        tap("英語をキーボードの並びに"); sleep(1); cache = [:]; say("abcflick qwerty \(at("q") != nil)")
+        open(["-light"]); tap("ABC"); sleep(1); cache = [:]; shot("77-light"); open(["-skin2", "-photo"]); tap("ABC"); sleep(1); cache = [:]; shot("78-skin")
+        open([]); flick("は", 0, -46); tap("゛゜"); tap("゛゜"); flick("な", -46, 0); flick("か", 46, 0); flick("わ", 0, -46); sleep(1); say("half text=\(text) picks=\(picks())"); shot("79-half")
     }
     func testRoman() {
         open(["-qwerty", "-light"]); shot("21-roman"); for c in "mainnimergeshitekara" { tap(String(c)) }; sleep(1); say("roman text=\(text) chips=\(chips()) picks=\(picks())"); shot("22-roman")
