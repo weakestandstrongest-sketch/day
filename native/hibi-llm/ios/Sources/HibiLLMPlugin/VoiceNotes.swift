@@ -375,9 +375,16 @@ class Ear: @unchecked Sendable {
     static func open(_ got: @escaping Got, plain: Bool = false) async -> Ear? {
         if !plain, HaasStore.ready { return FineEar(got) }
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let e = await LongEar.make(got) { return e }
+        if #available(iOS 26.0, *), let e = await LongEar.make("ja-JP", got) { return e }
         #endif
-        return await OldEar.make(got)
+        return await OldEar.make("ja-JP", got)
+    }
+    /// 翻訳アプリ：決まった言葉で聞く
+    static func tongue(_ lang: String, _ got: @escaping Got) async -> Ear? {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), let e = await LongEar.make(lang, got) { return e }
+        #endif
+        return await OldEar.make(lang, got)
     }
 
     /// ファイルを頭から読んで、ぜんぶ文字にする
@@ -429,8 +436,8 @@ final class LongEar: Ear, @unchecked Sendable {
         return (try? await r.downloadAndInstall()) != nil
     }
 
-    static func make(_ got: @escaping Got) async -> Ear? {
-        guard SpeechTranscriber.isAvailable, let loc = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ja-JP")) else { return nil }
+    static func make(_ lang: String = "ja-JP", _ got: @escaping Got) async -> Ear? {
+        guard SpeechTranscriber.isAvailable, let loc = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: lang)) else { return nil }
         let t = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])
         // まだ入っていないときは、前からある聞き取りを使う（入れるのは ready()）
         guard await AssetInventory.status(forModules: [t]) == .installed else { return nil }
@@ -476,8 +483,8 @@ final class OldEar: Ear, @unchecked Sendable {
     private let r: SFSpeechRecognizer, got: Got, lock = NSLock()
     private var req: SFSpeechAudioBufferRecognitionRequest?, base = 0.0, fed = 0.0, quiet = 0.0, open = 0
 
-    static func make(_ got: @escaping Got) async -> Ear? {
-        guard let r = SFSpeechRecognizer(locale: Locale(identifier: "ja-JP")), r.supportsOnDeviceRecognition else { return nil }
+    static func make(_ lang: String = "ja-JP", _ got: @escaping Got) async -> Ear? {
+        guard let r = SFSpeechRecognizer(locale: Locale(identifier: lang)), r.supportsOnDeviceRecognition else { return nil }
         let ok = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) } }
         guard ok, r.isAvailable else { return nil }
         let e = OldEar(r, got)

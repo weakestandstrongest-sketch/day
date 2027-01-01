@@ -41,10 +41,37 @@ enum MuTongue {
 struct MuJapanese: ViewModifier {
     func body(content: Content) -> some View {
         #if canImport(Translation)
-        if #available(iOS 18.0, *) { content.modifier(MuTranslating()) } else { content }
+        if #available(iOS 18.0, *) { content.modifier(MuTranslating()).modifier(MuThinking()) } else { content.modifier(MuThinking()) }
         #else
-        content
+        content.modifier(MuThinking())
         #endif
+    }
+}
+
+/// AI で訳すほう：8行ずつ。画面が裏にあるあいだは待つ（iPhone は、裏では AI の計算をさせてくれない）
+private struct MuThinking: ViewModifier {
+    @Environment(MuPlayer.self) private var player
+    @Environment(\.scenePhase) private var phase
+    @State private var task: Task<Void, Never>?
+    private struct Need: Equatable { var song: String?, work: [MuTongue.Group], active: Bool }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: Need(song: player.current?.id, work: player.japaneseWork, active: phase == .active), initial: true) { _, n in
+                task?.cancel(); task = nil
+                guard n.active, let song = n.song, let g = n.work.first, g.from == "ai" else { return }
+                let some = Array(g.lines.prefix(8))
+                task = Task { @MainActor in
+                    do {
+                        let r = try await Tongue.shared.lyrics(some)
+                        // 途中で曲が変わっても、訳せたぶんは残す
+                        player.gotJapanese(song, r, ai: true)
+                    } catch { if !Task.isCancelled { player.noJapanese("AIで訳せませんでした。もう一度「訳」を押すと、やり直します") } }
+                    Tongue.shared.rest()
+                }
+            }
+            .onChange(of: Tongue.shared.stamp) { player.planJapanese() }
+            .onDisappear { task?.cancel(); task = nil }
     }
 }
 
@@ -74,7 +101,7 @@ private struct MuTranslating: ViewModifier {
     }
 
     private func next() {
-        guard let song = player.current?.id, let group = player.japaneseWork.first else { return }
+        guard let song = player.current?.id, let group = player.japaneseWork.first, group.from != "ai" else { return }
         if let job, job.song == song, job.group == group { return }
         job = (song, group)
         let from = Locale.Language(identifier: group.from)

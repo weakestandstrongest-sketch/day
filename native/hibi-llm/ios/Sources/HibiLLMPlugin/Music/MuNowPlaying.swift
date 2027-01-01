@@ -349,10 +349,19 @@ struct MuLyrics: View {
 
     private var japaneseButton: some View {
         let on = player.wantsJapanese, busy = on && !player.japaneseWork.isEmpty
-        return Button { Haptic.tap(); touched(); withAnimation(.easeInOut(duration: 0.25)) { player.toggleJapanese() } } label: {
+        let ai = Tongue.shared, has = ai.ready
+        // 押すと訳を出す・しまう。長押しで、訳しかたを選ぶ
+        return Menu {
+            Section("訳しかた") {
+                Button { Haptic.tap(); if has { player.setJapanese("ai") } else if ai.progress == nil { player.fetchJapaneseAI() } } label: {
+                    if let p = ai.progress { Text("AIを入れています \(Int(p * 100))%") } else if !has { Label("AIを入れる（約1.35GB）", systemImage: "arrow.down.circle") } else if player.japaneseAI { Label("AI（自然な訳）", systemImage: "checkmark") } else { Text("AI（自然な訳）") }
+                }
+                Button { Haptic.tap(); player.setJapanese("apple") } label: { if player.japaneseAI { Text("iPhoneの翻訳（すぐ出る）") } else { Label("iPhoneの翻訳（すぐ出る）", systemImage: "checkmark") } }
+            }
+        } label: {
             ZStack { if busy { ProgressView().tint(.black) } else { Text("訳").font(.system(size: 17, weight: .bold)) } }
                 .foregroundStyle(on ? .black : .white).frame(width: 44, height: 44).background(on ? Color.white.opacity(0.92) : .white.opacity(0.18), in: Circle())
-        }
+        } primaryAction: { Haptic.tap(); touched(); withAnimation(.easeInOut(duration: 0.25)) { player.toggleJapanese() } }
         .buttonStyle(MuPress()).padding(.trailing, 24).padding(.bottom, 16)
         .accessibilityLabel("日本語訳").accessibilityAddTraits(on ? .isSelected : [])
     }

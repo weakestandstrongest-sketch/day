@@ -21,8 +21,26 @@ struct WaItem: Codable, Hashable, Identifiable {
     var pct: Int?
     var tall: Bool?
     var forget: String?
+    /// ミックスのはじめの動画 ／ 投稿についている写真（2枚以上）・アンケート・動画
+    var lead: String?
+    var pics: [String]?
+    var poll: [String]?
+    var clip: String?
 
-    var share: URL { URL(string: kind == "playlist" ? "https://www.youtube.com/playlist?list=\(id)" : kind == "post" ? "https://www.youtube.com/post/\(id)" : kind == "short" || tall == true ? "https://www.youtube.com/shorts/\(id)" : kind == "channel" ? "https://www.youtube.com/channel/\(id)" : "https://youtu.be/\(id)")! }
+    /// YouTube が自動で作る、終わりのない再生リスト
+    var isMix: Bool { kind == "playlist" && id.hasPrefix("RD") }
+
+    var share: URL {
+        let to: String
+        switch kind {
+        case "playlist":
+            if isMix, let lead, !lead.isEmpty { to = "https://www.youtube.com/watch?v=\(lead)&list=\(id)" } else { to = "https://www.youtube.com/playlist?list=\(id)" }
+        case "post": to = "https://www.youtube.com/post/\(id)"
+        case "channel": to = "https://www.youtube.com/channel/\(id)"
+        default: to = kind == "short" || tall == true ? "https://www.youtube.com/shorts/\(id)" : "https://youtu.be/\(id)"
+        }
+        return URL(string: to) ?? URL(string: "https://www.youtube.com/")!
+    }
     /// 「名前・3 日前・12:02」のような1行
     var line: String { [by, live ? "ライブ配信中" : when, dur].filter { !$0.isEmpty }.joined(separator: "・") }
     /// たて長の動画を、ショートとして
@@ -44,6 +62,8 @@ struct WaPage: Codable {
     var loose: Int?
     var videos: [WaItem] { items.filter { $0.kind == "video" } }
     var shorts: [WaItem] { items.filter { $0.kind == "short" } }
+    /// ミックス・再生リスト・投稿
+    var others: [WaItem] { items.filter { $0.kind == "playlist" || $0.kind == "post" } }
 }
 
 struct WaSection: Codable, Hashable { var title: String; var to = ""; var items: [WaItem] }
@@ -66,7 +86,7 @@ struct WaSeen: Codable, Hashable { var item: WaItem; var at: Date }
 struct WaPath: Hashable, Identifiable {
     enum Kind { case channel, list, history }
     var kind: Kind
-    var to = "", title = "", art = ""
+    var to = "", title = "", art = "", lead = ""
     let id = UUID()
 }
 
@@ -223,6 +243,7 @@ final class WaModel {
     /// 動画の画面の形：片手（false）か、一覧（true）
     var asFeed = false { didSet { if asFeed != oldValue { store.set(asFeed, forKey: "wa.asFeed") } } }
     var hideShorts = false { didSet { guard hideShorts != oldValue else { return }; store.set(hideShorts, forKey: "wa.hideShorts"); clip = hideShorts ? .reels : nil } }
+    @ObservationIgnored private var line: [WaItem] = []
     @ObservationIgnored private var heardAt = Date()
     @ObservationIgnored private var loaded: String?
     @ObservationIgnored private var turn = UUID()
@@ -287,10 +308,10 @@ final class WaModel {
     func pick(_ i: WaItem, after: [WaItem] = []) {
         switch i.kind {
         case "channel": channel(i.id, i.title, i.byArt)
-        case "playlist": go(WaPath(kind: .list, to: i.id, title: i.title, art: i.art))
+        case "playlist": go(WaPath(kind: .list, to: i.id, title: i.title, art: i.art, lead: i.lead ?? ""))
         case "short": openShort(i, after: after)
         case "post": break
-        default: if i.tall == true { openShort(i.asShort) } else { play(i) }
+        default: if i.tall == true { openShort(i.asShort) } else { play(i, then: after) }
         }
     }
 
@@ -363,6 +384,11 @@ final class WaModel {
         default: return rows[g.id]?.videos
         }
     }
+    /// 動画ではないものが並ぶジャンル（ミックス・投稿）。動画が主なら nil
+    func others(_ g: WaGenre) -> [WaItem]? {
+        guard g != .all, !g.own, let p = rows[g.id], p.others.count > p.videos.count else { return nil }
+        return p.items.filter { $0.kind != "channel" && $0.kind != "short" }
+    }
     private func key(_ g: WaGenre) -> String? { g == .fresh ? "subs" : g.own ? nil : g == .all ? (home.videos.isEmpty ? firstGenre.id : "home") : g.id }
     func cont(_ g: WaGenre) -> String? { key(g).flatMap { $0 == "home" ? home.cont : rows[$0]?.cont }.flatMap { $0.isEmpty ? nil : $0 } }
     func moreList(_ g: WaGenre) async { if let k = key(g) { await more(k) } }
@@ -403,7 +429,9 @@ final class WaModel {
 
     func loadGenre(_ g: WaGenre) async {
         await row(g.id) {
-            if !g.token.isEmpty, let p = try? await self.desk.ask(WaPage.self, "return await __wa.more('browse', t)", ["t": g.token]), !p.videos.isEmpty { return p }
+            if !g.token.isEmpty, let p = try? await self.desk.ask(WaPage.self, "return await __wa.more('browse', t)", ["t": g.token]), !p.videos.isEmpty || !p.others.isEmpty { return p }
+            // 「ミックス」「投稿」は種類の名前なので、その言葉で探しても別のものになる
+            if !g.token.isEmpty, ["ミックス", "投稿", "Mixes", "Posts"].contains(g.title) { return WaPage() }
             return try await self.search(g.title)
         }
     }
@@ -425,7 +453,10 @@ final class WaModel {
     /// 新しい順・人気・古い順
     func loadSort(_ key: String, _ chip: WaPage.Chip) async { await row(key + "|" + chip.title) { try await self.desk.ask(WaPage.self, "return await __wa.more('browse', t)", ["t": chip.token]) } }
     func searchChannel(_ id: String, _ q: String) async { await row("c|\(id)|?" + q) { try await self.desk.ask(WaChannelInfo.self, "return await __wa.channel(id, '', q)", ["id": id, "q": q]).page } }
-    func loadList(_ id: String) async { await row("l|" + id) { try await self.desk.ask(WaPage.self, "return await __wa.browse(id, '')", ["id": id.hasPrefix("VL") ? id : "VL" + id]) } }
+    func loadList(_ id: String, lead: String = "") async {
+        if id.hasPrefix("RD") { return await row("l|" + id) { try await self.desk.ask(WaPage.self, "return await __wa.mix(id, v, '')", ["id": id, "v": lead]) } }
+        await row("l|" + id) { try await self.desk.ask(WaPage.self, "return await __wa.browse(id, '')", ["id": id.hasPrefix("VL") ? id : "VL" + id]) }
+    }
 
     // 履歴：ログインしていれば YouTube のもの。していなければ、この iPhone で見たもの
     func loadHistory(_ q: String) async {
@@ -526,8 +557,10 @@ final class WaModel {
 
     // MARK: 動画
 
-    func play(_ item: WaItem) {
+    /// then：ミックスから開いたとき、このあとに続く動画
+    func play(_ item: WaItem, then: [WaItem] = []) {
         guard item.kind == "video" else { return }
+        line = then.filter { $0.kind == "video" }
         if tab == .short { tab = .video }
         if item.id == current?.id, loaded == item.id { withAnimation(MuLook.spring) { wide = true }; if !playing { toggle() }; return }
         keep()
@@ -541,7 +574,7 @@ final class WaModel {
         }
     }
 
-    func stop() { keep(); pause(); withAnimation(MuLook.spring) { current = nil; wide = false }; loaded = nil; shown = false }
+    func stop() { keep(); pause(); withAnimation(MuLook.spring) { current = nil; wide = false }; loaded = nil; shown = false; line = [] }
 
     /// 映像を出し直す：いまの場所から読み込み直す
     func again() {
@@ -650,11 +683,19 @@ final class WaModel {
         save(going, "wa.going")
     }
 
+    /// ミックスの次の1本へ。続きがなければ false
+    @discardableResult private func follow() -> Bool {
+        guard let n = line.first else { return false }
+        let big = wide
+        play(n, then: Array(line.dropFirst())); if !big { wide = false }
+        return true
+    }
+
     private func heard(_ e: [String: Any]) {
         switch e["name"] as? String ?? "" {
         case "moved": over = false; Task { await reloop() }
-        case "ended": if tab != .short { over = true; playing = false; waiting = false; position = duration; keep() }
-        case "next": if tab == .short { nextShort() } else if let n = detail?.items.first(where: { $0.kind == "video" }) { play(n) }
+        case "ended": if tab != .short { over = true; playing = false; waiting = false; position = duration; keep(); follow() }
+        case "next": if tab == .short { nextShort() } else if !follow(), let n = detail?.items.first(where: { $0.kind == "video" }) { play(n) }
         case "previous": seek(0)
         case "dark": // 映像だけ止まっている：同じところから開き直す（続けては、しない）
             guard e["want"] as? String == loaded, playing, Date().timeIntervalSince(redrawnAt) > 60 else { return }

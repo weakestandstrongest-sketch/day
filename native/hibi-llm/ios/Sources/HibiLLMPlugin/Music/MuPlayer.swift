@@ -65,7 +65,10 @@ final class MuPlayer {
     private(set) var japaneseWork: [MuTongue.Group] = []
     /// 日本語ではない歌詞か（「訳」のボタンを出すか）
     private(set) var foreign = false
-    struct Japanese: Codable { var song: String; var lines: [String: String] }
+    /// 訳しかた："ai"（入っていれば翻訳用のAI。kotozute と同じデータ）／"apple"（iPhoneの翻訳）
+    private(set) var japaneseWay = "ai"
+    var japaneseAI: Bool { japaneseWay == "ai" && Tongue.shared.ready }
+    struct Japanese: Codable { var song: String; var lines: [String: String]; var ai: Bool? }
     @ObservationIgnored private var japaneseKept: [Japanese] = []
     @ObservationIgnored private var lyricPicks: [LyricPick] = []
 
@@ -111,7 +114,7 @@ final class MuPlayer {
         history = read("mu.history", [MuItem].self) ?? []
         liked = Set(store.stringArray(forKey: "mu.liked") ?? [])
         lyricPicks = read("mu.lyricPicks", [LyricPick].self) ?? []
-        japaneseKept = read("mu.japanese", [Japanese].self) ?? []; wantsJapanese = store.bool(forKey: "mu.wantsJapanese")
+        japaneseKept = read("mu.japanese", [Japanese].self) ?? []; wantsJapanese = store.bool(forKey: "mu.wantsJapanese"); japaneseWay = store.string(forKey: "mu.japaneseWay") ?? "ai"
         searches = store.stringArray(forKey: "mu.searches") ?? []
         autoplay = store.object(forKey: "mu.autoplay") as? Bool ?? true
         wantsVideo = store.object(forKey: "mu.video") as? Bool ?? true
@@ -636,15 +639,34 @@ final class MuPlayer {
         if wantsJapanese, japanese.isEmpty, japaneseWork.isEmpty { planJapanese(); if !japaneseWork.isEmpty { return } }
         wantsJapanese.toggle(); store.set(wantsJapanese, forKey: "mu.wantsJapanese"); planJapanese()
     }
-    private func planJapanese() {
+    /// 訳しかたを変える。前の訳も残してあるので、戻せばすぐ出る
+    func setJapanese(_ way: String) {
+        japaneseWay = way; store.set(way, forKey: "mu.japaneseWay")
+        if !wantsJapanese { wantsJapanese = true; store.set(true, forKey: "mu.wantsJapanese") }
+        planJapanese()
+    }
+    func fetchJapaneseAI() {
+        guard let p = HibiLLMPlugin.live else { return }
+        say("AIのデータを入れています（約1.35GB）。入るまでは、iPhoneの翻訳で訳します")
+        p.fetch(Tongue.link, Tongue.file) { why, code in Task { @MainActor in
+            if let why { self.say(code == "CANCELLED" ? "やめました" : why) } else { self.say("AIが入りました"); self.setJapanese("ai") }
+        } }
+    }
+    func planJapanese() {
         guard let song = current?.id, !lyrics.isEmpty else { japanese = [:]; japaneseWork = []; foreign = false; return }
-        let all = MuTongue.groups(lyrics), kept = japaneseKept.first { $0.song == song }?.lines ?? [:]
+        let all = MuTongue.groups(lyrics), ai = japaneseAI, kept = japaneseKept.first { $0.song == song && ($0.ai ?? false) == ai }?.lines ?? [:]
         foreign = !all.isEmpty; japanese = wantsJapanese ? kept : [:]
+        if wantsJapanese, ai { // AI は言葉がまざっていてもよい。前後がわかるように、歌の順のまま少しずつ
+            let need = Set(all.flatMap(\.lines)); var seen = Set<String>(), left: [String] = []
+            for l in lyrics { let t = l.text.trimmingCharacters(in: .whitespacesAndNewlines); if need.contains(t), kept[t] == nil, seen.insert(t).inserted { left.append(t) } }
+            japaneseWork = left.isEmpty ? [] : [.init(from: "ai", lines: left)]; return
+        }
         japaneseWork = !wantsJapanese ? [] : all.compactMap { g in let left = g.lines.filter { kept[$0] == nil }; return left.isEmpty ? nil : .init(from: g.from, lines: left) }
     }
-    func gotJapanese(_ song: String, _ lines: [String: String]) {
-        var had = japaneseKept.first { $0.song == song } ?? .init(song: song, lines: [:]); had.lines.merge(lines) { $1 }
-        japaneseKept.removeAll { $0.song == song }; japaneseKept = Array(([had] + japaneseKept).prefix(80)); save(japaneseKept, "mu.japanese")
+    func gotJapanese(_ song: String, _ lines: [String: String], ai: Bool = false) {
+        let same = { (k: Japanese) in k.song == song && (k.ai ?? false) == ai }
+        var had = japaneseKept.first(where: same) ?? .init(song: song, lines: [:], ai: ai); had.lines.merge(lines) { $1 }
+        japaneseKept.removeAll(where: same); japaneseKept = Array(([had] + japaneseKept).prefix(120)); save(japaneseKept, "mu.japanese")
         if current?.id == song { planJapanese() }
     }
     func noJapanese(_ why: String) { japaneseWork = []; say(why) }

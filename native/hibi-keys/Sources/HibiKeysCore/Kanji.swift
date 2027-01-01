@@ -1,7 +1,12 @@
 import Foundation
 import KanaKanjiConverterModuleWithDefaultDictionary
 
-public struct UserWord: Codable, Equatable { public var w: String; public var r: String; public init(w: String, r: String) { self.w = w; self.r = r } }
+public struct UserWord: Codable, Equatable { 
+    public var w: String; public var r: String
+    /// 自分で登録したもの（予定の名前なら nil）
+    public var own: Bool?
+    public init(w: String, r: String, own: Bool? = nil) { self.w = w; self.r = r; self.own = own }
+}
 
 /// 変換の候補ひとつ
 public struct Pick: Equatable {
@@ -24,6 +29,19 @@ public final class Kanji {
     private var opt: ConvertRequestOptions
     private var runs: [String: (at: Int, clauses: [Clause], more: [Pick])] = [:]
     private var tick = 0
+    /// 自分で登録した言葉（よみ → 言葉）。そのよみを打ったら、いつもいちばん先に出す
+    private var own: [String: [String]] = [:], ownLong = 0
+
+    /// 前の文とのつながりを見る。なければ nil
+    private(set) lazy var judge: Judge? = Judge()
+    /// 前の文を見ないようにする
+    public func silence() { judge = nil; runs = [:] }
+    /// 語ごとの候補の控え（打つたびに同じ語を引き直さない）
+    private var words: [String: [Pick]] = [:]
+    /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
+    public var budget = 0.06
+    /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
+    var tip: Float = 1
 
     public init(memory: URL?) {
         units = conv.createSession()
@@ -36,8 +54,10 @@ public final class Kanji {
     }
 
     public func setWords(_ w: [UserWord]) {
+        own = [:]; for x in w.prefix(600) where x.r.count > 1 && !x.w.isEmpty && x.own == true { own[x.r.hira.lowercased(), default: []].insert(x.w, at: 0) } // 新しいものが先
+        ownLong = own.keys.map(\.count).max() ?? 0
         conv.importDynamicUserDictionary(w.prefix(600).filter { !$0.r.isEmpty && !$0.w.isEmpty }.map { DicdataElement(word: $0.w, ruby: $0.r.hira.kata, cid: 1288, mid: 501, value: -5) })
-        runs = [:]
+        runs = [:]; words = [:]
     }
     private func ask(_ kana: String) -> ConversionResult {
         var c = ComposingText(); c.insertAtCursorPosition(kana, inputStyle: .direct)
@@ -68,30 +88,99 @@ public final class Kanji {
         close()
         return left.isEmpty ? out : [Clause(kana: kana, text: c.text, from: c)]
     }
+    /// 登録した言葉
+    func mine(_ kana: String) -> [String] { own[kana.hira.lowercased()] ?? [] }
+    private static let tails = ["が", "を", "に", "で", "と", "も", "の", "は", "へ", "や", "か", "ね", "よ", "から", "まで", "より", "には", "では", "とは", "って", "とか", "だ", "です", "さん", "くん", "ちゃん", "せんせい"]
+    /// 登録したよみそのものか、それに助詞がついただけのとき。長いよみから見る
+    private func owned(_ kana: String) -> [Clause]? {
+        guard ownLong > 0 else { return nil }
+        let a = Array(kana)
+        for n in stride(from: min(a.count, ownLong), through: 2, by: -1) {
+            guard let w = mine(String(a[..<n])).first else { continue }
+            let rest = String(a[n...]); if !rest.isEmpty, !Self.tails.contains(rest) { continue }
+            return [Clause(kana: String(a[..<n]), text: w, from: nil)] + (rest.isEmpty ? [] : rest == "せんせい" ? [Clause(kana: rest, text: "先生", from: nil)] : [Clause(kana: rest, text: rest, from: nil)])
+        }
+        return nil
+    }
     /// 「10じ」は、いつも「10時」に
     private static func oclock(_ c: Clause) -> Clause {
         guard c.kana.range(of: "^[0-9]{1,2}じ", options: .regularExpression) != nil, let r = c.text.range(of: "^[0-9]{1,2}[次字児事地]", options: .regularExpression) else { return c }
         var c = c; let d = c.text[r].dropLast(); c.text.replaceSubrange(r, with: d + "時"); c.from = nil; return c
     }
     /// ひと続きのかなを変換する（打つたびに呼ぶ）
-    func run(_ kana: String, afterLatin: Bool = false) -> (clauses: [Clause], more: [Pick]) {
+    func run(_ kana: String, afterLatin: Bool = false, before ctx: String = "") -> (clauses: [Clause], more: [Pick]) {
         tick += 1
-        let key = afterLatin ? "+" + kana : kana
+        let key = (afterLatin ? "+" : "") + kana + "\n" + ctx
         if let r = runs[key] { runs[key]!.at = tick; return (r.clauses, r.more) }
         let n = kana.count, res = ask(kana)
+        if !afterLatin || n > 2, let o = owned(kana) {
+            let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }; runs[key] = (tick, o, more); return (o, more)
+        }
         let best = res.mainResults.first { covers($0, n) }
         // 「iPhoneで…」の「で」を「出」にしない
         if afterLatin, n > 1, let d = best?.data.first, d.ruby.count == 1, d.word != d.ruby.hira, "でにをがはとのもへ".contains(d.ruby.hira) {
-            let p = String(kana.prefix(1)), o = run(String(kana.dropFirst())); let cl = [Clause(kana: p, text: p, from: nil)] + o.clauses
+            let p = String(kana.prefix(1)), o = run(String(kana.dropFirst()), before: ctx + p); let cl = [Clause(kana: p, text: p, from: nil)] + o.clauses
             runs[key] = (tick, cl, []); return (cl, [])
         }
-        var cl = best.map { clauses($0, kana) } ?? [Clause(kana: kana, text: kana, from: nil)]
+        var cl = (n > 1 ? weigh(res.mainResults.filter { covers($0, n) }, kana, ctx) : nil) ?? best.map { clauses($0, kana) } ?? [Clause(kana: kana, text: kana, from: nil)]
         cl = cl.map(Self.oclock)
         if n == 1 { cl = [Clause(kana: kana, text: kana, from: nil)] } // 1文字だけのうちは、ひらがなのまま
         let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }
         if runs.count > 24, let old = runs.min(by: { $0.value.at < $1.value.at })?.key { runs[old] = nil }
         runs[key] = (tick, cl, more)
         return (cl, more)
+    }
+    // ---- 前の文とのつながりで選ぶ
+    /// 自分で選んで覚えた言葉・登録した言葉は、少しひいきする
+    private func favor(_ p: Pick, _ kana: String, _ lp: Float) -> Float {
+        let d = p.from?.data ?? []
+        if ownLong > 0, mine(kana).contains(p.text) || d.first.map({ f in mine(f.ruby).contains(f.word) && d.dropFirst().allSatisfy { $0.word == $0.ruby.hira } }) == true { return max(-4 - lp, 2) } // 珍しい字でも負けないように
+        return d.contains { $0.metadata.contains(.isLearned) } ? 4 : 0
+    }
+    /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
+    private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
+        guard let j = judge, !list.isEmpty else { return nil }
+        struct Way { var cl: [Clause]; var node: Int32; var lp: Float }
+        let t0 = DispatchTime.now().uptimeNanoseconds, root = j.start(ctx); guard root >= 0 else { return nil }
+        func late() -> Bool { Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 1e9 }
+        let ways = list.prefix(8).map { clauses($0, kana) }; var best: Way?, cuts: [[String]] = []
+        func offer(_ w: Way) { if w.lp > best?.lp ?? -.infinity { best = w } }
+        // まず、辞書が出した文をそのまま比べる
+        for w in ways {
+            var n = Way(cl: w, node: root, lp: 0), ok = true
+            for c in w { guard let s = j.walk(n.node, c.text) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana, s.lp) }
+            if ok { n.lp += tip * j.closes(n.node); offer(n) }
+            let k = w.map(\.kana); if k.joined() == kana, !cuts.contains(k) { cuts.append(k) }
+        }
+        // つぎに、区切りごとに候補を入れかえながら、前から足していく
+        for cut in cuts.prefix(3) {
+            var beam = [Way(cl: [], node: root, lp: 0)]
+            for (i, k) in cut.enumerated() {
+                if late() { beam = []; break }
+                var opts = Array(unit(k).prefix(8)), next: [Way] = [], seen = Set<String>()
+                for w in ways where w.count == cut.count && w[i].kana == k && !opts.contains(where: { $0.text == w[i].text }) { opts.append(Pick(w[i].text, w[i].from)) }
+                for b in beam { for p in opts {
+                    guard seen.insert(b.cl.map(\.text).joined() + p.text).inserted, let s = j.walk(b.node, p.text) else { continue }
+                    next.append(Way(cl: b.cl + [Clause(kana: k, text: p.text, from: p.from)], node: s.node, lp: b.lp + s.lp + favor(p, k, s.lp)))
+                } }
+                beam = Array(next.sorted { $0.lp > $1.lp }.prefix(6))
+            }
+            for var b in beam { b.lp += tip * j.closes(b.node); offer(b) }
+        }
+        return best?.cl
+    }
+    private func unit(_ k: String) -> [Pick] {
+        if let w = words[k] { return w }
+        if words.count > 120 { words = [:] }
+        let o = options(k); words[k] = o; return o
+    }
+    /// 候補を、前の文（とすぐあとの字）に合う順にする。上のほうだけ
+    func order(_ p: [Pick], _ kana: String, before ctx: String, after: String) -> [Pick] {
+        guard p.count > 1, let j = judge else { return p }
+        let root = j.start(ctx); guard root >= 0 else { return p }; let next = String(after.prefix(6)), n = min(p.count, 12)
+        var l: [(Int, Float)] = []
+        for i in 0..<n { guard let s = j.walk(root, p[i].text + next) else { return p }; l.append((i, s.lp + favor(p[i], kana, s.lp))) }
+        return l.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map { p[$0.0] } + p[n...]
     }
     func peek(_ k: String) -> String { let r = ask(k); return r.mainResults.first.map { "\($0.text) " + $0.data.map { "\($0.word)/\($0.ruby)/\($0.lcid),\($0.rcid)/t\(DicdataStore.wordTypes[$0.lcid]),\(DicdataStore.wordTypes[$0.rcid])" }.joined(separator: " ") } ?? "-" }
     /// 予測の候補を文節に分ける
@@ -103,7 +192,7 @@ public final class Kanji {
     func options(_ kana: String) -> [Pick] {
         let n = kana.count
         let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
-        var out: [Pick] = [], seen = Set<String>()
+        var out = mine(kana).map { Pick($0) }, seen = Set(out.map(\.text))
         for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
         for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }
         return out
@@ -115,6 +204,6 @@ public final class Kanji {
     /// この候補の言葉だけ、覚えたことを消す
     func forget(_ c: Candidate) { conv.forgetMemory(c); clean() }
     /// 前の計算の残り（消す前の答え）を使わないように
-    private func clean() { conv.stopComposition(); _ = try? conv.withSession(units) { conv.stopComposition() }; runs = [:] }
+    private func clean() { conv.stopComposition(); _ = try? conv.withSession(units) { conv.stopComposition() }; runs = [:]; words = [:] }
     public func forget() { conv.resetMemory(); clean() }
 }

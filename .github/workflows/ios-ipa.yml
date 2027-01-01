@@ -18,6 +18,7 @@ on:
       - timer/**
       - map/**
       - links/**
+      - words/**
       - startup/**
       - ios-assets/**
       - package.json
@@ -119,6 +120,7 @@ jobs:
       - name: Widgets, Siri, background refresh
         run: |
           ruby -e 'require "xcodeproj"' 2>/dev/null || sudo gem install xcodeproj --no-document
+          python3 scripts/make-kana-lm.py
           ruby scripts/ios-extras.rb
 
       - name: Show versions

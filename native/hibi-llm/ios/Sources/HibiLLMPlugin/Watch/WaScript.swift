@@ -28,7 +28,7 @@ enum WaScript {
     marks(it, [r.thumbnailOverlays, r.navigationEndpoint && r.navigationEndpoint.reelWatchEndpoint ? { style: 'SHORTS' } : 0], r.menu); return it.title ? it : null;
   }
   function lockup(r) { // 新しい形
-    if (/_(PLAYLIST|PODCAST|COURSE)$/.test(r.contentType || '') && r.contentId) return lockList(r);
+    if (r.contentId && (/_(PLAYLIST|PODCAST|COURSE|MIX|RADIO)$/.test(r.contentType || '') || /^RD/.test(r.contentId))) return lockList(r);
     if (r.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO' || !r.contentId) return null;
     var it = blank('video', r.contentId), m = r.metadata && r.metadata.lockupMetadataViewModel || {}, rows = arr(find(m.metadata, 'metadataRows', 0));
     it.title = text(m.title); it.art = pic(find(r.contentImage, 'image', 0)); it.byArt = pic(find(m.image, 'image', 0)); it.byId = channelId(m);
@@ -40,16 +40,25 @@ enum WaScript {
   // 再生リスト（views に本数）
   function lockList(r) {
     var it = blank('playlist', r.contentId), m = r.metadata && r.metadata.lockupMetadataViewModel || {}, b = JSON.stringify(r.contentImage || '').match(/"text":"([^"]*\d[^"]*(?:本|レッスン|エピソード|video|lesson|episode)[^"]*)"/);
-    it.title = text(m.title); it.art = pic(find(r.contentImage, 'image', 0)); it.views = b ? b[1] : ''; return it.title ? it : null;
+    it.title = text(m.title); it.art = pic(find(r.contentImage, 'image', 0)); it.views = b ? b[1] : '';
+    if (/^RD/.test(it.id)) { it.lead = lead(r.rendererContext || r, it.id); it.views = 'ミックス'; it.by = arr(find(m.metadata, 'metadataRows', 0)).map(function (x) { return arr(x.metadataParts).map(function (p) { return clean(text(p.text)); }).filter(Boolean).join('・'); }).filter(Boolean)[0] || ''; }
+    return it.title ? it : null;
   }
+  // ミックス（YouTube が自動で作る、終わりのない再生リスト）の、はじめの1本
+  function lead(o, id) { var e = find(o, 'watchEndpoint', 0) || {}; return e.videoId || (/^RD(MM)?[\w-]{11}$/.test(id) ? id.slice(-11) : ''); }
   function list(r) {
-    if (!r.playlistId) return null; var it = blank('playlist', r.playlistId); it.title = text(r.title); it.by = text(r.shortBylineText).split(' · ')[0].trim(); it.art = pic(r.thumbnail || find(r.thumbnails, 'thumbnails', 0) && { thumbnails: find(r.thumbnails, 'thumbnails', 0) }); it.views = text(r.videoCountText || r.thumbnailText); it.when = text(r.publishedTimeText); return it.title ? it : null;
+    if (!r.playlistId) return null; var it = blank('playlist', r.playlistId); it.title = text(r.title); it.by = text(r.shortBylineText).split(' · ')[0].trim(); it.art = pic(r.thumbnail || find(r.thumbnails, 'thumbnails', 0) && { thumbnails: find(r.thumbnails, 'thumbnails', 0) }); it.views = text(r.videoCountText || r.thumbnailText); it.when = text(r.publishedTimeText); if (/^RD/.test(it.id)) { it.lead = lead(r.navigationEndpoint, it.id); it.views = 'ミックス'; } return it.title ? it : null;
   }
   // 投稿（views に高評価・dur にコメントの数）
   function post(r) {
     r = r.post && (r.post.backstagePostRenderer || r.post.sharedPostRenderer) || r; if (!r.postId) return null;
-    var it = blank('post', r.postId), im = find(r.backstageAttachment, 'image', 0), b = find(r.actionButtons, 'replyButton', 0); it.title = text(r.contentText); it.by = text(r.authorText); it.byId = channelId(r.authorEndpoint); it.byArt = pic(r.authorThumbnail);
-    it.art = pic(im); it.when = text(r.publishedTimeText); it.views = text(r.voteCount); it.dur = text(b && b.buttonRenderer && b.buttonRenderer.text); return it.title || it.art ? it : null;
+    var it = blank('post', r.postId), im = find(r.backstageAttachment, 'image', 0), b = find(r.actionButtons, 'replyButton', 0); it.title = text(r.contentText || r.content); it.by = text(r.authorText || r.displayName); it.byId = channelId(r.authorEndpoint); it.byArt = pic(r.authorThumbnail);
+    it.when = text(r.publishedTimeText); it.views = text(r.voteCount); it.dur = text(b && b.buttonRenderer && b.buttonRenderer.text);
+    // ついているもの：写真（何枚か）・アンケート・動画。ほかの人の投稿を広めたものは、中身を元の投稿から
+    var a = r.backstageAttachment, from = find(r.originalPost, 'backstagePostRenderer', 0); if (!a && from) { var o = post(from); if (o) { it.title = [it.title, (o.by ? o.by + '：' : '') + o.title].filter(Boolean).join('\n\n'); it.art = o.art; it.pics = o.pics; it.poll = o.poll; it.clip = o.clip; } return it.title || it.art ? it : null; }
+    var many = all(a, 'backstageImageRenderer').map(function (x) { return pic(x.image); }).filter(Boolean), q = find(a, 'pollRenderer', 0), v = { items: [], chips: [], cont: '', sections: [], loose: 0, seen: {} }; if (!q) gather(a, v); v = v.items[0];
+    it.art = many[0] || (v ? v.art : pic(im)); if (many.length > 1) it.pics = many; if (q) it.poll = arr(q.choices).map(function (c) { return text(c.text); }).filter(Boolean); if (v && /^(video|short)$/.test(v.kind)) it.clip = v.id;
+    return it.title || it.art ? it : null;
   }
   function short(r) {
     var e = find(r.onTap || r.navigationEndpoint, 'reelWatchEndpoint', 0), it = blank('short', e && e.videoId || r.videoId); if (!it.id) return null;
@@ -62,7 +71,8 @@ enum WaScript {
     it.views = clean(/登録者|subscriber/.test(text(r.videoCountText)) ? text(r.videoCountText) : text(r.subscriberCountText)); return it.title ? it : null;
   }
   var MAKE = { videoWithContextRenderer: video, compactVideoRenderer: video, videoRenderer: video, gridVideoRenderer: video, lockupViewModel: lockup, shortsLockupViewModel: short, reelItemRenderer: short, compactChannelRenderer: channel, channelRenderer: channel,
-    channelFeaturedVideoRenderer: video, channelVideoPlayerRenderer: video, playlistVideoRenderer: video, compactPlaylistRenderer: list, playlistRenderer: list, gridPlaylistRenderer: list, backstagePostThreadRenderer: post };
+    channelFeaturedVideoRenderer: video, channelVideoPlayerRenderer: video, playlistVideoRenderer: video, compactPlaylistRenderer: list, playlistRenderer: list, gridPlaylistRenderer: list, radioRenderer: list, compactRadioRenderer: list, gridRadioRenderer: list, playlistPanelVideoRenderer: video,
+    backstagePostThreadRenderer: post, backstagePostRenderer: post, sharedPostRenderer: post, postRenderer: post };
   var SHELF = { shelfRenderer: 1, reelShelfRenderer: 1, richShelfRenderer: 1, itemSectionRenderer: 1 };
   var SKIP = { menu: 1, topbar: 1, engagementPanels: 1, playerOverlays: 1, responseContext: 1, frameworkUpdates: 1, metadata: 1, microformat: 1, adSlotRenderer: 1 };
   // 並んでいる順に、動画・ショート・チャンネルを拾う
@@ -150,7 +160,13 @@ enum WaScript {
     home: async function () { return give(read(await call('browse', { browseId: 'FEwhat_to_watch' }))); },
     browse: async function (id, params) { var b = { browseId: id }; if (params) b.params = params; return give(read(await call('browse', b))); },
     search: async function (q, params) { var b = { query: q }; if (params) b.params = params; return give(read(await call('search', b))); },
-    more: async function (path, token) { return give(read(await call(path, { continuation: token }))); },
+    // ミックスの中身は、再生リストの画面ではなく、再生する画面のほうにある。続きは、最後の1本から先をもらう
+    mix: async function (id, first, last) {
+      var b = { playlistId: id }; if (last || first) b.videoId = last || first;
+      var l = all((await call('next', b)).contents, 'playlistPanelVideoRenderer').map(video).filter(Boolean), at = last ? l.map(function (x) { return x.id; }).lastIndexOf(last) : -1; l = l.slice(at + 1);
+      return give({ items: l, chips: [], cont: l.length ? 'mix|' + id + '|' + l[l.length - 1].id : '' });
+    },
+    more: async function (path, token) { var m = /^mix\|([^|]+)\|(.+)$/.exec(token); if (m) return wa.mix(m[1], '', m[2]); return give(read(await call(path, { continuation: token }))); },
     watch: async function (id) { return give(wa.detail(await call('next', { videoId: id }))); },
     detail: function (j) {
       var v = find(j, 'videoMetadataViewModel', 0) || {}, s = find(v, 'videoSubtitleViewModel', 0) || {}, main = find(j.contents, 'results', 0), p = read(j.contents), o = find(j, 'slimOwnerRenderer', 0), d = find(j.engagementPanels, 'expandableVideoDescriptionBodyRenderer', 0), bar = JSON.stringify(main || '');
