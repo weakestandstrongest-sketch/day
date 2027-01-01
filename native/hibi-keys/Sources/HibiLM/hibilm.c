@@ -14,6 +14,9 @@
 #if defined(__APPLE__) && defined(__aarch64__)
 #include <sys/sysctl.h>
 #define FAST 1
+#elif defined(__linux__) && defined(__aarch64__)
+#include <sys/auxv.h>
+#define FAST 1
 #endif
 
 enum { D = 512, LAYERS = 6, HEADS = 8, HD = 64, KV = 2, KD = KV * HD, TAIL = 64, HEADV = 3072, TAILV = 4387, VOCAB = HEADV + TAILV, OFF = 5, BOS = 2, UNK = 1, FFM = 640, SLOTS = 640, NODES = 12000, DEEP = 160 };
@@ -67,7 +70,12 @@ __attribute__((target("dotprod"))) static void rows(const Mat *m, const int8_t *
         y[r] = (float)(vaddvq_s32(vaddq_s32(a, c)) * 128 + vaddvq_s32(vaddq_s32(b, d))) * m->s[r] * back;
     }
 }
-static int quick(void) { static int q = -1; if (q < 0) { int v = 0; size_t n = sizeof v; q = sysctlbyname("hw.optional.arm.FEAT_DotProd", &v, &n, NULL, 0) == 0 && v; } return q; }
+#if defined(__APPLE__)
+static int probe(int *v, size_t *n) { return sysctlbyname("hw.optional.arm.FEAT_DotProd", v, n, NULL, 0) == 0; }
+#else
+static int probe(int *v, size_t *n) { (void)n; *v = (getauxval(AT_HWCAP) & (1 << 20)) != 0; return 1; }
+#endif
+static int quick(void) { static int q = -1; if (q < 0) { int v = 0; size_t n = sizeof v; q = probe(&v, &n) && v; } return q; }
 #endif
 /// y = W x（重みは8ビット、x は計算のときだけ14ビットに丸める）
 static void mul(const Mat *m, const float *x, float *y) {
