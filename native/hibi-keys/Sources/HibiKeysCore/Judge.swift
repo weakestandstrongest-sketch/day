@@ -28,7 +28,7 @@ final class Judge {
         for u in Self.ends { guard hlm_step(m, node, u, &p) >= 0 else { return -3 }; s += exp(p) }
         return log(max(s, 1e-5))
     }
-    private static let ends = "。、！？」…）がをにのはでともへやかねよだ\nっしま".unicodeScalars.map(\.value)
+    private static let ends = "。、！？」…）がをにのはでともへやかねよだ\n".unicodeScalars.map(\.value)
     static func context(_ t: String) -> String {
         var o = ""; for c in t.suffix(back * 2) { if c.isNewline { if let l = o.last, !"。！？".contains(l) { o.append("。") } } else { o.append(c) } }
         return String(o.suffix(back))
