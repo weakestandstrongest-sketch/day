@@ -19,11 +19,17 @@
 #define FAST 1
 #endif
 
-enum { D = 512, LAYERS = 6, HEADS = 8, HD = 64, KV = 2, KD = KV * HD, TAIL = 64, HEADV = 3072, TAILV = 4387, VOCAB = HEADV + TAILV, OFF = 5, BOS = 2, UNK = 1, FFM = 640, SLOTS = 640, NODES = 12000, DEEP = 160 };
+enum { D = 512, LAYERS = 6, HEADS = 8, HD = 64, KV = 2, KD = KV * HD, TAIL = 64, HEADV = 3072, TAILV = 4387, VOCAB = HEADV + TAILV, OFF = 5, BOS = 2, UNK = 1, FFM = 640, SLOTS = 1200, NODES = 20000, DEEP = 220 };
 
 typedef struct { int rows, cols; const float *s; const int8_t *w; } Mat;
 typedef struct { int32_t parent, child, next, slot, depth; uint16_t tok; float lp; } Node;
-typedef struct { float k[LAYERS][KD], v[LAYERS][KD], h[D], z; } Slot;
+// 覚えておく途中の計算は、半分の大きさ（16ビット）で持つ
+#if defined(__aarch64__)
+typedef __fp16 half;
+#else
+typedef float half;
+#endif
+typedef struct { half k[LAYERS][KD], v[LAYERS][KD], h[D]; float z; } Slot;
 struct HibiLM {
     void *base; size_t size;
     const uint32_t *cps; const uint16_t *ids; int ncp; // 字の番号は、小さい順
@@ -80,6 +86,20 @@ static int probe(int *v, size_t *n) { (void)n; *v = (getauxval(AT_HWCAP) & (1 <<
 #endif
 static int quick(void) { static int q = -1; if (q < 0) { int v = 0; size_t n = sizeof v; q = probe(&v, &n) && v; } return q; }
 #endif
+static float hdot(const float *a, const half *b, int n) {
+#if defined(__aarch64__)
+    float32x4_t p = vdupq_n_f32(0), q = p, r = p, t = p;
+    for (int i = 0; i < n; i += 16) {
+        float16x8_t u = vld1q_f16(b + i), v = vld1q_f16(b + i + 8);
+        p = vmlaq_f32(p, vld1q_f32(a + i), vcvt_f32_f16(vget_low_f16(u))); q = vmlaq_f32(q, vld1q_f32(a + i + 4), vcvt_f32_f16(vget_high_f16(u)));
+        r = vmlaq_f32(r, vld1q_f32(a + i + 8), vcvt_f32_f16(vget_low_f16(v))); t = vmlaq_f32(t, vld1q_f32(a + i + 12), vcvt_f32_f16(vget_high_f16(v)));
+    }
+    return vaddvq_f32(vaddq_f32(vaddq_f32(p, q), vaddq_f32(r, t)));
+#else
+    return fdot(a, b, n);
+#endif
+}
+static void keep(half *to, const float *x, int n) { for (int i = 0; i < n; i++) to[i] = (half)x[i]; }
 /// y = W x（重みは8ビット、x は計算のときだけ14ビットに丸める）
 static void mul(const Mat *m, const float *x, float *y) {
     float top = 1e-9f; for (int i = 0; i < m->cols; i++) { float a = fabsf(x[i]); if (a > top) top = a; }
@@ -100,7 +120,7 @@ static void embed(const HibiLM *m, int t, float *x) {
     t -= HEADV; memset(x, 0, sizeof(float) * D); const int8_t *w = m->tail.w + (size_t)t * TAIL;
     for (int j = 0; j < TAIL; j++) { float a = w[j] * m->tail.s[t] * m->proj.s[j]; const int8_t *p = m->proj.w + (size_t)j * D; for (int i = 0; i < D; i++) x[i] += a * p[i]; }
 }
-static float logit(const HibiLM *m, int t, const float *h) { float x[D]; embed(m, t, x); return fdot(x, h, D); }
+static float logit(const HibiLM *m, int t, const half *h) { float x[D]; embed(m, t, x); return hdot(x, h, D); }
 
 /// 1字ぶんの計算
 static int eval(HibiLM *m, int n) {
@@ -115,21 +135,21 @@ static int eval(HibiLM *m, int n) {
         rms(x, m->ln1[l], a); mul(&m->qkv[l & 1], a, qkv);
         for (int h = 0; h < HEADS; h++) rope(m, nd->depth, qkv + h * HD);
         for (int h = 0; h < KV; h++) rope(m, nd->depth, qkv + D + h * HD);
-        memcpy(me->k[l], qkv + D, sizeof(float) * KD); memcpy(me->v[l], qkv + D + KD, sizeof(float) * KD);
+        keep(me->k[l], qkv + D, KD); keep(me->v[l], qkv + D + KD, KD);
         memset(o, 0, sizeof o);
         for (int h = 0; h < HEADS; h++) {
             int k = h / (HEADS / KV) * HD; float top = -1e30f, sum = 0, *to = o + h * HD;
-            for (int i = 0; i < len; i++) { p[i] = fdot(qkv + h * HD, path[i]->k[l] + k, HD) * 0.125f; if (p[i] > top) top = p[i]; }
+            for (int i = 0; i < len; i++) { p[i] = hdot(qkv + h * HD, path[i]->k[l] + k, HD) * 0.125f; if (p[i] > top) top = p[i]; }
             for (int i = 0; i < len; i++) { p[i] = expf(p[i] - top); sum += p[i]; }
-            for (int i = 0; i < len; i++) { float c = p[i] / sum; const float *v = path[i]->v[l] + k; for (int j = 0; j < HD; j++) to[j] += c * v[j]; }
+            for (int i = 0; i < len; i++) { float c = p[i] / sum; const half *v = path[i]->v[l] + k; for (int j = 0; j < HD; j++) to[j] += c * v[j]; }
         }
         mul(&m->out[l & 1], o, y); for (int i = 0; i < D; i++) x[i] += y[i];
         rms(x, m->ln2[l], a); mul(&m->gate[l], a, g); mul(&m->up[l], a, u);
         int f = m->gate[l].rows; for (int i = 0; i < f; i++) g[i] = g[i] / (1.f + expf(-g[i])) * u[i];
         mul(&m->down[l], g, y); for (int i = 0; i < D; i++) x[i] += y[i];
     }
-    rms(x, m->norm, me->h);
-    static _Thread_local float all[VOCAB]; float t[TAIL]; mul(&m->head, me->h, all); mul(&m->proj, me->h, t); mul(&m->tail, t, all + HEADV);
+    rms(x, m->norm, a); keep(me->h, a, D);
+    static _Thread_local float all[VOCAB]; float t[TAIL]; mul(&m->head, a, all); mul(&m->proj, a, t); mul(&m->tail, t, all + HEADV);
     float top = -1e30f; for (int i = 0; i < VOCAB; i++) if (all[i] > top) top = all[i];
     double s = 0; for (int i = 0; i < VOCAB; i++) { float e = all[i] - top; if (e > -18) s += expf(e); }
     me->z = top + (float)log(s); nd->slot = m->nslot++; m->count++; return 1;
