@@ -34,6 +34,8 @@ public final class Kanji {
 
     /// 前の文とのつながりを見る。なければ nil
     private(set) lazy var judge: Judge? = Judge()
+    /// 前の文を見ないようにする
+    public func silence() { judge = nil; runs = [:] }
     /// 語ごとの候補の控え（打つたびに同じ語を引き直さない）
     private var words: [String: [Pick]] = [:]
     /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
