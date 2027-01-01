@@ -46,7 +46,7 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         controller.add(keeper, contentWorld: .defaultClient, name: "orbitMedia")
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         super.init()
-        controller.add(self, contentWorld: .page, name: "muEvent")
+        controller.add(MuWeakHandler(self), contentWorld: .page, name: "muEvent")
         webView.navigationDelegate = self
         webView.isUserInteractionEnabled = false
         webView.accessibilityElementsHidden = true
@@ -85,6 +85,19 @@ final class MuEngine: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let task = Task { try await load() }
         opening = task
         do { try await task.value } catch { opening = nil; throw error }
+    }
+
+    /// 終わらせる：ページを片づける（このあとは使わない）
+    func shut() {
+        opening?.cancel()
+        onEvent = nil; onReady = nil
+        keeper.forget(webView)
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        webView.configuration.userContentController.removeAllUserScripts()
+        webView.removeFromSuperview()
+        webView.loadHTMLString("", baseURL: nil) // 音をすぐ止める
     }
 
     func reopen() async throws { opening = nil; try await open() }

@@ -227,6 +227,15 @@ enum MuHost {
         player = p
         return p
     }
+    /// 終わらせる：音を止めて、裏のページを片づける。いまの曲の並びは保存してあるので、次に開くと続きから
+    static func quit() {
+        guard let p = player else { return }
+        p.halt()
+        DriveController.dropTune()
+        p.engine.shut()
+        back = nil
+        player = nil
+    }
     static func stage(_ on: Bool) { player?.onStage = on }
     static func halt() { player?.halt() }
     static var playing: Bool { player?.playing ?? false }

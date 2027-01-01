@@ -95,12 +95,10 @@ final class OrbitLlamaEngine: @unchecked Sendable {
                 return done(.success(self.describe()))
             }
             self.freeAll()
-            var mp = llama_model_default_params()
-            mp.n_gpu_layers = 999 // すべて GPU（Metal）で
-            guard let m = llama_model_load_from_file(url.path, mp) else {
-                return done(.failure(Self.err("モデルを読み込めませんでした（ファイルが壊れているか、このアプリの llama.cpp が対応していません）")))
-            }
+            let got = LlamaTrouble.open(url), onCPU = got.cpu
+            guard let m = got.model else { return done(.failure(Self.err(got.why))) }
             var cp = llama_context_default_params()
+            if onCPU { cp.offload_kqv = false; cp.op_offload = false }
             cp.n_ctx = UInt32(want)
             cp.n_batch = 512
             cp.n_ubatch = 512

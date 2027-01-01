@@ -147,14 +147,17 @@ struct WaListPage: View {
                 Text(path.title).font(.title.bold()).padding(.horizontal, MuLook.edge).padding(.top, 6)
                 if let page {
                     if page.items.isEmpty { WaTrouble(text: "動画が見つかりませんでした", retry: nil).padding(.top, -140) }
-                    WaList(items: page.items)
+                    if path.to.hasPrefix("RD") { // ミックス：押した1本から、続けて流れる
+                        Text("YouTube が自動で作った再生リスト。選んだ1本から、順に続けて流れます。").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, MuLook.edge).padding(.top, 6)
+                        ForEach(page.items) { i in WaLine(item: i) { model.pick(i, after: Array(page.items.drop { $0.id != i.id }.dropFirst())) }.padding(.horizontal, MuLook.edge).padding(.top, 16) }
+                    } else { WaList(items: page.items) }
                     if !page.cont.isEmpty, !page.items.isEmpty { WaMore(id: page.cont) { await model.more(key) } }
                 } else { ProgressView().controlSize(.large).tint(.white).frame(maxWidth: .infinity).padding(.top, 120) }
             }
             .padding(.bottom, 170)
         }
         .scrollIndicators(.hidden).modifier(WaTop { EmptyView() })
-        .task { await model.loadList(path.to) }
+        .task { await model.loadList(path.to, lead: path.lead) }
     }
 }
 
@@ -344,7 +347,7 @@ struct WaKinds: View {
             .padding(.top, 14)
         } else {
             ForEach(items) { i in
-                if i.kind == "post" { WaPost(item: i) } else { WaLine(item: i).padding(.horizontal, MuLook.edge).padding(.top, 16) }
+                if i.kind == "post" { WaPost(item: i) } else if i.isMix { WaMix(item: i) } else { WaLine(item: i).padding(.horizontal, MuLook.edge).padding(.top, 16) }
             }
         }
     }
@@ -354,6 +357,9 @@ struct WaKinds: View {
 struct WaStrip: View {
     @Environment(WaModel.self) private var model
     let items: [WaItem]
+    /// 続きがあれば、右の端まで来たときに読む
+    var cont = ""
+    var more: (() async -> Void)?
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 10) {
@@ -366,6 +372,7 @@ struct WaStrip: View {
                     .buttonStyle(MuPress()).accessibilityLabel(s.title.isEmpty ? "ショート" : s.title)
                     .onAppear { if s.title.isEmpty { model.fillShort(s.id) } }
                 }
+                if let more, !cont.isEmpty { ProgressView().tint(.white).frame(width: 80, height: 234).task(id: cont) { await more() } }
             }
             .padding(.horizontal, MuLook.edge)
         }
@@ -373,20 +380,57 @@ struct WaStrip: View {
     }
 }
 
+/// ショートの列を探しているあいだの場所
+struct WaStripWait: View {
+    var body: some View {
+        HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.07)).frame(width: 132, height: 234) } }
+            .padding(.leading, MuLook.edge).frame(maxWidth: .infinity, alignment: .leading).frame(height: 234).clipped().padding(.top, 12).accessibilityLabel("ショートを探しています")
+    }
+}
+
+/// ミックス：大きな絵と、再生リストの印
+private struct WaMix: View {
+    @Environment(WaModel.self) private var model
+    let item: WaItem
+    var body: some View {
+        Button { Haptic.tap(); model.pick(item) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                WaArt(item: item).aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay(alignment: .bottomTrailing) { Label("ミックス", systemImage: "list.bullet").font(.caption.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 5).background(.black.opacity(0.7), in: Capsule()).padding(10) }
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                    if !item.by.isEmpty { Text(item.by).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading) }
+                }
+                .padding(.horizontal, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(MuPress()).contextMenu { WaMenu(item: item) }.padding(.horizontal, 14).padding(.top, 18)
+    }
+}
+
 /// 投稿
 private struct WaPost: View {
+    @Environment(WaModel.self) private var model
     let item: WaItem
     @State private var long = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                WaFace(url: item.byArt, size: 34)
-                VStack(alignment: .leading, spacing: 1) { Text(item.by).font(.subheadline.weight(.semibold)).lineLimit(1); Text(item.when).font(.caption).foregroundStyle(.secondary) }
+                Button { Haptic.tap(); model.channel(item.byId, item.by, item.byArt) } label: {
+                    HStack(spacing: 10) {
+                        WaFace(url: item.byArt, size: 34)
+                        VStack(alignment: .leading, spacing: 1) { Text(item.by).font(.subheadline.weight(.semibold)).lineLimit(1); Text(item.when).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(MuPress()).disabled(item.byId.isEmpty).accessibilityLabel("\(item.by) のチャンネル")
                 Spacer(minLength: 0)
                 ShareLink(item: item.share) { Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(MuPress()).accessibilityLabel("共有")
             }
             if !item.title.isEmpty { Text(item.title).font(.subheadline).lineLimit(long ? nil : 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).onTapGesture { withAnimation(MuLook.spring) { long.toggle() } } }
-            if !item.art.isEmpty { WaPic(url: item.art).aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }
+            attached
             HStack(spacing: 18) {
                 if !item.views.isEmpty { Label(item.views, systemImage: "hand.thumbsup") }
                 if !item.dur.isEmpty { Label(item.dur, systemImage: "bubble.left") }
@@ -394,5 +438,34 @@ private struct WaPost: View {
             .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(16).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous)).padding(.horizontal, 14).padding(.top, 14)
+    }
+
+    // 動画・何枚かの写真（横にめくる）・1枚の写真・アンケート
+    @ViewBuilder private var attached: some View {
+        if let id = item.clip, !id.isEmpty {
+            Button { Haptic.tap(); model.play(WaItem(id: id, title: item.title, by: item.by, byId: item.byId, byArt: item.byArt, art: item.art)) } label: {
+                WaArt(item: WaItem(id: id, art: item.art)).aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay { Image(systemName: "play.fill").font(.system(size: 22)).frame(width: 56, height: 56).background(.black.opacity(0.6), in: Circle()) }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).contentShape(Rectangle())
+            }
+            .buttonStyle(MuPress()).accessibilityLabel("動画を見る")
+        } else if let pics = item.pics, pics.count > 1 {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 8) {
+                    ForEach(Array(pics.enumerated()), id: \.offset) { n, url in
+                        WaPic(url: url).aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(alignment: .topTrailing) { Text("\(n + 1)/\(pics.count)").font(.caption2.weight(.semibold).monospacedDigit()).padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.6), in: Capsule()).padding(8) }
+                            .containerRelativeFrame(.horizontal)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).aspectRatio(1, contentMode: .fit)
+        } else if !item.art.isEmpty {
+            WaPic(url: item.art).aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        if let poll = item.poll, !poll.isEmpty {
+            VStack(spacing: 8) { ForEach(Array(poll.enumerated()), id: \.offset) { _, c in Text(c).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 11).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous)) } }
+        }
     }
 }

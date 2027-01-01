@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - native/hibi-keys/**
+      - scripts/make-kana-lm.py
       - .github/workflows/keys-test.yml
 
 concurrency:
@@ -26,6 +27,7 @@ jobs:
           path: native/hibi-keys/.build
           key: keys-${{ hashFiles('native/hibi-keys/Package.swift') }}-${{ github.sha }}
           restore-keys: keys-${{ hashFiles('native/hibi-keys/Package.swift') }}-
+      - run: python3 scripts/make-kana-lm.py
       - run: swift --version
       - run: swift test -c release -Xswiftc -enable-testing
         working-directory: native/hibi-keys

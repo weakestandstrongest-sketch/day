@@ -1,0 +1,136 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>タイマー</title>
+<!-- ひび手帳のホーム画面から開くタイマー。7つの見た目（部屋・砂時計・雨・夜明け・オーロラ・水・光の輪）は、どれもその場で計算して描く。
+     時間は「終わる時刻」で覚えるので、しまっても、アプリを閉じても進む。知らせ（通知・音・ダイナミックアイランド）は、ひび手帳の tqHost が受け持つ -->
+<style>
+:root{color-scheme:dark;--ink:#f6f4ef;--sub:#f6f4efa8;--ease:cubic-bezier(.22,1,.36,1);--t:var(--hibi-sa-top,env(safe-area-inset-top,0px));--b:var(--nav,var(--hibi-sa-bottom,env(safe-area-inset-bottom,0px)))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}html,body{height:100%;margin:0;overflow:hidden;background:#000;overscroll-behavior:none}
+body{color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:manipulation}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#app{position:relative;height:100%;max-width:620px;margin:0 auto;overflow:hidden}
+.st{position:absolute;inset:0;touch-action:none}.st canvas{display:block;width:100%;height:100%;touch-action:none}#rm{-webkit-mask:linear-gradient(#0000,#000 9%,#000 84%,#0000);mask:linear-gradient(#0000,#000 9%,#000 84%,#0000)}
+#sh0{position:absolute;inset:auto 0 0;height:calc(var(--b) + 230px);background:linear-gradient(#0000,#0006 45%,#000a);pointer-events:none;transition:opacity .6s}
+#lo{position:absolute;inset:auto 0 calc(var(--b) + 14px);display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#tm{text-align:center;font-size:72px;line-height:1;font-weight:200;letter-spacing:-.035em;font-variant-numeric:tabular-nums;pointer-events:none}#tm.s{font-size:58px}
+#ru{position:relative;height:58px;transition:opacity .35s;-webkit-mask:linear-gradient(90deg,#0000,#000 30%,#000 70%,#0000);mask:linear-gradient(90deg,#0000,#000 30%,#000 70%,#0000)}#ru.no{opacity:0;pointer-events:none}
+#ru:after{content:"";position:absolute;left:50%;top:0;width:2px;height:30px;margin-left:-1px;border-radius:1px;background:#fff;pointer-events:none}
+#rs{height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:0 50%;touch-action:pan-x;scroll-snap-type:x proximity}#rs::-webkit-scrollbar{display:none}
+#rt{position:relative;height:100%}#rt i{position:absolute;top:10px;width:1.500px;height:11px;margin-left:-.75px;border-radius:1px;background:#ffffff66;scroll-snap-align:center}#rt i.f{top:6px;height:19px;background:#ffffffb8}#rt b{position:absolute;top:33px;width:44px;margin-left:-22px;text-align:center;font-size:13px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
+.gl{background:#1c1c1f7a;-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);box-shadow:inset 0 0 0 .5px #ffffff33,inset 0 1px 0 #ffffff26,0 10px 30px #0004}
+#br{margin:0 16px;height:62px;border-radius:31px;display:flex;align-items:center;padding:0 7px 0 22px}#tx{flex:1;min-width:0}#tx small{display:block;white-space:nowrap;font-size:13px;line-height:1.35;color:var(--sub)}#tx b{display:block;font-size:17px;line-height:1.3;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#br button{width:48px;height:62px;display:grid;place-items:center;transition:opacity .15s}#br button:active{opacity:.5}svg{fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}#br svg{width:23px}#so .w{display:none}#so[aria-pressed=true] .w{display:block}#so[aria-pressed=true] .o{display:none}
+#br #pl:before{content:"";grid-area:1/1;width:46px;height:46px;border-radius:23px;background:var(--ink)}#br #pl{margin-left:4px}#pl svg{grid-area:1/1;position:relative;width:20px;color:#111;fill:#111;stroke-width:1.500}#pl[data-s=run] .p,#pl[data-s=end] .p,#pl:not([data-s=run]) .s,#pl:not([data-s=end]) .r{display:none}#pl .r{fill:none;stroke-width:2.200;width:22px}
+#ru,#br{will-change:opacity,transform}#br{transition:opacity .45s,transform .5s var(--ease)}#app.cl #br{opacity:0;transform:translateY(16px);pointer-events:none}#app.cl #sh0{opacity:0}
+#sd{position:absolute;inset:0;z-index:4}#sh{position:absolute;z-index:5;left:8px;right:8px;bottom:calc(var(--b) + 8px);border-radius:34px;padding:18px 18px 16px;animation:up .4s var(--ease);background:#1c1c1fb8}@keyframes up{from{transform:translateY(50%);opacity:0}}
+h2{margin:0;font-size:22px;line-height:1.3;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between}h2 button{width:38px;height:38px;border-radius:19px;background:#ffffff1a;display:grid;place-items:center}h2 svg{width:16px;stroke-width:2.500}
+#gd{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 10px;margin-top:14px}#gd button{font-size:13px;color:var(--sub);text-align:center}#gd img{display:block;width:100%;aspect-ratio:.86;object-fit:cover;border-radius:16px;margin-bottom:6px;box-shadow:0 0 0 .5px #ffffff33}#gd [aria-pressed=true]{color:var(--ink);font-weight:600}#gd [aria-pressed=true] img{box-shadow:0 0 0 2px #1c1c1f,0 0 0 4px #fff}
+.rw{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:54px;border-top:.5px solid #ffffff24;margin-top:14px}.rw+.rw{margin-top:0}
+#ra{flex:1;max-width:210px;min-width:0;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none}#ra::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#fff var(--v),#ffffff40 var(--v))}#ra::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:22px;margin-top:-9px;border-radius:11px;background:#fff;box-shadow:0 2px 6px #0006}
+.sg{display:flex;border-radius:10px;padding:2px;background:#ffffff1c}.sg button{width:62px;height:38px;border-radius:8px;font-size:14px}.sg [aria-pressed=true]{background:#6a6a70;font-weight:600}
+#ld{position:absolute;inset:0 0 30%;display:grid;place-items:center;color:var(--sub);pointer-events:none}
+@media (orientation:landscape) and (max-height:520px){#lo{gap:4px;max-width:560px;margin:0 auto;left:0;right:0}#tm{font-size:46px}#gd{grid-template-columns:repeat(7,1fr)}#gd img{aspect-ratio:1.300}}
+@media (prefers-reduced-motion:reduce){#sh{animation:none}#br{transition:opacity .2s}}@media (prefers-reduced-transparency:reduce){.gl,#sh{background:#1c1c1f;-webkit-backdrop-filter:none;backdrop-filter:none}}
+</style></head><body><div id="app">
+<div class="st" id="sg" hidden><canvas id="c"></canvas></div><div class="st" id="rm" hidden><canvas id="r"></canvas></div><div class="st" id="fxw" hidden><canvas id="x"></canvas></div><div id="ld" hidden>準備しています</div><div id="sh0"></div>
+<div id="lo"><div id="tm" role="timer"></div><div id="ru"><div id="rs" tabindex="0" role="slider" aria-label="時間（分）" aria-valuemin="1" aria-valuemax="180"><div id="rt"></div></div></div>
+<div id="br" class="gl"><div id="tx" aria-live="polite"><small id="b1"></small><b id="b2"></b></div>
+<button id="re" aria-label="最初に戻す" hidden><svg viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.300v4.500H9"/></svg></button>
+<button id="lk" aria-label="見た目をえらぶ"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.500"/><path d="m4.500 16 4.300-4.300 4 4 2.400-2.400 4.300 4.300"/><circle cx="15" cy="9" r="1.300"/></svg></button>
+<button id="so" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.700v4.600h3.300l4.700 4V5.700l-4.700 4z"/><path class="w" d="M15.300 9.300a4 4 0 0 1 0 5.400M17.800 6.800a7.500 7.500 0 0 1 0 10.400"/><path class="o" d="m16 9.800 4.400 4.400M20.400 9.800 16 14.200"/></svg></button>
+<button id="pl"><svg class="p" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="s" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><svg class="r" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.100-5L5 9"/><path d="M5 4.500V9h4.500"/></svg></button></div></div>
+<div id="sd" hidden></div><section id="sh" class="gl" role="dialog" aria-label="見た目" hidden></section></div>
+<script src="../sounds/ambient.js"></script>
+<script type="module">
+const $ = i => document.getElementById(i), app = $('app'), KEY = 'hibi.timer', host = () => { try { return parent !== window && parent.tqHost || null; } catch (e) { return null; } };
+const LOOK = [['room', '部屋', 'fire', '焚き火'], ['glass', '砂時計', 'wind', '風'], ['rain', '雨', 'rain', '雨音'], ['dawn', '夜明け', 'waves', '波'], ['aurora', 'オーロラ', 'wind', '風'], ['water', '水', 'stream', '小川'], ['halo', '光の輪', 'brown', '低い音']], FX = { rain: 1, dawn: 1, aurora: 1, water: 1, halo: 1 }, SCN = [['forest', '森'], ['flower', '花'], ['city', '街']];
+const X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>', MAX = 180, PX = 13;
+// end：動いているあいだの「終わる時刻」。止めているあいだは 0 で、のこりは left（秒）
+const st = Object.assign({ look: 'glass', total: 600, left: 600, end: 0, snd: false, rain: .55, scn: 'forest' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
+if (!LOOK.some(l => l[0] === st.look)) st.look = 'glass'; if (!(st.total >= 1)) st.total = st.left = 600;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} const h = host(); h && h.sync(); };
+const left = () => st.end ? Math.max(0, (st.end - Date.now()) / 1000) : st.left, mode = () => st.end ? 'run' : st.left <= 0 ? 'end' : st.left < st.total ? 'stop' : 'idle';
+const two = n => String(n).padStart(2, '0'), mm = s => { s = Math.ceil(s - 1e-6); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`; }, clock = ms => { const d = new Date(ms); return d.getHours() + ':' + two(d.getMinutes()); }, dur = s => { const m = Math.round(s / 60), h = Math.floor(m / 60); return h ? `${h}時間${m % 60 ? m % 60 + '分' : ''}` : `${m}分`; };
+let away = parent !== window, room = null, rg = null, stage = null, fx = null, seen = '', hot = 0, quietAt = 0, mods = null, T = 0;
+const text = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+
+function ui() {
+  const m = mode(), l = LOOK.find(l => l[0] === st.look); $('ru').className = m === 'idle' ? '' : 'no'; $('rs').tabIndex = m === 'idle' ? 0 : -1;
+  $('re').hidden = m !== 'stop' && m !== 'run'; $('pl').dataset.s = m; $('pl').setAttribute('aria-label', m === 'run' ? '止める' : m === 'end' ? '最初に戻す' : m === 'stop' ? '続ける' : 'はじめる');
+  $('so').setAttribute('aria-pressed', st.snd); $('so').setAttribute('aria-label', `音（${l[3]}）`); words(); stir();
+}
+function words() {
+  const m = mode(); text($('b1'), { idle: 'いまはじめると', run: '終わるのは', stop: '止めています', end: '時間になりました' }[m]);
+  text($('b2'), m === 'stop' ? `のこり ${mm(st.left)}` : m === 'end' ? dur(st.total) : clock(m === 'run' ? st.end : Date.now() + st.total * 1000) + (m === 'idle' ? ' まで' : ''));
+}
+const tick = k => { const h = host(); h && h.haptic(k); };
+
+/* はじめる・止める・戻す */
+function play() { const m = mode(); if (m === 'end') return reset(); if (m === 'run') { st.left = left(); st.end = 0; } else st.end = Date.now() + st.left * 1000; if (room && st.left === st.total) room.go('work'); tick(); save(); ui(); sound(); wake(); }
+function reset() { st.end = 0; st.left = st.total; hush(); tick(); save(); ui(); wake(); if (room) room.go('work'); }
+function finish() { st.end = 0; st.left = 0; save(); ui(); wake(); shutLook(); const A = window.HibiAmbient; if (A && A.kind) A.stop(3); if (room && st.look === 'room') { room.go('stretch'); setTimeout(() => room.cheer(), 2500); } if (!host()) try { new Audio('../sounds/chime.wav').play().catch(() => {}); } catch (e) {} }
+const hush = () => { const h = host(); h && h.hush(); }, wake = () => { const h = host(); h && h.wake(!away && !!st.end); };
+$('pl').onclick = play; $('re').onclick = reset;
+function sound() { const A = window.HibiAmbient; if (!A) return; const k = LOOK.find(l => l[0] === st.look)[2]; if (!st.snd || away || mode() === 'end') { if (A.kind) A.stop(.6); return; } const v = st.look === 'rain' ? .15 + st.rain * .75 : .5; if (A.kind !== k) A.play(k, v); else A.volume(v); }
+$('so').onclick = () => { st.snd = !st.snd; tick(); save(); ui(); sound(); };
+
+/* 時間のものさし：指でまわすと、1分ずつ変わる */
+$('rt').style.width = (MAX - 1) * PX + 'px'; $('rt').innerHTML = [...Array(MAX)].map((_, i) => { const n = i + 1, x = i * PX; return `<i class="${n % 5 ? '' : 'f'}" style="left:${x}px"></i>${n % 5 ? '' : `<b style="left:${x}px">${n}</b>`}`; }).join('');
+const rs = $('rs'); let mine = 0; const put = () => { mine = performance.now() + 120; rs.scrollLeft = (Math.round(st.total / 60) - 1) * PX; rs.setAttribute('aria-valuenow', Math.round(st.total / 60)); };
+let rsT = 0; const pickMin = n => { n = Math.max(1, Math.min(MAX, n)); if (n * 60 === st.total && st.left === st.total) return false; st.total = st.left = n * 60; rs.setAttribute('aria-valuenow', n); words(); clearTimeout(rsT); rsT = setTimeout(save, 400); return true; };
+rs.onscroll = () => { stir(); if (performance.now() < mine || mode() !== 'idle') return; if (pickMin(Math.round(rs.scrollLeft / PX) + 1)) tick('tick'); };
+rs.onkeydown = e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key]; if (!d) return; e.preventDefault(); pickMin(Math.round(st.total / 60) + d); put(); };
+
+/* 見た目 */
+const shutLook = () => { if ($('sh').hidden) return false; $('sh').hidden = $('sd').hidden = true; stir(); return true; };
+function openLook(still) {
+  const s = $('sh'); s.innerHTML = `<h2>見た目<button data-x aria-label="閉じる">${X}</button></h2><div id="gd">${LOOK.map(l => `<button data-l="${l[0]}" aria-pressed="${l[0] === st.look}"><img src="t/${l[0]}.webp" alt="">${l[1]}</button>`).join('')}</div>${st.look === 'rain' ? `<div class="rw"><span>雨の強さ</span><input id="ra" type="range" min="5" max="100" value="${st.rain * 100}" style="--v:${st.rain * 100}%" aria-label="雨の強さ"></div><div class="rw"><span>窓の外</span><div class="sg">${SCN.map(c => `<button data-c="${c[0]}" aria-pressed="${c[0] === st.scn}">${c[1]}</button>`).join('')}</div></div>` : ''}`;
+  s.style.animation = still ? 'none' : ''; s.hidden = $('sd').hidden = false; app.classList.remove('cl');
+  const r = $('ra'); if (r) { r.oninput = () => { st.rain = r.value / 100; r.style.setProperty('--v', r.value + '%'); if (fx) fx.amt = st.rain; sound(); }; r.onchange = () => { fx && fx.reset(); save(); }; }
+}
+$('lk').onclick = () => { tick(); openLook(); }; $('sd').onclick = shutLook;
+$('sh').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if ('x' in d) return shutLook(); tick(); if (d.l && d.l !== st.look) { st.look = d.l; save(); ui(); sound(); show(); openLook(true); } else if (d.c) { st.scn = d.c; save(); fx && fx.scene(d.c); openLook(true); } };
+
+// すみの部屋に、背の高い砂時計を置く。砂が落ちるあいだに、日が暮れていく
+function buildRoom({ THREE, makeRoom, makeGlass, sandTex }) {
+  room = makeRoom($('r')); const s = room.scene, g = new THREE.Group(); g.position.set(-.12, 0, 1.0); g.scale.setScalar(1.12); s.add(g);
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); };
+  rg = makeGlass({ lite: true, sand: sandTex('#e07a4a', '#f3a878', '#a9502c'), grain: '#f2a273', size: .011 }); rg.scale.setScalar(.42); rg.position.y = .53; g.add(rg);
+  for (const y of [.06, 1.0]) { add(new THREE.CylinderGeometry(.31, .31, .06, 64), room.walnut, 0, y, 0); add(new THREE.CylinderGeometry(.2, .2, .03, 48), room.brass, 0, y + (y < .5 ? .04 : -.04), 0); }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + .78; add(new THREE.CylinderGeometry(.012, .012, .9, 16), room.brass, Math.cos(a) * .265, .53, Math.sin(a) * .265); }
+  room.set('work', 'day'); room.view('timer', true); room.tap = () => stir(); room.arrive = () => {}; let act = '';
+  room.hook = () => { const l = left(), u = 1 - l / st.total; rg.set(l / st.total, !!st.end, T); room.sky(u < .45 ? 'day' : u < .82 ? 'dusk' : 'night', ''); const w = u < .3 ? 'work' : u < .5 ? 'window' : u < .75 ? 'read' : u < 1 ? 'music' : 'stretch'; if (w !== act && room.at !== 'walk') { act = w; if (room.at !== w) room.go(w); } room.idle = mode() === 'stop'; };
+}
+let turnN = 0;
+async function show() {
+  const k = st.look, n = ++turnN; seen = ''; for (const [e, v] of [['rm', k === 'room'], ['sg', k === 'glass'], ['fxw', !!FX[k]]]) $(e).hidden = !v; $('tm').hidden = !!FX[k]; if (room) room.run(false); $('ld').hidden = false; text($('ld'), '準備しています');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    if (FX[k]) { if (!fx) { const { makeFx } = await import('./fx.js'); fx = makeFx($('x')); if (!fx) throw Error('webgl2'); fx.amt = st.rain; fx.scene(st.scn); lost($('x')); } }
+    else { mods ||= await Promise.all([import('../beauty/vendor/three/three.module.min.js'), import('./glass.js')]).then(([THREE, g]) => ({ THREE, ...g }));
+      if (k === 'glass' && !stage) { const { makeStage } = await import('./scenes.js'); if (!stage) { stage = makeStage($('c')); lost($('c')); } } else if (k === 'room' && !room) { const { makeRoom } = await import('../heya/room.js'); if (!room) { buildRoom({ ...mods, makeRoom }); lost($('r')); } } }
+    if (n !== turnN) return; fit(); if (FX[k]) fx.pick(k); else if (k === 'glass') stage.pick(k); else room.run(!away); seen = k; $('ld').hidden = true;
+  } catch (e) { console.warn('timer', e); if (n === turnN) { text($('ld'), 'この見た目は表示できませんでした。ほかの見た目をえらんでください'); $('tm').hidden = false; } }
+}
+// iPhone が、しまっているあいだに絵の道具を片づけたとき：開き直す（時間は覚えている）
+const lost = c => c.addEventListener('webglcontextlost', () => { const go = () => away || document.hidden ? setTimeout(go, 400) : location.reload(); setTimeout(go, 200); });
+function fit() { const w = app.clientWidth, h = app.clientHeight; if (!w || !h) return; const lo = h - $('lo').offsetTop, tp = parseFloat(getComputedStyle(app).getPropertyValue('--tp')) || 20; if (stage) { stage.inset(tp + 6, lo + 8); stage.size(w, h); } $('rm').style.inset = `${tp - 14}px 0 ${lo - 6}px`; if (fx) fx.size(w, h, 1 - (tp + (h - lo - tp) * .5) / h); }
+const measure = () => { const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;height:var(--t)'; app.append(p); app.style.setProperty('--tp', p.offsetHeight + 'px'); p.remove(); fit(); };
+new ResizeObserver(() => { measure(); put(); }).observe(app);
+
+/* 触っていないときは、操作を消して、景色だけにする */
+const stir = () => { quietAt = performance.now() + 6000; app.classList.remove('cl'); };
+addEventListener('pointerdown', () => { app._was = app.classList.contains('cl'); stir(); if (mode() === 'end') hush(); }, true);
+let p = null; const sg = $('sg'); sg.onpointerdown = e => { if (!stage || !stage.cur) return; p = [e.clientX, e.clientY, 0, app._was]; sg.setPointerCapture(e.pointerId); };
+sg.onpointermove = e => { if (!p) return; const v = stage.view; v.a -= (e.clientX - p[0]) * .006; v.e = Math.max(.02, Math.min(1.35, v.e + (e.clientY - p[1]) * .004)); p[2] += Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]); p[0] = e.clientX; p[1] = e.clientY; hot = performance.now() + 300; };
+sg.onpointerup = () => { if (p && p[2] < 9 && !p[3]) { const c = stage.cur; if (!c.busy()) { if (st.end) { st.left = left(); st.end = 0; } hot = performance.now() + 2200; tick('medium'); c.mid = () => { const v = st.total - st.left; st.left = v < .5 ? st.total : v; setTimeout(() => { st.end = Date.now() + st.left * 1000; hush(); save(); ui(); sound(); wake(); }, 480); }; c.turn(); } } p = null; }; sg.onpointercancel = () => { p = null; };
+
+let pf = 0, lastM = 0; function frame(n) {
+  if (away) { pf = 0; return; } requestAnimationFrame(frame); if (st.look !== 'rain' && n > hot && pf && n - pf < 30) return; // 雨と、動かしているとき以外は、1秒に30コマまで（電池のため）
+  const dt = pf ? Math.min(.05, (n - pf) / 1000) : .016; pf = n; T += dt; if (st.end && Date.now() >= st.end) finish(); const l = left(), t = mm(l); if (seen !== '' && FX[st.look] && fx) fx.draw(t, l / st.total, T, dt); else if (seen === 'glass' && stage.cur) stage.draw(l / st.total, !!st.end, T, dt, l, st.total);
+  if ($('tm').textContent !== t) { $('tm').textContent = t; $('tm').className = t.length > 5 ? 's' : ''; } if (n - lastM > 5000) { lastM = n; words(); } if (st.end && n > quietAt && $('sh').hidden) app.classList.add('cl');
+}
+/* ひび手帳から */
+window.timerBack = () => shutLook();
+window.timerOn = on => { if (away === !on) return; away = !on; if (on) { if (st.end && Date.now() >= st.end) { st.end = 0; st.left = 0; save(); } ui(); requestAnimationFrame(frame); measure(); put(); if (!seen) show(); else if (room) room.run(st.look === 'room'); } else { shutLook(); if (room) room.run(false); } sound(); wake(); };
+ui(); put(); if (!away) { show(); requestAnimationFrame(frame); }
+window.__t = { st, show, ui, play, get room() { return room; }, get seen() { return seen; } };
+</script></body></html>

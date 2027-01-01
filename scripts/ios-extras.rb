@@ -107,5 +107,30 @@ unless embed.files_references.include?(kt.product_reference)
   bf = embed.add_file_reference(kt.product_reference, true)
   bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 end
+
+# ---- 共有の拡張機能 HibiShare（どのアプリからでも、リンクを ひび手帳 に保存）
+sdir = File.join(root, 'ios/App/HibiShare')
+FileUtils.mkdir_p(sdir)
+ssrc = [File.join(root, 'ios-assets/share/ShareController.swift')] + %w[HibiShared LinkFetch].map { |n| File.join(root, "native/hibi-llm/ios/Sources/HibiLLMPlugin/#{n}.swift") }
+(ssrc + [File.join(root, 'ios-assets/share/Info.plist')]).each { |f| FileUtils.cp(f, sdir) }
+st = proj.targets.find { |t| t.name == 'HibiShare' } || proj.new_target(:app_extension, 'HibiShare', :ios, '17.0', nil, :swift)
+sgrp = proj.main_group.find_subpath('HibiShare', true)
+sgrp.set_source_tree('<group>')
+sgrp.set_path('HibiShare')
+ssrc.map { |f| File.basename(f) }.each do |n|
+  ref = sgrp.files.find { |f| f.path == n } || sgrp.new_reference(n)
+  st.add_file_references([ref]) unless st.source_build_phase.files_references.include?(ref)
+end
+st.build_configurations.each do |c|
+  s = c.build_settings
+  wt.build_configurations.first.build_settings.each { |k, v| s[k] = v }
+  s['PRODUCT_BUNDLE_IDENTIFIER'] = 'jp.weakestandstrongest.hibi.share'
+  s['INFOPLIST_FILE'] = 'HibiShare/Info.plist'
+end
+app.add_dependency(st) unless app.dependencies.any? { |d| d.target == st }
+unless embed.files_references.include?(st.product_reference)
+  bf = embed.add_file_reference(st.product_reference, true)
+  bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+end
 proj.save
-puts 'added: App Intents + background refresh (App), HibiWidgets extension, HibiKeys keyboard'
+puts 'added: App Intents + background refresh (App), HibiWidgets extension, HibiKeys keyboard, HibiShare'

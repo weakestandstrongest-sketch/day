@@ -189,6 +189,8 @@ struct WaHome: View {
 @MainActor
 enum WaHost {
     private(set) static weak var model: WaModel?
+    /// 終わらせる（次に開くと最初から）
+    static func quit() { model?.shut(); model = nil }
     /// 3つのボタンの「戻る」：広げた動画を小さくできたら true
     static func goBack() -> Bool {
         guard let m = model else { return false }

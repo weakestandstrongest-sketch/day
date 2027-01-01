@@ -32,6 +32,13 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     var dark = false
     /// 3つのボタンの「戻る」：アプリの中で1つ戻れたら true
     var back: (@MainActor () -> Bool)?
+    /// 中身を終わらせるとき：自分の持ちもの（ページ・地図）を手放す
+    var onQuit: (@MainActor () -> Void)?
+    /// 使っている最中（曲が鳴っているなど）：勝手には終わらせない
+    var busy: (@MainActor () -> Bool)?
+    /// しまってから、この秒数たったら自動で終わらせる（nil：しない）
+    var restful: TimeInterval?
+    private var hiddenAt: Date?
 
     /// どちらの端から出てくるか
     let fromRight: Bool
@@ -222,6 +229,33 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         settle(open: false, velocity: 0)
     }
 
+    /// すぐしまう（いちばん上のアプリのうしろに重なっているもの。どうせ見えないので、写真も動きもなし）
+    func closeNow() {
+        guard isOpen, !closing, !moving, let v = host?.view else { return }
+        turn += 1
+        tuckBar?(true, false)
+        arrive(v, v, open: false)
+    }
+
+    /// 中身を終わらせて、メモリを空ける（次に開くと最初から）。しまう動きの途中なら、終わるのを待つ
+    @discardableResult
+    func quit() async -> Bool {
+        for _ in 0..<40 where moving || closing { try? await Task.sleep(for: .milliseconds(50)) }
+        guard host != nil || onQuit != nil, !isOpen, !moving else { return false }
+        guard reset() else { return false }
+        onQuit?()
+        hiddenAt = nil
+        return true
+    }
+
+    /// 長く使っていないもの（low：iPhone のメモリが足りないときは、しまってあるもの全部）を終わらせる
+    static func sweep(low: Bool = false) {
+        for h in all where h.host != nil && !h.isOpen && !h.moving && !(h.busy?() ?? false) {
+            guard let rest = h.restful, let at = h.hiddenAt, low || Date().timeIntervalSince(at) >= rest - 1 else { continue }
+            Task { await h.quit() }
+        }
+    }
+
     /// アイコンの大きさ・場所まで縮める
     private static func shrunk(to r: CGRect, in root: UIView) -> CGAffineTransform {
         let k = max(0.12, r.width / max(1, root.bounds.width))
@@ -401,6 +435,8 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
             let under = EdgeAppHost.top
             HibiNav.shared.setCovered(under != nil || EdgeAppHost.anyBusy, dark: under?.dark ?? false)
         }
+        hiddenAt = open ? nil : Date()
+        if !open, let rest = restful { DispatchQueue.main.asyncAfter(deadline: .now() + rest) { EdgeAppHost.sweep() } }
         if changed {
             // 最後に開いたものを、いちばん後ろに（top＝いちばん上に出ているもの）
             if open { EdgeAppHost.all.removeAll { $0 === self }; EdgeAppHost.all.append(self) }
@@ -480,6 +516,7 @@ enum EdgeApps {
             if let t = m.tabs.current, t.canGoBack { t.goBack(); return true }
             return false
         }
+        host.onQuit = { model?.tabs.shut(); model = nil; yoi = nil; hosting = nil }
         host.moonrise = true
         return host
     }()
@@ -490,6 +527,8 @@ enum EdgeApps {
         h.onShow = { MuHost.stage(true) }
         h.name = "music"; h.dark = true
         h.back = { MuHost.back?() ?? false }
+        h.onQuit = { MuHost.quit() }
+        h.busy = { MuHost.playing }
         return h
     }()
 
@@ -498,6 +537,8 @@ enum EdgeApps {
         let h = EdgeAppHost { WaHost.make() }
         h.name = "watch"; h.dark = true
         h.back = { WaHost.goBack() }
+        h.onQuit = { WaHost.quit() }
+        h.restful = 600
         h.onChange = { open in
             MuHost.stage(!open && music.isOpen)
             if open { WaHost.model?.opened() } else { WaHost.model?.closed() }
@@ -517,7 +558,30 @@ enum EdgeApps {
         h.ground = { DriveController.night }
         h.name = "drive"
         h.back = { DriveController.shared.goBack() }
+        h.onQuit = { DriveController.drop() }
+        h.busy = { DriveController.guiding }
+        h.restful = 300
         h.onChange = { DriveController.shared.shown($0) }
+        return h
+    }()
+
+    /// 天気（Sky/）
+    static let sky: EdgeAppHost = {
+        weak var me: EdgeAppHost?
+        let h = EdgeAppHost { SkyHost.make() }
+        me = h
+        h.name = "weather"; h.dark = true
+        h.back = { SkyHost.model?.back() ?? false }
+        h.onQuit = { SkyHost.quit() }
+        h.restful = 900
+        h.onChange = { open in
+            guard let m = SkyHost.model else { return }
+            if open {
+                m.alone = HibiNav.shared.extra == 0 // 3つのボタンが出ていないところ（カレンダー）から開いた
+                m.close = { me?.close(to: SkyHost.from) }
+            }
+            m.show(open)
+        }
         return h
     }()
 
@@ -530,6 +594,8 @@ enum EdgeApps {
     private static func named(_ name: String, _ h: EdgeAppHost, _ web: EdgeWebController) -> EdgeAppHost {
         h.name = name
         h.back = { web.goBack() }
+        h.onQuit = { web.unload() }
+        h.restful = 600
         return h
     }
 
@@ -541,6 +607,7 @@ enum EdgeApps {
         case "jam": jam
         case "gyoukai": gyoukai
         case "drive": drive
+        case "weather": sky
         default: nil
         }
     }

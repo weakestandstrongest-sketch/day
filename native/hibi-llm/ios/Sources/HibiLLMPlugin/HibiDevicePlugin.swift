@@ -41,6 +41,10 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "camStill", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camShoot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "map", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "links", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "words", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -63,6 +67,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "ctxArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "edgeQuit", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -205,6 +210,44 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         web.isOpaque = !on
         web.backgroundColor = on ? .clear : .black
         web.scrollView.backgroundColor = on ? .clear : .black
+    }
+
+    /// 録音アプリ：{ do: "start"|"pause"|"resume"|"stop"|"mark"|"state"|"list"|"patch"|"delete"|"url"|"read"|"share", id, title, audio }
+    @objc func voice(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let v = VoiceNotes.shared
+            v.tell = { [weak self] d in self?.notifyListeners("voice", data: d) }
+            var o = await v.run(m)
+            if let p = o["path"] as? String, let u = URL(string: p), let w = self.bridge?.portablePath(fromLocalURL: u) { o["url"] = w.absoluteString; o["path"] = nil }
+            call.resolve(o)
+        }
+    }
+
+    /// 地図アプリ：{ do: "on"|"off"|"find"|"near"|"rec"|"mu…", … }（MapHost）
+    @objc func map(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = MapHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("map", data: d) }
+            call.resolve(await h.run(m))
+        }
+    }
+
+    /// リンク保存アプリ：{ do: "take"|"done"|"meta"|"look"|"open", … }（LinkHost）
+    @objc func links(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in call.resolve(await LinkHost.run(m)) }
+    }
+
+    /// 翻訳アプリ：{ do: "apple"|"data"|"guess"|"say"|"hush"|"hear"|"deaf"|"read"|"can", … }（WordHost）
+    @objc func words(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = WordHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("words", data: d) }
+            call.resolve(await h.run(m))
+        }
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
@@ -367,8 +410,14 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// yoi とミュージックの、開いた・閉じたの知らせをつなぐ（1回だけ）
+    private var lowMemory: NSObjectProtocol?
     @MainActor private func watchEdge() {
         if EdgeAppHost.anyChanged == nil { EdgeAppHost.anyChanged = { [weak self] app, open in self?.notifyListeners("edge", data: ["app": app, "open": open]) } }
+        if lowMemory == nil {
+            lowMemory = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { EdgeAppHost.sweep(low: true); self?.notifyListeners("lowmem", data: [:]) }
+            }
+        }
         let o = EdgeApps.orbit, m = EdgeApps.music
         if o.onChange == nil { o.onChange = { [weak self] open in self?.notifyListeners("orbit", data: ["open": open]) } }
         if m.onChange == nil { m.onChange = { [weak self] open in MuHost.stage(open); self?.notifyListeners("music", data: ["open": open]) } }
@@ -399,8 +448,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                     if d.toHibi == nil { d.toHibi = { [weak self] o in self?.notifyListeners("drive", data: o) } }
                     d.events = events
                 }
+                if app == "weather" {
+                    SkyHost.from = rect
+                    if let p = call.getObject("place"), let la = (p["lat"] as? NSNumber)?.doubleValue, let lo = (p["lng"] as? NSNumber)?.doubleValue, abs(la) <= 90, abs(lo) <= 180 {
+                        SkyHost.seed = SkyPlace(name: (p["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "現在地", lat: la, lon: lo, here: true)
+                    }
+                    if SkyHost.told == nil { SkyHost.told = { [weak self] p in self?.notifyListeners("sky", data: ["lat": p.lat, "lng": p.lon, "name": p.name]) } }
+                }
                 if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
-                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive] where h !== target { h.close(to: target == nil ? rect : nil) }
+                let front = EdgeAppHost.top
+                if target == nil { front?.close(to: rect) } // しまうだけ：動かすのはいちばん上だけ
+                for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive, EdgeApps.sky] where h !== target && !(target == nil && h === front) {
+                    if h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
+                }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
                 guard !wait else { return false }
@@ -411,6 +471,19 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { apps: 名前の並び, keep }：最近使ったアプリの一覧から消した。中身を終わらせてメモリを空ける。keep：曲が鳴っているミュージックは、そのまま
+    @objc func edgeQuit(_ call: CAPPluginCall) {
+        let names = (call.getArray("apps") ?? []).compactMap { $0 as? String }, keep = call.getBool("keep") ?? false
+        Task { @MainActor in
+            for n in names { // ひとつずつ（まとめて片づけると、そのあいだ画面が止まる）
+                guard let h = EdgeApps.host(n), !(keep && n == "music" && MuHost.playing) else { continue }
+                await h.quit()
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            call.resolve()
         }
     }
 
@@ -593,6 +666,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             if bar.onTab == nil {
                 bar.onTab = { [weak self] k in self?.notifyListeners("tab", data: ["key": k]) }
                 bar.onFab = { [weak self] in self?.notifyListeners("fab", data: [:]) }
+                bar.onFabHold = { [weak self] k, p in self?.notifyListeners("fabHold", data: ["s": k, "x": Double(p.x), "y": Double(p.y)]) }
+                bar.onBar = { [weak self] in self?.notifyListeners("bar", data: [:]) }
             }
             bar.install(on: vc)
             MainActor.assumeIsolated {
@@ -605,6 +680,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let tabs = call.getArray("tabs", JSObject.self).map { $0.map { HibiTab(id: ($0["key"] as? String) ?? "", title: ($0["title"] as? String) ?? "", symbol: ($0["symbol"] as? String) ?? "circle") } }
             let selected = call.getString("selected"), fab = call.getString("fab"), fabLabel = call.getString("fabLabel")
             let tint = Color.hibi(call.getString("tint")), fabInk = Color.hibi(call.getString("fabInk")), fabShown = call.getBool("fabShown")
+            let compact = call.getBool("compact") ?? false, fabHold = call.getBool("fabHold") ?? false
             let mw = call.getDouble("barWidth").map { CGFloat($0) }, lift = CGFloat(call.getDouble("barLift") ?? 0), scheme = call.getString("scheme") ?? ""
             let apply: (Bool) -> Void = { animated in
                 let set = {
@@ -616,6 +692,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                     if let c = fabInk { st.fabInk = c }
                     if let v = fabShown, v != st.fabShown { st.fabShown = v }
                     if mw != st.maxWidth { st.maxWidth = mw }
+                    if compact != st.compact { st.compact = compact }
+                    if fabHold != st.fabHold { st.fabHold = fabHold }
                 }
                 if animated { set() } else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { set() } }
                 bar.setLift(lift, animated: animated)
@@ -628,7 +706,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 if st.hidden { bar.later(HibiBarView.sinkTime + 0.04) { apply(false) } } // 沈みきったらすぐ（待ちを短く）
                 else { bar.later(nil); apply(true) } // 出たまま：動かして変える
             }
-            call.resolve(["ok": true])
+            call.resolve(["ok": true, "safe": Double(bar.safeBottom)])
         }
     }
 
@@ -821,7 +899,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// {sound}：消音モードでも鳴るように「再生」として、くり返し鳴らす
     @objc func alarmRing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close() } // アラームを止める画面が Orbit の下に隠れないように
+            MainActor.assumeIsolated { EdgeApps.watch.close(); EdgeApps.orbit.close(); EdgeApps.music.close(); EdgeApps.jam.close(); EdgeApps.gyoukai.close(); EdgeApps.sky.close() } // アラームを止める画面が Orbit の下に隠れないように
             HibiRinger.shared.ring(call.getString("sound") ?? "")
             call.resolve(["ok": true])
         }

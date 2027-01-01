@@ -188,7 +188,7 @@ final class MuShelfModel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 }
 
 /// ページが画面をつかんだままにならないように
-private final class MuWeakHandler: NSObject, WKScriptMessageHandler {
+final class MuWeakHandler: NSObject, WKScriptMessageHandler {
     private weak var to: (any WKScriptMessageHandler)?
     init(_ to: any WKScriptMessageHandler) { self.to = to }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { to?.userContentController(controller, didReceive: message) }

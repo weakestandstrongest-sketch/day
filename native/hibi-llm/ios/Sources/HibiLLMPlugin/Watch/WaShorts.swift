@@ -1,17 +1,35 @@
 import SwiftUI
 
-/// 短い動画：YouTube のショートと、Instagram のリール
+/// 短い動画：YouTube のショートと、TikTok と、Instagram のリール
 struct WaShorts: View {
     @Environment(WaModel.self) private var model
     let insets: EdgeInsets
 
     var body: some View {
         ZStack(alignment: .top) {
-            if model.reels { reels.ignoresSafeArea() } else { pager.ignoresSafeArea() }
-            if !model.trail.isEmpty, !model.reels { HStack { MuCircle(symbol: "chevron.backward", label: "もどる", size: 44) { model.back() }; Spacer() }.padding(.horizontal, 16).padding(.top, 4) } else if !model.hideShorts { WaSwitch(options: [(false, "ショート"), (true, "リール")], now: model.reels) { model.reels = $0 }.padding(.top, 4) }
+            if model.clip == .tiktok { tiktok.ignoresSafeArea() } else if model.reels { reels.ignoresSafeArea() } else { pager.ignoresSafeArea() }
+            if !model.trail.isEmpty, !model.reels { HStack { MuCircle(symbol: "chevron.backward", label: "もどる", size: 44) { model.back() }; Spacer() }.padding(.horizontal, 16).padding(.top, 4) } else {
+                HStack(spacing: 8) {
+                    WaSwitch(options: kinds, now: model.clip) { to in if let to, to == model.clip { model.site(to).again() } else { model.clip = to } }
+                    // サイトの下のバーのかわり
+                    if model.clip == .tiktok {
+                        Menu { ForEach(WaPlace.tiktok.links, id: \.0) { name, symbol, url in Button(name, systemImage: symbol) { Haptic.tap(); model.site(.tiktok).go(url) } } }
+                            label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Circle()) }.glass(Circle()).accessibilityLabel("TikTok のメニュー")
+                    }
+                }
+                .padding(.top, 4)
+            }
         }
         .task { if model.shorts.count < 3 { await model.loadShorts() }; if model.shortID == nil { model.shortID = model.shorts.first?.id } }
     }
+
+    private var kinds: [(WaPlace?, String)] {
+        let all: [(WaPlace?, String)] = [(nil, "ショート"), (.tiktok, "TikTok"), (.reels, "リール")]
+        return model.hideShorts ? Array(all.dropFirst()) : all
+    }
+
+    /// TikTok：時計の下から、下のバーの上まで
+    private var tiktok: some View { WaSiteView(site: model.site(.tiktok), foot: 0).padding(.top, insets.top).padding(.bottom, insets.bottom + 68) }
 
     /// リール：9:16 の映像が、時計の下から下のバーの上までにちょうど収まる高さで開く。
     /// （下のバーは 62。6 はすき間）サイトは画面の下をバーのために空けるので、その分（reelGap）だけ下へのばして、バーのうしろへ隠す

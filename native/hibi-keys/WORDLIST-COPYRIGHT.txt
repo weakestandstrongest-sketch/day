@@ -246,3 +246,13 @@ and Australian word list.  It is under the following copyright:
   LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
   OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   SUCH DAMAGE.
+
+----------------------------------------------------------------------
+english-us.txt / english-uk.txt are derived from the frequency word list
+and bigram list bundled with symspellpy (MIT License, Copyright (c) 2020
+mmb L), which combine Google Books Ngram data (CC BY 3.0, by Google) with
+the SCOWL word lists above.
+
+The kana / romaji transition tables in Finger.swift are aggregate counts
+computed from wordfreq (Robyn Speer, data CC BY-SA 4.0) with readings from
+IPADIC (via Janome).
