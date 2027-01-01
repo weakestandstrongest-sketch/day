@@ -12,7 +12,7 @@
 #include <arm_neon.h>
 #endif
 
-enum { D = 512, LAYERS = 6, HEADS = 8, HD = 64, KV = 2, KD = KV * HD, TAIL = 64, HEADV = 3072, TAILV = 4387, VOCAB = HEADV + TAILV, OFF = 5, BOS = 2, UNK = 1, FFM = 640, SLOTS = 640, NODES = 6000, DEEP = 160 };
+enum { D = 512, LAYERS = 6, HEADS = 8, HD = 64, KV = 2, KD = KV * HD, TAIL = 64, HEADV = 3072, TAILV = 4387, VOCAB = HEADV + TAILV, OFF = 5, BOS = 2, UNK = 1, FFM = 640, SLOTS = 640, NODES = 12000, DEEP = 160 };
 
 typedef struct { int rows, cols; const float *s; const int8_t *w; } Mat;
 typedef struct { int32_t parent, child, next, slot, depth; uint16_t tok; float lp; } Node;
@@ -114,7 +114,7 @@ int32_t hlm_step(HibiLM *m, int32_t n, uint32_t cp, float *lp) {
 }
 int32_t hlm_used(const HibiLM *m) { return m->nslot; }
 int32_t hlm_count(const HibiLM *m) { return m->count; }
-int32_t hlm_room(const HibiLM *m) { return SLOTS - m->nslot; }
+int32_t hlm_room(const HibiLM *m) { int a = SLOTS - m->nslot, b = (NODES - m->nnode) / 12; return a < b ? a : b; }
 void hlm_clear(HibiLM *m) { m->nslot = 0; m->nnode = 1; m->nodes[0] = (Node){ -1, -1, -1, -1, 0, BOS, 0 }; }
 
 typedef struct { const uint8_t *p, *end; } Cur;
