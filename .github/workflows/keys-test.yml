@@ -21,4 +21,4 @@ jobs:
       - run: IME_DIR=/tmp/ime swift test -c release -Xswiftc -enable-testing --filter BenchTests 2>&1 | tail -30
         working-directory: native/hibi-keys
       - run: python3 scripts/ime-bench/score.py /tmp/ime
-      - run: python3 scripts/ime-bench/probe.py /tmp/ime
+      - run: python3 scripts/ime-bench/rank.py /tmp/ime 2

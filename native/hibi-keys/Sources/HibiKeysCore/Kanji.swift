@@ -93,7 +93,14 @@ public final class Kanji {
         runs[key] = (tick, cl, more)
         return (cl, more)
     }
-    func bench(_ k: String, _ n: Int) -> [(String, Float)] { var c = ComposingText(); c.insertAtCursorPosition(k, inputStyle: .direct); var o = opt; o.N_best = n; conv.stopComposition(); return conv.requestCandidates(c, options: o).mainResults.filter { covers($0, k.count) }.map { ($0.text, Float($0.value)) } }
+    func bench(_ k: String, _ n: Int) -> (list: [(String, Float)], cuts: [[String]], opts: [String: [(String, Float)]]) {
+        var c = ComposingText(); c.insertAtCursorPosition(k, inputStyle: .direct); var o = opt; o.N_best = n; conv.stopComposition()
+        let l = conv.requestCandidates(c, options: o).mainResults.filter { covers($0, k.count) }
+        var cuts: [[String]] = [], opts: [String: [(String, Float)]] = [:]
+        for x in l { let u = clauses(x, k).map(\.kana); if u.joined() == k, !cuts.contains(u) { cuts.append(u) } }
+        for u in Set(cuts.flatMap { $0 }) { opts[u] = options(u).prefix(14).map { ($0.text, Float($0.from?.value ?? -99)) } }
+        return (l.map { ($0.text, Float($0.value)) }, cuts, opts)
+    }
     func peek(_ k: String) -> String { let r = ask(k); return r.mainResults.first.map { "\($0.text) " + $0.data.map { "\($0.word)/\($0.ruby)/\($0.lcid),\($0.rcid)/t\(DicdataStore.wordTypes[$0.lcid]),\(DicdataStore.wordTypes[$0.rcid])" }.joined(separator: " ") } ?? "-" }
     /// 予測の候補を文節に分ける
     func split(_ p: Pick) -> [Clause] {
