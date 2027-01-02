@@ -8,7 +8,7 @@ enum SpaceTheme: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .dawn: return "あけぼの"
+        case .dawn: return "モノトーン"
         case .violet: return "バイオレット"
         case .ocean: return "オーシャン"
         case .mint: return "ミント"
@@ -26,7 +26,7 @@ enum SpaceTheme: String, Codable, CaseIterable, Identifiable {
         case .mint: return [Color(red: 0.24, green: 0.60, blue: 0.42), Color(red: 0.62, green: 0.80, blue: 0.52)]
         case .sunset: return [Color(red: 0.93, green: 0.52, blue: 0.28), Color(red: 0.91, green: 0.37, blue: 0.46)]
         case .rose: return [Color(red: 0.86, green: 0.38, blue: 0.56), Color(red: 0.72, green: 0.48, blue: 0.90)]
-        case .graphite: return [Color(red: 0.30, green: 0.32, blue: 0.35), Color(red: 0.50, green: 0.52, blue: 0.55)]
+        case .graphite: return [Color(white: 0.32), Color(white: 0.52)]
         }
     }
 
@@ -48,7 +48,7 @@ struct BrowserSpace: Identifiable, Codable, Hashable {
 
     static let defaults: [BrowserSpace] = [
         BrowserSpace(name: "パーソナル", icon: "house", theme: .dawn),
-        BrowserSpace(name: "仕事", icon: "briefcase", theme: .violet),
+        BrowserSpace(name: "仕事", icon: "briefcase", theme: .graphite),
     ]
 
     static let icons = ["house", "briefcase", "book", "graduationcap", "cart", "airplane", "gamecontroller",

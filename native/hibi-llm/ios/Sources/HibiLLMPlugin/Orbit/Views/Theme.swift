@@ -1,21 +1,27 @@
 import SwiftUI
 
-/// 色と書体。夜明けの空の「あけぼの」（青 → 紫 → ピンク）を基調にする。
+/// 色と書体。白・黒・灰だけ（モノトーン）。色を持つのは、開いたサイト・自分で選んだスペースの色・危険などのお知らせだけ。
 enum Theme {
-    static let dawn: [Color] = [hex(0x8FA8FF), hex(0xB79CF5), hex(0xF29AD0)]
-    /// 文字や記号に使う紫（明るい画面では、読めるように濃くする）
-    static let accent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(0xBFA6FA) : ui(0x7C54D6) })
+    /// 地に浮かぶ、うすい明かり
+    static let dawn: [Color] = [pair(0xC6C6C8, 0xA8A8AA), pair(0xB6B6B8, 0x8C8C8E), pair(0xD2D2D4, 0xBEBEC0)]
+    /// 文字や記号に使う、いちばん強い色（暗い画面では白、明るい画面では黒）
+    static let accent = pair(0x1A1A1C, 0xF2F2F4)
     /// accent で塗ったボタンの文字
-    static let onAccent = Color.white
+    static let onAccent = pair(0xFFFFFF, 0x0C0C0E)
+    /// スイッチの入っている色（つまみが白いので、暗い画面では灰）
+    static let on = pair(0x1A1A1C, 0x8E8E93)
     /// AI が動いているときに縁を回る光
-    static let rainbow: [Color] = [dawn[0], dawn[1], dawn[2], dawn[1]]
-    static let gradient = LinearGradient(colors: dawn, startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let paper = hex(0xF6F4FD)
+    static let rainbow: [Color] = [pair(0x1A1A1C, 0xFFFFFF), pair(0xB0B0B4, 0x4A4A4E), pair(0x6A6A6E, 0xB4B4B8), pair(0xB0B0B4, 0x4A4A4E)]
+    static let paper = hex(0xF5F5F6)
     /// 暗い画面の地（ほぼ黒）
     static let black = hex(0x080809)
-    /// 夜の地（アイコンと、開いたときの幕）
-    static let night = LinearGradient(colors: [hex(0x15122A), hex(0x33254F)], startPoint: .top, endPoint: .bottom)
+    /// 夜の地（開いたときの幕）
+    static let night = LinearGradient(colors: [hex(0x0A0A0B), hex(0x1E1E20)], startPoint: .top, endPoint: .bottom)
 
+    /// 明るい画面の色・暗い画面の色
+    static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
+    }
     static func ui(_ v: UInt32) -> UIColor {
         UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
     }
@@ -325,7 +331,7 @@ struct DotField: View {
 
     private func draw(_ context: GraphicsContext, _ size: CGSize, _ origin: CGPoint, _ now: Date, _ touch: (CGPoint, Double)?) {
         let step: CGFloat = 20, r: CGFloat = 1.1
-        let color = scheme == .dark ? Color(red: 0.86, green: 0.88, blue: 0.96) : Color.black
+        let color = scheme == .dark ? Color(white: 0.9) : Color.black
         let rest = scheme == .dark ? 0.17 : 0.12
         let reach: CGFloat = 128 // 指のまわりの、ふくらむ範囲
         var still = Path()
@@ -341,7 +347,7 @@ struct DotField: View {
                     if d < 1 { let k = 1 - d * d; near = k * k * level }
                 }
                 if near > 0.02, near >= up {
-                    // まん中ほど大きく、やわらかい青みの灰色に
+                    // まん中ほど大きく、やわらかい灰色に
                     let big = r + 3.7 * near
                     context.fill(Path(ellipseIn: CGRect(x: x - big, y: y - big, width: big * 2, height: big * 2)), with: .color(color.opacity(rest + 0.37 * min(1, near * 1.6))))
                 } else if up < 0.02 {

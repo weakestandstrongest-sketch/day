@@ -189,7 +189,7 @@ final class MoonOpen: MTKView, MTKViewDelegate {
             for i in 0..<n {
                 let l = light[i], a = i % w < w - 1 ? abs(light[i + 1] - l) : 0, b = i + w < n ? abs(light[i + w] - l) : 0
                 let edge = max(0, a + b - 0.04)
-                let p = (1 - white) * max(0, l - 0.05) + (0.35 + 1.6 * white) * edge
+                let p = (1 - white) * max(0, l - 0.13) + (0.8 + 1.15 * white) * edge
                 light[i] = min(1, 0.25 + (1 - white) * l + white * min(0.75, edge * 2))
                 t += p * 0.01; sum[i] = t
             }
