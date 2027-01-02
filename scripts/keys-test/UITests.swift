@@ -37,6 +37,8 @@ final class KeyUITests: XCTestCase {
             if let p = at("候補 " + w) { co(p).press(forDuration: 0.8) }; sleep(1); shot("\(n)-menu"); cache = [:]; tap("表示を増やす"); sleep(1); say("\(n) up \(w) text=\(text) picks=\(picks())")
             tap("決める"); cache = [:]; kana("はし"); sleep(1); say("\(n) again text=\(text) picks=\(picks())"); cache = [:]; if let p = at("候補 " + w) { co(p).press(forDuration: 0.8) }; sleep(1); shot("\(n)-menu2"); cache = [:]; tap("増やすのをやめる"); sleep(1)
             tap("決める"); cache = [:]; kana("いえないから"); sleep(1); say("\(n) ienai text=\(text) chips=\(chips()) picks=\(picks())"); shot("\(n)-ie")
+            tap("決める"); cache = [:]; kana("えなんて"); tap("゛゜"); sleep(1); say("\(n) enande text=\(text) chips=\(chips()) picks=\(picks())"); shot("\(n)-e")
+            tap("決める"); cache = [:]; tap("あ"); flick("わをんー".first.map(String.init)!, 46, 0); flick("、。", 0, 46); sleep(1); say("\(n) aa text=\(text) chips=\(chips()) picks=\(picks())"); shot("\(n)-aa")
         }
     }
     /// ⌄ で一覧、長押しで減らす・出さない・忘れる

@@ -149,6 +149,15 @@ final class KeysTests: XCTestCase {
         for _ in 0..<30 { k.backspace() }; XCTAssertTrue(k.isEmpty); k.settle(); k.forgetAll(); XCTAssertNil(k.habit.lift)
         for s in ["あしたはがっこうにいくよていです", "まえからおもってた", "なにもいえない"] { _ = type(s); for i in k.segs.indices { print("CUT 別", k.segs.map(\.text), i, k.options(i).filter { $0.clauses != nil }.map(\.text)) } }
     }
+    /// 「…」は打ったまま。文のはじめのひと声は、ひらがなのまま
+    func testVoice() {
+        for s in ["あー…", "えー…", "うーん…", "あー…そうなんだ", "えっ", "へー", "あっ", "えーっ", "まー…", "そっか…", "…", "あ…", "えなんで", "あそうなの", "えっ！", "なんで？"] {
+            let t = flick(s); print("VOICE", s, t, c.segs.map(\.text), c.options(c.at).prefix(4).map(\.text))
+            for m in "…！？" { XCTAssertEqual(t.filter { $0 == m }.count, s.filter { $0 == m }.count, s) }; XCTAssertFalse(t.contains("、"), s)
+        }
+        for s in ["あー…", "えっ", "へー", "あっ", "えー…", "えなんで"] { XCTAssertEqual(flick(s), s) }
+        _ = flick("あー…"); c.backspace(); XCTAssertEqual(c.text, "あー"); c.typeKana("…"); c.typeKana("…"); XCTAssertEqual(c.text, "あー……"); for _ in 0..<9 { c.backspace() }; XCTAssertTrue(c.isEmpty)
+    }
     func testSpeed() {
         let s = "きのうのよるはともだちといっしょにえいがをみてかららーめんをたべてかえった"; c.settle(); var worst = 0.0; let t0 = Date()
         for x in s { let t = Date(); c.typeKana(String(x)); worst = max(worst, Date().timeIntervalSince(t)) }

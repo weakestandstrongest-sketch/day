@@ -49,6 +49,18 @@ public final class Kanji {
     /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
     public var budget = 0.07
     var opts = 8
+    /// 試験用：覚えた言葉の数えかたと、文のはじめの「え」「あ」の重さ
+    var mode = 1, callOn: Float = 3
+    /// 文のはじめの、ひと声（「え、なんで」「あ、そうなの」）
+    private static let calls: Set<Character> = ["え", "あ", "お", "わ", "ん", "ま", "う", "へ", "ね", "は"]
+    /// 「えっ」「あー」「へー」のような、ひと声だけのもの。いつもひらがなのまま
+    private static func voice(_ k: String) -> Bool { k.count < 7 && k.count > 1 && (calls.contains(k.first!) || "ふほいなやよ".contains(k.first!)) && k.dropFirst().allSatisfy { "ーっ〜".contains($0) } }
+    /// 「え」＋残りに分けた文。文のはじめで、残りが3字以上のときだけ
+    private func called(_ kana: String, _ ctx: String) -> [[Clause]] {
+        guard callOn > 0, kana.count > 3, let c = kana.first, Self.calls.contains(c), ctx.last.map({ "。！？!?…\n".contains($0) }) ?? true else { return [] }
+        let head = String(c) + kana.dropFirst().prefix { "ーっ".contains($0) }, rest = String(kana.dropFirst(head.count)); guard rest.count > 2, !"んゃゅょぁぃぅぇぉ".contains(rest.first!) else { return [] }
+        return unit(rest).prefix(4).filter { $0.from != nil }.map { [Clause(kana: head, text: head, from: nil)] + clauses($0.from!, rest) }
+    }
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
 
@@ -174,7 +186,7 @@ public final class Kanji {
         }
         var cl = (n > 1 ? weigh(res.mainResults.filter { covers($0, n) }, kana, ctx) : nil) ?? best.map { clauses($0, kana) } ?? [Clause(kana: kana, text: kana, from: nil)]
         cl = (lifted(cl, ctx) ?? cl).map(Self.oclock)
-        if n == 1 { cl = [Clause(kana: kana, text: kana, from: nil)] } // 1文字だけのうちは、ひらがなのまま
+        if n == 1 || Self.voice(kana) { cl = [Clause(kana: kana, text: kana, from: nil)] } // 1文字だけのうちは、ひらがなのまま
         let more = res.predictionResults.prefix(12).map { Pick($0.text, $0) }
         if runs.count > 24, let old = runs.min(by: { $0.value.at < $1.value.at })?.key { runs[old] = nil }
         runs[key] = (tick, cl, more)
@@ -190,17 +202,22 @@ public final class Kanji {
     /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
     private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
         guard let j = judge, !list.isEmpty, kana.count <= 64 else { return nil }
-        struct Way { var cl: [Clause]; var node: Int32; var lp: Float }
+        struct Way { var cl: [Clause]; var node: Int32; var lp: Float; var gift: Float = 0; var big: Float = 0; var call = false }
         let root = j.start(ctx), t0 = DispatchTime.now().uptimeNanoseconds, wide = 4, gift: Float = 4; guard root >= 0 else { return nil }
         func late() -> Bool { Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 1e9 }
         let ways = list.prefix(6).map { clauses($0, kana) }; var ends: [Way] = [], cuts: [[String]] = []
         // まず、辞書が出した文をそのまま比べる
         for w in ways {
             var n = Way(cl: w, node: root, lp: 0), ok = true; let top = ends.map(\.lp).max() ?? -.infinity
-            for c in w { guard let s = j.walk(n.node, c.text, floor: top - 12 - n.lp) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana, s.lp) }
+            for c in w { guard let s = j.walk(n.node, c.text, floor: top - 12 - n.lp) else { ok = false; break }; let f = favor(Pick(c.text, c.from), c.kana, s.lp); n.node = s.node; n.lp += s.lp + f; if f == gift { n.gift += f; if c.kana.count > 3 { n.big = gift } } }
             if ok { ends.append(n) }
             let k = w.map(\.kana); if k.joined() == kana, !cuts.contains(k) { cuts.append(k) }
             if late() { break }
+        }
+        // 文のはじめの「え」「あ」を、漢字にしない読みかたも比べる
+        for w in late() ? [] : called(kana, ctx) {
+            guard let s = j.walk(root, w.map(\.text).joined(), floor: (ends.map(\.lp).max() ?? -.infinity) - 12) else { continue }
+            var n = Way(cl: w, node: s.node, lp: s.lp + callOn, call: true); let g = w.contains { c in c.from?.data.contains { $0.metadata.contains(.isLearned) } == true }; if g { n.gift = gift; n.lp += gift }; ends.append(n)
         }
         // つぎに、区切りごとに候補を入れかえながら、前から足していく。よさそうな順に見て、もう上に入れないものは途中でやめる
         for cut in cuts.prefix(late() ? 1 : 2) {
@@ -216,12 +233,18 @@ public final class Kanji {
                     let least = next.count < wide ? -Float.infinity : next[wide - 1].lp
                     if g.s + gift < least { break }; if late(), !next.isEmpty { break }
                     guard let s = j.walk(g.b.node, g.p.text, floor: g.s == 99 ? -.infinity : least - gift - g.b.lp) else { continue }
-                    let n = Way(cl: g.b.cl + [Clause(kana: k, text: g.p.text, from: g.p.from)], node: s.node, lp: g.b.lp + s.lp + favor(g.p, k, s.lp))
+                    let f = favor(g.p, k, s.lp), n = Way(cl: g.b.cl + [Clause(kana: k, text: g.p.text, from: g.p.from)], node: s.node, lp: g.b.lp + s.lp + f, gift: g.b.gift + (f == gift ? f : 0), big: f == gift && k.count > 3 ? gift : g.b.big)
                     next.insert(n, at: next.firstIndex { $0.lp < n.lp } ?? next.count); if next.count > wide { next.removeLast() }
                 }
                 beam = next; if beam.isEmpty { break }
             }
             ends += beam
+        }
+        // 覚えた言葉は、同じ区切りの中で選ぶときだけひいきする。区切りどうしは、文の自然さで比べる（「家｜内から」が、覚えた言葉が2つあるだけで「言えないから」に勝たないように）
+        if mode > 0 {
+            var per: [[String]: Way] = [:]
+            for w in ends { let k = w.cl.map(\.kana) + (w.call ? ["!"] : []); if per[k].map({ $0.lp < w.lp }) ?? true { per[k] = w } }
+            ends = per.values.map { var w = $0; w.lp -= w.gift - (mode == 2 ? w.big : 0); return w }
         }
         // 最後の語が、そこで終わっていそうか
         var best: Way?, seen = Set<String>()
