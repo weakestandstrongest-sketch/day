@@ -18,6 +18,11 @@ public struct Pick: Equatable {
 
 extension String {
     var hira: String { String(String.UnicodeScalarView(unicodeScalars.map { (0x30A1...0x30F6).contains($0.value) ? Unicode.Scalar($0.value - 0x60)! : $0 })) }
+    /// 半角カタカナ（ぷにけん → ﾌﾟﾆｹﾝ）。かなのほかの字があれば nil
+    var half: String? {
+        var o = ""; for c in kata.precomposedStringWithCanonicalMapping { guard let h = halves[c] else { return nil }; o += h }
+        return o.isEmpty ? nil : o
+    }
     var kata: String { String(String.UnicodeScalarView(unicodeScalars.map { (0x3041...0x3096).contains($0.value) ? Unicode.Scalar($0.value + 0x60)! : $0 })) }
 }
 
@@ -41,6 +46,8 @@ public final class Kanji {
     /// 前の文を見た並べ直しに使ってよい時間（秒）。過ぎたら、そこまででいちばんよいもの
     public var budget = 0.07
     var opts = 8
+    var mode = 0, trace = false
+    private func long(_ k: String, _ f: Float) -> Float { f == 4 && k.count > (mode == 2 ? 3 : 99) ? 4 : f == 4 ? 0 : f }
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
 
@@ -141,14 +148,14 @@ public final class Kanji {
     /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
     private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
         guard let j = judge, !list.isEmpty, kana.count <= 64 else { return nil }
-        struct Way { var cl: [Clause]; var node: Int32; var lp: Float }
+        struct Way { var cl: [Clause]; var node: Int32; var lp: Float; var g: Float = 0; var big: Float = 0 }
         let root = j.start(ctx), t0 = DispatchTime.now().uptimeNanoseconds, wide = 4, gift: Float = 4; guard root >= 0 else { return nil }
         func late() -> Bool { Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 1e9 }
         let ways = list.prefix(6).map { clauses($0, kana) }; var ends: [Way] = [], cuts: [[String]] = []
         // まず、辞書が出した文をそのまま比べる
         for w in ways {
             var n = Way(cl: w, node: root, lp: 0), ok = true; let top = ends.map(\.lp).max() ?? -.infinity
-            for c in w { guard let s = j.walk(n.node, c.text, floor: top - 12 - n.lp) else { ok = false; break }; n.node = s.node; n.lp += s.lp + favor(Pick(c.text, c.from), c.kana, s.lp) }
+            for c in w { guard let s = j.walk(n.node, c.text, floor: top - 12 - n.lp) else { ok = false; break }; n.node = s.node; let f = favor(Pick(c.text, c.from), c.kana, s.lp); n.lp += s.lp + f; if f == 4 { n.g += 4; n.big = max(n.big, long(c.kana, f)) } }
             if ok { ends.append(n) }
             let k = w.map(\.kana); if k.joined() == kana, !cuts.contains(k) { cuts.append(k) }
             if late() { break }
@@ -167,12 +174,18 @@ public final class Kanji {
                     let least = next.count < wide ? -Float.infinity : next[wide - 1].lp
                     if g.s + gift < least { break }; if late(), !next.isEmpty { break }
                     guard let s = j.walk(g.b.node, g.p.text, floor: g.s == 99 ? -.infinity : least - gift - g.b.lp) else { continue }
-                    let n = Way(cl: g.b.cl + [Clause(kana: k, text: g.p.text, from: g.p.from)], node: s.node, lp: g.b.lp + s.lp + favor(g.p, k, s.lp))
+                    let f = favor(g.p, k, s.lp); let n = Way(cl: g.b.cl + [Clause(kana: k, text: g.p.text, from: g.p.from)], node: s.node, lp: g.b.lp + s.lp + f, g: g.b.g + (f == 4 ? 4 : 0), big: max(g.b.big, long(k, f)))
                     next.insert(n, at: next.firstIndex { $0.lp < n.lp } ?? next.count); if next.count > wide { next.removeLast() }
                 }
                 beam = next; if beam.isEmpty { break }
             }
             ends += beam
+        }
+        if trace { for w in ends.sorted(by: { $0.lp > $1.lp }).prefix(6) { print("WAY", w.cl.map(\.text).joined(separator: "|"), w.lp, "gift", w.g, "ends", j.closes(w.node)) } }
+        if mode > 0 { // 区切りかたの違うものどうしは、覚えた言葉の数で有利にしない。同じ区切りの中で選んだ、いちばんよいものを比べる
+            var per: [[String]: Way] = [:]
+            for w in ends { let k = w.cl.map(\.kana); if per[k].map({ $0.lp < w.lp }) ?? true { per[k] = w } }
+            ends = per.values.map { var w = $0; w.lp += w.big - w.g; return w }
         }
         // 最後の語が、そこで終わっていそうか
         var best: Way?, seen = Set<String>()
@@ -211,7 +224,7 @@ public final class Kanji {
         let r = (try? conv.withSession(units) { self.ask(kana) }) ?? ask(kana)
         var out = mine(kana).map { Pick($0) }, seen = Set(out.map(\.text))
         for c in r.mainResults where covers(c, n) && seen.insert(c.text).inserted { out.append(Pick(c.text, c)); if out.count >= 90 { break } }
-        for t in [kana, kana.kata] where seen.insert(t).inserted { out.append(Pick(t)) }
+        for t in [kana, kana.kata, kana.half ?? kana] where seen.insert(t).inserted { out.append(Pick(t)) }
         return out
     }
     func learn(_ c: [Candidate]) {
@@ -224,3 +237,11 @@ public final class Kanji {
     private func clean() { conv.stopComposition(); _ = try? conv.withSession(units) { conv.stopComposition() }; runs = [:]; words = [:] }
     public func forget() { conv.resetMemory(); clean() }
 }
+
+private let halves: [Character: String] = {
+    var m: [Character: String] = [:]
+    let (a, b) = ("アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンァィゥェォャュョッー、。「」・ヮヵヶヰヱ", "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝｧｨｩｪｫｬｭｮｯｰ､｡｢｣･ﾜｶｹｲｴ"); for (x, y) in zip(a, b.unicodeScalars) { m[x] = String(y) }
+    for (a, b) in zip("ガギグゲゴザジズゼゾダヂヅデドバビブベボヴ", "カキクケコサシスセソタチツテトハヒフヘホウ") { m[a] = m[b]! + "\u{FF9E}" }
+    for (a, b) in zip("パピプペポ", "ハヒフヘホ") { m[a] = m[b]! + "\u{FF9F}" }
+    return m
+}()

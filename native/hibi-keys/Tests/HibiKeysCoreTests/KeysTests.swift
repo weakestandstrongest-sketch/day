@@ -87,6 +87,15 @@ final class KeysTests: XCTestCase {
         let a = t("はしをわたる"); _ = t("こうか"); let o = k.options(0); k.pick(0, o.dropFirst(4).first ?? o[0]); let want = k.text; k.settle(); print("LEARN \(a) want \(want) now \(t("こうか")) from \(o.prefix(6).map(\.text))")
     }
     /// 長押し：減らす・出さない・忘れる
+    func testHalf() {
+        XCTAssertEqual("ぷにけん".half, "ﾌﾟﾆｹﾝ"); XCTAssertEqual("がっこー".half, "ｶﾞｯｺｰ"); XCTAssertEqual("ゔぁ".half, "ｳﾞｧ"); XCTAssertNil("a".half)
+        let c = Composer(memory: nil); for s in ["ぷにけん", "ありがとう", "かふぇ"] {
+            c.settle(); for x in s { c.typeKana(String(x)) }
+            let i = c.segs.count - 1, o = c.options(i).map(\.text), k = o.firstIndex(of: c.segs[i].kana.half!); print("HALF", s, c.segs.map(\.text), k ?? -1, o.prefix(10)); XCTAssertNotNil(k); if let k { XCTAssertLessThan(k, 10) }
+        }
+        // 選んだら、次からは上のほうに出る
+        c.settle(); for x in "ぷにけん" { c.typeKana(String(x)) }; print("HALF text", c.text, c.segs.count)
+    }
     func testHabit() {
         c.habit = Habit(); defer { c.habit = Habit() }
         _ = flick("はし"); let a = c.options(c.at), top = a[0].text; print("HABIT はし \(a.prefix(8).map(\.text)) text=\(c.text)"); XCTAssertGreaterThan(a.count, 4)
@@ -129,6 +138,10 @@ final class KeysTests: XCTestCase {
     func testAbcTyping() {
         XCTAssertEqual(abc("teh cat "), "the cat "); XCTAssertEqual(abc("i dont know."), "I don't know."); XCTAssertEqual(abc("hello  "), "hello. ")
         XCTAssertEqual(abc("thank "), "thank "); XCTAssertEqual(c.guesses.first?.text, "you"); c.guess(c.guesses[0]); XCTAssertEqual(c.text, "thank you "); c.typeAbc("!"); XCTAssertEqual(c.text, "thank you!")
+        // 英語フリックで同じキーを続けて押す（a→b→c）：ひとつ前の字だけが替わり、語はつながったまま
+        func turn(_ x: String) { c.backspace(); c.typeAbc(x) }
+        XCTAssertEqual(abc("a"), "a"); turn("b"); XCTAssertEqual(c.text, "b"); turn("c"); XCTAssertEqual(c.text, "c"); c.typeAbc("a"); c.typeAbc("t"); XCTAssertEqual(c.text, "cat"); XCTAssertEqual(c.options(c.at)[0].text, "cat")
+        XCTAssertEqual(abc("go a"), "go a"); turn("b"); XCTAssertEqual(c.text, "go b"); XCTAssertEqual(abc("A"), "A"); turn("B"); XCTAssertEqual(c.text, "B")
         _ = abc("see tom"); let o = c.options(c.at); XCTAssertEqual(o[0].text, "tom"); c.pick(c.at, o.first { $0.text == "tomorrow" }!); XCTAssertEqual(c.text, "see tomorrow "); c.typeAbc(" "); XCTAssertEqual(c.text, "see tomorrow ")
         // 直しを取り消したら、次からは直さない
         _ = abc("teh "); let i = 0; XCTAssertEqual(c.options(i)[0].text, "teh"); c.pick(i, c.options(i)[0]); XCTAssertEqual(c.text, "teh "); c.settle(); for x in "teh " { c.typeAbc(String(x)) }; XCTAssertEqual(c.text, "teh ")
