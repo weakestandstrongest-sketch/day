@@ -81,7 +81,11 @@ final class KeyboardController: UIInputViewController {
         pad.pressed = { [weak self] in guard let self else { return }; if self.config.buzz != false { UIDevice.current.playInputClick(); self.hap?.impactOccurred() } }
         pad.fire = { [weak self] in self?.key($0, $1, $2) }
         pad.likely = { [weak self] in self?.likely($0) }
-        pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw() }
+        pad.slide = { [weak self] n in guard let self else { return }; self.settle(); self.textDocumentProxy.adjustTextPosition(byCharacterOffset: n); self.redraw(); if self.hap != nil { self.tick.selectionChanged() } }
+        pad.ruleStart = { [weak self] in
+            guard let self else { return ([], []) }; self.settle(); self.redraw(); self.tick.prepare()
+            return (Array(self.textDocumentProxy.documentContextBeforeInput ?? ""), Array(self.textDocumentProxy.documentContextAfterInput ?? ""))
+        }
         pad.climb = { [weak self] n in self?.climb(n) }
         pad.wipeStart = { [weak self] erased, repeating in self?.wipeOn(erased && !repeating) }
         pad.wipeTo = { [weak self] n in guard let self, let w = self.wipe else { return }; self.wipeBar.set(w.text, n, self.pad.look); self.walk(n); if self.hap != nil { self.tick.selectionChanged() } }
