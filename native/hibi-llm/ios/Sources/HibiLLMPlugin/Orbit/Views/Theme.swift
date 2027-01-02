@@ -27,40 +27,72 @@ enum Theme {
     }
 }
 
-/// yoi の月：右上がひらいた輪の太さを変えて、三日月にしたもの。
-/// 120×120 の図を、まわりの余白を切って枠いっぱいに置く。
-struct YoiMoon: Shape {
+/// yoi の月の図：120×120 の図の、まわりの余白を切って枠いっぱいに置く
+enum YoiMoon {
     static let box: CGFloat = 94
     static let origin = CGPoint(x: 12, y: 13)
+}
 
-    func path(in rect: CGRect) -> Path {
-        let k = min(rect.width, rect.height) / Self.box
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + (x - Self.origin.x) * k, y: rect.minY + (y - Self.origin.y) * k) }
-        var p = Path()
-        p.addArc(center: at(59.66, 59.69), radius: 38 * k, startAngle: .degrees(-67.83), endAngle: .degrees(14.18), clockwise: true)
-        p.addArc(center: at(68.81, 55.06), radius: 31 * k, startAngle: .degrees(26.72), endAngle: .degrees(-80.36), clockwise: false)
-        p.closeSubpath()
-        // 先を丸くする
-        return p.union(p.strokedPath(StrokeStyle(lineWidth: 5 * k, lineJoin: .round)))
+/// 月と一番星をつくる粒（120×120 の図の上の場所）。いつも同じ並びになる
+struct YoiGrains {
+    struct Grain { let x, y, r, light: Double }
+    let moon: [Grain]
+    let star: [Grain]
+    /// 小さく出すとき（粒が見えるよう、少なく大きく）と、大きく出すとき
+    static let small = YoiGrains(count: 74, r0: 2.1, r1: 3.7, dust: 10, low: 0.68, around: 6, core: 4.6)
+    static let large = YoiGrains(count: 330, r0: 0.95, r1: 2.3, dust: 70, low: 0.5, around: 16, core: 2.9)
+
+    private struct Dice {
+        var s: UInt64
+        init(_ n: UInt64) { s = n &* 0x9E37_79B9_7F4A_7C15 }
+        mutating func next() -> Double { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Double(s >> 40) / 16_777_216 }
+    }
+
+    private init(count: Int, r0: Double, r1: Double, dust: Int, low: Double, around: Int, core: Double) {
+        var r = Dice(7), out: [Grain] = []
+        for _ in 0..<count { // 三日月の中で、ほかの粒から離れた場所をえらぶ
+            var x = 30.0, y = 70.0, far = -1.0
+            for _ in 0..<14 {
+                var a = 0.0, b = 0.0
+                for _ in 0..<60 {
+                    a = 17 + r.next() * 86; b = 17 + r.next() * 86
+                    if min(40.5 - hypot(a - 59.66, b - 59.69), hypot(a - 68.81, b - 55.06) - 28.5) > 1.5, hypot(a - 89, b - 43) > 14 { break }
+                }
+                let d = out.reduce(99) { min($0, hypot(a - $1.x, b - $1.y)) }
+                if d > far { far = d; x = a; y = b }
+            }
+            let k = r.next(), lit = max(0, min(1, 0.5 + ((59.66 - x) * 0.75 + (y - 59.69) * 0.55) / 76)) // 左下ほど明るい
+            out.append(Grain(x: x, y: y, r: r0 + (r1 - r0) * k * k * (0.4 + 0.6 * lit), light: low + (1 - low) * lit * (0.6 + 0.4 * r.next())))
+        }
+        for _ in 0..<dust { // 内がわへ、こぼれる粒
+            let a = (60 + r.next() * 190) * .pi / 180, q = 27.5 - pow(r.next(), 1.8) * 17
+            let size = r0 * (0.45 + 0.35 * r.next()), light = 0.25 + 0.35 * r.next()
+            out.append(Grain(x: 68.81 + cos(a) * q, y: 55.06 + sin(a) * q, r: size, light: light))
+        }
+        moon = out
+        r = Dice(3)
+        star = [Grain(x: 89, y: 43, r: core, light: 1)] + (0..<around).map { i in
+            let a = Double(i) * 2.39996, q = 8.5 * (Double(i + 1) / Double(around)).squareRoot()
+            return Grain(x: 89 + cos(a) * q, y: 43 + sin(a) * q, r: core * (0.34 + 0.3 * r.next()) * (1 - 0.25 * q / 8.5), light: 1 - 0.5 * q / 8.5)
+        }
     }
 }
 
-/// yoi の印：月と一番星。AI が動いている間は、星が月のまわりを回る。
+/// yoi の印：光の粒でできた月と一番星（暗い画面では白、明るい画面では黒）。AI が動いている間は、星が月のまわりを回る。
 struct YoiMark: View {
     var size: CGFloat = 36
     var animating = false
-    /// 一色にするとき（白い印など）
-    var color: Color?
+    /// 粒の色
+    var color: Color = .primary
     /// 月の描けたぶん・星の大きさ（開いたときのアニメーション用）
     var drawn = 1.0
     var star = 1.0
     @State private var turn = 0.0
 
     var body: some View {
-        let k = size / YoiMoon.box
+        let k = size / YoiMoon.box, all = size < 32 ? YoiGrains.small : YoiGrains.large
         ZStack {
-            YoiMoon()
-                .fill(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Theme.gradient))
+            dots(all.moon)
                 // 上の先から、左を回って下の先へ描かれていく
                 .mask {
                     Circle()
@@ -69,17 +101,24 @@ struct YoiMark: View {
                         .scaleEffect(y: -1)
                         .rotationEffect(.degrees(-60))
                 }
-            Circle()
-                .fill(color ?? Theme.dawn[2])
-                .frame(width: 17 * k, height: 17 * k)
-                .scaleEffect(star)
-                .offset(x: (89 - YoiMoon.origin.x) * k - size / 2, y: (43 - YoiMoon.origin.y) * k - size / 2)
+            dots(all.star)
+                .scaleEffect(star, anchor: UnitPoint(x: (89 - YoiMoon.origin.x) * k / size, y: (43 - YoiMoon.origin.y) * k / size))
                 .rotationEffect(.degrees(turn))
         }
         .frame(width: size, height: size)
         .onAppear { updateAnimation() }
         .onChange(of: animating) { updateAnimation() }
         .accessibilityHidden(true)
+    }
+
+    private func dots(_ all: [YoiGrains.Grain]) -> some View {
+        Canvas { c, s in
+            let k = s.width / YoiMoon.box
+            for g in all {
+                let r = g.r * k, x = (g.x - YoiMoon.origin.x) * k, y = (g.y - YoiMoon.origin.y) * k
+                c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(color.opacity(g.light)))
+            }
+        }
     }
 
     private func updateAnimation() {
@@ -91,7 +130,7 @@ struct YoiMark: View {
     }
 }
 
-/// yoi のアイコン：明るい画面では色の地に白い月、暗い画面では夜の地に色の月。
+/// yoi のアイコン：夜の地に、白い光の粒の月。
 struct YoiIcon: View {
     var size: CGFloat = 92
     var animating = false
@@ -100,9 +139,9 @@ struct YoiIcon: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.235, style: .continuous)
         shape
-            .fill(scheme == .dark ? AnyShapeStyle(Theme.night) : AnyShapeStyle(Theme.gradient))
+            .fill(Theme.black)
             .overlay(shape.strokeBorder(.white.opacity(scheme == .dark ? 0.12 : 0.35), lineWidth: 1))
-            .overlay { YoiMark(size: size * YoiIcon.markScale, animating: animating, color: scheme == .dark ? nil : .white) }
+            .overlay { YoiMark(size: size * YoiIcon.markScale, animating: animating, color: .white) }
             .frame(width: size, height: size)
             .shadow(color: Theme.dawn[1].opacity(scheme == .dark ? 0.25 : 0.4), radius: size * 0.16, y: size * 0.06)
             .accessibilityHidden(true)
