@@ -61,4 +61,3 @@ final class Base: UIViewController {
     }
 }
 extension String { subscript(_ i: Int) -> String { String(self[index(startIndex, offsetBy: i)]) } }
-enum VoiceNotes { static let busy = false }

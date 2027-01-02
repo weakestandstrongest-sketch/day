@@ -18,7 +18,7 @@ final class RoadOpen: MTKView, MTKViewDelegate, OpenShow {
     static let length: Float = 1.78
     private static let melt: Float = 1.46
 
-    private struct Gear { let queue: MTLCommandQueue; let land, town, road, mark: MTLRenderPipelineState; let depth: MTLDepthStencilState }
+    private struct Gear { let queue: MTLCommandQueue; let land, town, road, mark: MTLRenderPipelineState; let depth, top: MTLDepthStencilState }
     private static var gear: Gear?
     private static var asked = false
 
@@ -42,7 +42,9 @@ final class RoadOpen: MTKView, MTKViewDelegate, OpenShow {
             z.depthCompareFunction = .less
             z.isDepthWriteEnabled = true
             guard let land = pipe("land"), let town = pipe("town"), let road = pipe("road"), let mark = pipe("mark"), let depth = device.makeDepthStencilState(descriptor: z) else { return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { gear = Gear(queue: queue, land: land, town: town, road: road, mark: mark, depth: depth) } }
+            z.depthCompareFunction = .always // 矢印：建物にかくれない
+            guard let top = device.makeDepthStencilState(descriptor: z) else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { gear = Gear(queue: queue, land: land, town: town, road: road, mark: mark, depth: depth, top: top) } }
         }
     }
 
@@ -120,8 +122,9 @@ final class RoadOpen: MTKView, MTKViewDelegate, OpenShow {
         enc.setVertexBytes(&u, length: size, index: 0)
         enc.setFragmentBytes(&u, length: size, index: 0)
         enc.setRenderPipelineState(g.land); enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-        enc.setRenderPipelineState(g.town); enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 24, instanceCount: 330)
+        enc.setRenderPipelineState(g.town); enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 30, instanceCount: 330)
         enc.setRenderPipelineState(g.road); enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 362)
+        enc.setDepthStencilState(g.top)
         enc.setRenderPipelineState(g.mark); enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: 2)
         enc.endEncoding()
         buf.present(drawable)
@@ -159,7 +162,7 @@ final class RoadOpen: MTKView, MTKViewDelegate, OpenShow {
     // 家やビル：1つ36点の箱
     vertex Ink townV(uint i [[vertex_id]], uint n [[instance_id]], constant float *u [[buffer(0)]]) {
       float T = u[2], q = float(n), side = h1(q + .7) < .5 ? -1. : 1., row = floor(h1(q + 3.) * 9.), s = floor(q / 9.) * 2.3 - 4.;
-      float block = floor(s / 9.2), x = side * (2.5 + row * 2.05 + floor(row / 3.) * 1.5);
+      float block = floor(s / 9.2), x = side * (3.2 + row * 2.05 + step(2., row) * 2.75);
       float a = .62 + h1(q + 5.) * .26, b = .72 + h1(q + 9.) * .3, tall = (.5 + pow(h1(q + 11.), 2.6) * 4.4) * (row < 1. ? .6 : 1.);
       float z = s + block * .0 + step(2., mod(floor(s / 2.3), 4.)) * .0;
       float far = drawn(T) - z - row * 1.1, g = clamp(far / 9., 0., 1.); float up = 1. - pow(1. - g, 3.); up += sin(g * 3.1416) * .10 * (1. - g); // のびて、少し行きすぎて止まる
@@ -170,7 +173,7 @@ final class RoadOpen: MTKView, MTKViewDelegate, OpenShow {
       else if (f == 1) { v = float3(e.x, e.y * .5 + .5, -1.); nn = float3(0., 0., -1.); }
       else if (f == 2) { v = float3(-1., e.y * .5 + .5, e.x); nn = float3(-1., 0., 0.); }
       else if (f == 3) { v = float3(1., e.y * .5 + .5, e.x); nn = float3(1., 0., 0.); }
-      else { v = float3(0.); nn = float3(0., 1., 0.); }
+      else { v = float3(e.x, e.y * .5 + .5, 1.); nn = float3(0., 0., 1.); }
       Ink o; o.w = float3(way(z) + x + v.x * a, v.y * tall * up, z + v.z * b); o.at = cam(o.w, T, u[0] / u[1]); if (up < .01) o.at = float4(2., 2., 2., 1.);
       float lit = nn.y > .5 ? 1. : nn.z < -.5 ? .62 : .78, night = u[6];
       float3 day = mix(float3(.74, .77, .81), float3(1.), lit), dark = mix(float3(.045, .050, .060), float3(.165, .178, .205), lit * lit);
