@@ -144,12 +144,10 @@ final class MoonOpen: MTKView, MTKViewDelegate, OpenShow {
         buf.commit()
     }
 
-    /// 下に出した本物の yoi を写し、粒の行き先を決める（計算は裏で。形がはじける前に終わる）
+    /// 下に出した本物の画面を写し、粒の行き先を決める（計算は裏で。形がはじける前に終わる）
     private func lookAtPage(_ device: MTLDevice) {
-        if let web {
-            let foot = foot, b = web.bounds
-            web.takeSnapshot(with: nil) { [weak self] img, _ in MainActor.assumeIsolated { if let img, let shot = Shot(size: b.size, foot: foot, draw: { img.draw(in: $0); return true }) { self?.aim(shot, device) } } }
-        } else if let page, let shot = Shot(page, foot: foot) { aim(shot, device) }
+        // ページは、この動きの板もページの上にのっているので、中身（scrollView）だけを写す（丸ごと写すと、粒まで写る）
+        if let v = web?.scrollView ?? page, let shot = Shot(v, foot: foot) { aim(shot, device) }
     }
     private func aim(_ shot: Shot, _ device: MTLDevice) {
         DispatchQueue.global(qos: .userInteractive).async {
