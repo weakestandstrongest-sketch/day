@@ -58,9 +58,12 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private var moving = false
     /// 閉じている途中（もう一度開くと、そこから開き直す）
     private var closing = false
-    /// 開くときに「ひとつの夜明け」（MoonOpen）を流す（yoi）。いま流しているもの
-    var moonrise = false
-    private weak var moon: MoonOpen?
+    /// 開くときに流す動き。moon：ほどけて、組み上がる（MoonOpen。yoi・ミュージック・Fire）／road：道がのびる（RoadOpen。michi）
+    enum Show { case none, moon, road }
+    var show = Show.none
+    private var canShow: Bool { show == .moon ? MoonOpen.ready : show == .road && RoadOpen.ready }
+    /// いま流しているもの
+    private weak var playing: (any OpenShow)?
     /// 動きの番号。途中で向きが変わったら、前の動きの片づけをしない
     private var turn = 0
     /// アイコンから開く・しまうときの、アイコンの場所
@@ -125,23 +128,29 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     var onChange: ((Bool) -> Void)?
 
 
-    /// from：アイコンの場所（あれば、そこから広がる。なければ横から）
-    func open(vc: UIViewController, from: CGRect? = nil) {
+    /// from：アイコンの場所（あれば、そこから広がる。なければ、まんなかで少し大きくなりながら出る）
+    /// quick：長い動きを流さない（michi の上にミュージックを出すときなど）
+    func open(vc: UIViewController, from: CGRect? = nil, quick: Bool = false) {
         self.vc = vc
         if isOpen, !closing { return }
-        if plate != nil { return } // 初めて開いている途中
-        if host == nil, let from, !moonrise, let root = vc.view { return first(from, in: root) }
+        if plate != nil || playing != nil { return } // 開いている途中
+        let grand = !moving && !quick && canShow
+        if host == nil, let from, !grand, let root = vc.view { return first(from, in: root) }
+        if grand, show == .road, let root = vc.view, drive(from, in: root) { return }
         guard let v = ensure(), let root = vc.view else { return }
         if !moving { icon = from }
-        prepareToShow(v, in: root)
+        let home = grand ? MoonOpen.Shot(root, foot: HibiNav.shared.tall) : nil // 出す前に、いまの画面を写しておく
+        prepareToShow(v, in: root, grand: grand)
         closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0 // アイコンから開いたもの・3つのボタンがあるときは、端のスワイプでは閉じない
-        if moonrise, !moving, MoonOpen.ready, rise(v, in: root) { return }
-        if let icon, !moving, let m = mover {
-            m.transform = EdgeAppHost.shrunk(to: icon, in: root)
+        if grand, show == .moon, rise(v, in: root, home: home) { return }
+        if !moving, let m = mover {
+            let b = root.bounds
+            if icon == nil { icon = b.insetBy(dx: b.width * 0.04, dy: b.height * 0.04) }
+            m.transform = EdgeAppHost.shrunk(to: icon ?? b, in: root)
             m.alpha = 0
             m.layer.shadowOpacity = 0
             m.layer.cornerCurve = .continuous
-            m.layer.cornerRadius = root.bounds.width / 2
+            m.layer.cornerRadius = from == nil ? 40 : b.width / 2
             m.clipsToBounds = true
         }
         settle(open: true, velocity: 0)
@@ -193,35 +202,77 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// 夜明けの空の下で、小さくした画面（写真か本物）を用意しておき、月の窓がひらくのに合わせて元の大きさにする
-    private func rise(_ v: UIView, in root: UIView) -> Bool {
-        guard let m = mover else { return false }
+    /// 夜空と粒の下に本物の画面を用意しておき、粒が組み上がったら見せる。動かさないので、写真は使わない（バーもはじめから出しておき、いっしょに組み上げる）
+    private func rise(_ v: UIView, in root: UIView, home: MoonOpen.Shot?) -> Bool {
         let b = root.bounds, from = icon ?? CGRect(x: b.midX - 30, y: b.height * 0.86, width: 60, height: 60)
         turn += 1
         let mine = turn
-        guard let sky = MoonOpen(frame: b, icon: from, onStep: { [weak self, weak m] k, covered in
-            guard let self, self.turn == mine, let m else { return }
-            // 月のまんなかを動かさずに、大きさだけ変える
-            m.transform = CGAffineTransform(translationX: 0, y: (MoonOpen.level - 0.5) * b.height * (1 - k)).scaledBy(x: k, y: k)
-            m.alpha = covered ? 1 : 0
-        }, onEnd: { [weak self] in
-            guard let self, self.turn == mine else { return }
-            self.arrive(m, v, open: true)
+        guard let sky = MoonOpen(frame: b, icon: from, home: home, page: v, foot: HibiNav.shared.tall, onDark: { [weak self, weak v] in
+            guard let self, self.turn == mine, let v else { return }
+            v.alpha = 1
+        }, onEnd: { [weak self, weak v] in
+            guard let self, self.turn == mine, let v else { return }
+            self.arrive(v, v, open: true)
         }) else { return false }
         moving = true
         closing = false
-        m.alpha = 0
-        m.transform = .identity
-        m.layer.shadowOpacity = 0
+        settleUnder(v)
         root.addSubview(sky)
-        moon = sky
+        playing = sky
         HibiNav.shared.front()
         return true
     }
 
+    /// 道がのびる動き（michi）。丸が広がるのは iPhone の描画の係がするので、そのあいだに画面を作る（止まって見えない）
+    private func drive(_ from: CGRect?, in root: UIView) -> Bool {
+        let b = root.bounds, at = from ?? CGRect(x: b.midX - 30, y: b.height * 0.8, width: 60, height: 60), night = ground?() ?? dark
+        turn += 1
+        let mine = turn
+        guard let sky = RoadOpen(frame: b, icon: at, night: night, onDark: { [weak self] in
+            guard let self, self.turn == mine, let v = self.host?.view else { return }
+            v.alpha = 1
+        }, onEnd: { [weak self] in
+            guard let self, self.turn == mine, let v = self.host?.view else { return }
+            self.arrive(v, v, open: true)
+        }) else { return false }
+        moving = true
+        closing = false
+        icon = at
+        root.endEditing(true)
+        root.addSubview(sky)
+        playing = sky
+        EdgeAppHost.coverChanged?(true)
+        HibiNav.shared.front()
+        sky.draw() // はじめの絵
+        CATransaction.flush()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self, weak sky] in
+            guard let self, self.turn == mine, let sky else { return }
+            guard let v = self.ensure() else { self.moving = false; sky.go(); sky.skip(); return }
+            self.prepareToShow(v, in: root, grand: true)
+            self.closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0
+            self.settleUnder(v)
+            root.bringSubviewToFront(sky)
+            HibiNav.shared.front()
+            v.layoutIfNeeded()
+            sky.go()
+        }
+        return true
+    }
+
+    /// 動きの下に、本物の画面を見えないように用意する
+    private func settleUnder(_ v: UIView) {
+        snap?.removeFromSuperview()
+        snap = nil
+        v.alpha = 0
+        v.isHidden = false
+        v.transform = .identity
+        v.layer.shadowOpacity = 0
+        tuckBar?(false, false)
+    }
+
     /// to：アイコンの場所（あれば、そこへ小さくなってしまわれる）
     func close(to: CGRect? = nil) {
-        moon?.skip() // 開いている途中なら、開ききってからしまう
+        playing?.skip() // 開いている途中なら、開ききってからしまう
         guard isOpen, !closing else { return }
         icon = to
         beginSnapshot()
@@ -250,10 +301,17 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
 
     /// 長く使っていないもの（low：iPhone のメモリが足りないときは、しまってあるもの全部）を終わらせる
     static func sweep(low: Bool = false) {
-        for h in all where h.host != nil && !h.isOpen && !h.moving && !(h.busy?() ?? false) {
+        for h in all where h.host != nil && !h.isOpen && !h.moving {
             guard let rest = h.restful, let at = h.hiddenAt, low || Date().timeIntervalSince(at) >= rest - 1 else { continue }
+            if h.busy?() ?? false { later(); continue } // 使っている最中：終わったころに、もう一度見る
             Task { await h.quit() }
         }
+    }
+    private static var waitingSweep = false
+    private static func later() {
+        guard !waitingSweep else { return }
+        waitingSweep = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { waitingSweep = false; sweep() }
     }
 
     /// アイコンの大きさ・場所まで縮める
@@ -305,7 +363,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         return h.view
     }
 
-    private func prepareToShow(_ v: UIView, in root: UIView) {
+    private func prepareToShow(_ v: UIView, in root: UIView, grand: Bool = false) {
         host?.additionalSafeAreaInsets.bottom = HibiNav.shared.extra // 3つのボタンのぶん、中身を上へよける
         root.bringSubviewToFront(v) // ひび手帳の下のバー・ガラスのボタンより上に
         v.frame = root.bounds
@@ -330,7 +388,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         }
         root.endEditing(true)
         HibiNav.shared.front()
-        if !(moonrise && !moving && MoonOpen.ready) { HibiNav.shared.setCovered(true, dark: dark) } // 夜明けの空のあいだは、ボタンの下に地を敷かない（空がそこで切れて見える）。開ききったら arrive で敷く
+        if !grand { HibiNav.shared.setCovered(true, dark: dark) } // 夜空のあいだは、ボタンの下に地を敷かない（空がそこで切れて見える）。開ききったら arrive で敷く
     }
 
     // MARK: Gestures
@@ -517,7 +575,7 @@ enum EdgeApps {
             return false
         }
         host.onQuit = { model?.tabs.shut(); model = nil; yoi = nil; hosting = nil }
-        host.moonrise = true
+        host.show = .moon
         return host
     }()
 
@@ -525,7 +583,7 @@ enum EdgeApps {
     static let music: EdgeAppHost = {
         let h = EdgeAppHost { MuHost.make() }
         h.onShow = { MuHost.stage(true) }
-        h.name = "music"; h.dark = true
+        h.name = "music"; h.dark = true; h.show = .moon
         h.back = { MuHost.back?() ?? false }
         h.onQuit = { MuHost.quit() }
         h.busy = { MuHost.playing }
@@ -535,9 +593,10 @@ enum EdgeApps {
     /// 動画（Watch/）
     static let watch: EdgeAppHost = {
         let h = EdgeAppHost { WaHost.make() }
-        h.name = "watch"; h.dark = true
+        h.name = "watch"; h.dark = true; h.show = .moon
         h.back = { WaHost.goBack() }
         h.onQuit = { WaHost.quit() }
+        h.busy = { WaHost.model?.watching ?? false } // 小窓で見ているあいだは、片づけない
         h.restful = 600
         h.onChange = { open in
             MuHost.stage(!open && music.isOpen)
@@ -551,12 +610,12 @@ enum EdgeApps {
         weak var me: EdgeAppHost?
         let h = EdgeAppHost {
             // 地図は作るのに時間がかかるので、ドライブを初めて開くときまで、さわらない
-            DriveController.shared.openMusic = { if let vc = me?.controller { music.open(vc: vc) } }
+            DriveController.shared.openMusic = { if let vc = me?.controller { music.open(vc: vc, quick: true) } } // 運転中なので、長い動きは流さない
             return DriveController.shared
         }
         me = h
         h.ground = { DriveController.night }
-        h.name = "drive"
+        h.name = "drive"; h.show = .road
         h.back = { DriveController.shared.goBack() }
         h.onQuit = { DriveController.drop() }
         h.busy = { DriveController.guiding }
@@ -629,7 +688,7 @@ struct OrbitRoot: View {
         BrowserView()
             .environment(model)
             .tint(Theme.accent)
-            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            .toggleStyle(SwitchToggleStyle(tint: Theme.on))
             .preferredColorScheme(model.settings.appearance == .system ? nil : (model.settings.appearance == .dark ? .dark : .light))
             .onChange(of: scenePhase) {
                 if scenePhase == .active { model.becameActive() }

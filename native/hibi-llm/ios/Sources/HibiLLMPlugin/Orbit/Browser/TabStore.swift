@@ -403,11 +403,16 @@ final class TabStore {
             return
         }
         spaces = session.spaces
-        // yoi になる前のはじめの色（オーシャン）は、一度だけ「あけぼの」へ
+        // yoi になる前のはじめの色（オーシャン）は、一度だけ「モノトーン」へ
         if !OrbitEmbed.defaults.bool(forKey: "yoi.colors") {
             for i in spaces.indices where spaces[i].theme == .ocean { spaces[i].theme = .dawn }
         }
         OrbitEmbed.defaults.set(true, forKey: "yoi.colors")
+        // モノトーンにしたとき、「仕事」のはじめの色（バイオレット）も、一度だけ灰色へ
+        if !OrbitEmbed.defaults.bool(forKey: "yoi.mono") {
+            for i in spaces.indices where spaces[i].theme == .violet && spaces[i].name == "仕事" { spaces[i].theme = .graphite }
+            OrbitEmbed.defaults.set(true, forKey: "yoi.mono")
+        }
         currentSpaceID = session.spaces.contains { $0.id == session.currentSpaceID } ? session.currentSpaceID : session.spaces[0].id
         for saved in session.tabs {
             let spaceID = spaces.contains { $0.id == saved.spaceID } ? saved.spaceID : spaces[0].id

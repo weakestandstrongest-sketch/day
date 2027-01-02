@@ -8,13 +8,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Shader
-        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader
+        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader native/hibi-llm/ios/Sources/HibiLLMPlugin/RoadOpen.swift
       - name: Build
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch $P/Sky W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
+          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch $P/Sky W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,RoadOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
           python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; sed -i '' 's/private static weak var yoi/static weak var yoi/' W/src/EdgeAppHost.swift; cat scripts/moon-test/hooks.swift >> W/src/DriveHost.swift; sed -i '' -E 's/private (let map |let tune |func openTune|var tuneBox)/\1/' W/src/DriveHost.swift
+          sed -i '' -E 's/Float\(min\(1.0 \/ 30, now - last\)\)/Float(min(1.0 \/ 30, now - last)) * slowK/; s/grow.duration = 0.5/grow.duration = 0.5 \/ Double(slowK)/' W/src/MoonOpen.swift W/src/RoadOpen.swift; grep -c slowK W/src/MoonOpen.swift W/src/RoadOpen.swift; sed -i '' 's/private static let storeKey/static let storeKey/' W/src/DriveHost.swift
           mkdir -p W/tests; cp scripts/moon-test/ui/*.swift W/tests/; cp scripts/moon-test/App.swift W/src/; cp scripts/moon-test/project.yml W/
           cd W; xcodegen -q
           D=$(xcrun simctl list devices available -j | python3 -c "
@@ -30,10 +31,15 @@ jobs:
           for i in $(seq 1 40); do sleep 7; c=$(ps -Ao %cpu | awk '{s+=$1} END {print int(s)}'); [ $c -lt 90 ] && ok=$((ok+1)) || ok=0; [ $ok -ge 3 ] && break; done; echo "TEST settled after $i, cpu $c"
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
-          xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D start --speed=5 --interval=1 35.6840,139.7745 35.6905,139.7760 35.6985,139.7730 35.7020,139.7728
-          xcodebuild test-without-building -project Moon.xcodeproj -scheme Moon -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || true
-          grep -E "error:|Test Case|crash|Fatal" test.log | head -20
-          for f in /tmp/moon/*.png; do sips -Z 1100 -s format jpeg -s formatOptions 75 $f --out ${f%.png}.jpg > /dev/null; done
-          sed 's/^/TEST /' /tmp/moon/log.txt
+          xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D set 35.6840,139.7745
+          for c in "music bare" "watch" "drive" "drive light" "tadori"; do n=$(echo $c | tr ' ' -)
+            /bin/rm /tmp/moon/go.txt 2>/dev/null || true; xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES slow $c > /dev/null
+            for i in $(seq 1 80); do [ -f /tmp/moon/go.txt ] && break; sleep 1; done
+            for i in $(seq -w 1 24); do xcrun simctl io $D screenshot /tmp/moon/$n-$i.png > /dev/null 2>&1; sleep 1; done; echo "TEST slow $c"; sed 's/^/TEST /' /tmp/moon/log-*.txt; for l in /tmp/moon/log-*.txt; do : > $l; done
+          done
+          for c in "music bare" "watch" "drive" "music quick bare" "tadori"; do
+            xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES $c > /dev/null; sleep 34; echo "TEST fast $c"; sed 's/^/TEST /' /tmp/moon/log-*.txt; for l in /tmp/moon/log-*.txt; do : > $l; done
+          done
+          for f in /tmp/moon/*.png; do sips --resampleWidth 260 -s format jpeg -s formatOptions 60 $f --out ${f%.png}.jpg > /dev/null; done
           for f in ~/Library/Logs/DiagnosticReports/Moon*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
           for f in /tmp/moon/*.jpg; do echo "IMG $(basename $f .jpg) BEGIN"; base64 -i $f | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done

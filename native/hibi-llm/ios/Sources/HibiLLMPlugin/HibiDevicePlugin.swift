@@ -41,6 +41,10 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "camStill", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camShoot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "camThrough", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "map", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "links", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "words", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroArm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "metroState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alarmStatus", returnType: CAPPluginReturnPromise),
@@ -64,6 +68,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeQuit", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "moonRise", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -77,14 +82,29 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "brightness", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readCode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitRestore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cover", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "songJSON", returnType: CAPPluginReturnPromise),
     ]
 
+    /// ロックを使っているか（使っていれば、アプリの切り替え画面に中身を写さない）
+    @objc func cover(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiCover.on = on }; call.resolve() }
+    }
+    @objc func songJSON(_ call: CAPPluginCall) {
+        let u = call.getString("url") ?? ""
+        Task { do { call.resolve(["text": try await HibiSongs.get(u)]) } catch { call.reject("つながりませんでした") } }
+    }
+
     override public func load() {
+        // いちばん先に：iPhone の機能を呼べるのを、本体のページだけにする（ページを読み込む前）
+        if Thread.isMainThread { MainActor.assumeIsolated { HibiGuard.install(bridge?.webView); HibiCover.start() } }
+        else { DispatchQueue.main.sync { MainActor.assumeIsolated { HibiGuard.install(self.bridge?.webView); HibiCover.start() } } }
         // the app may have been started in the background by a visit: keep recording
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
-        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare(); RoadOpen.prepare() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -206,6 +226,44 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         web.isOpaque = !on
         web.backgroundColor = on ? .clear : .black
         web.scrollView.backgroundColor = on ? .clear : .black
+    }
+
+    /// 録音アプリ：{ do: "start"|"pause"|"resume"|"stop"|"mark"|"state"|"list"|"patch"|"delete"|"url"|"read"|"share", id, title, audio }
+    @objc func voice(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let v = VoiceNotes.shared
+            v.tell = { [weak self] d in self?.notifyListeners("voice", data: d) }
+            var o = await v.run(m)
+            if let p = o["path"] as? String, let u = URL(string: p), let w = self.bridge?.portablePath(fromLocalURL: u) { o["url"] = w.absoluteString; o["path"] = nil }
+            call.resolve(o)
+        }
+    }
+
+    /// 地図アプリ：{ do: "on"|"off"|"find"|"near"|"rec"|"mu…", … }（MapHost）
+    @objc func map(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = MapHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("map", data: d) }
+            call.resolve(await h.run(m))
+        }
+    }
+
+    /// リンク保存アプリ：{ do: "take"|"done"|"meta"|"look"|"open", … }（LinkHost）
+    @objc func links(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in call.resolve(await LinkHost.run(m)) }
+    }
+
+    /// 翻訳アプリ：{ do: "apple"|"data"|"guess"|"say"|"hush"|"hear"|"deaf"|"read"|"can", … }（WordHost）
+    @objc func words(_ call: CAPPluginCall) {
+        let m = (call.options as? [String: Any]) ?? [:]
+        Task { @MainActor in
+            let h = WordHost.shared
+            h.tell = { [weak self] d in self?.notifyListeners("words", data: d) }
+            call.resolve(await h.run(m))
+        }
     }
 
     /// メトロノームの1小節を預かる（pcm がなければ、もう鳴らさない）
@@ -425,10 +483,28 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 if app == "music", player { MuHost.reveal() }
                 if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
                 else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
-                else { t.open(vc: vc, from: rect) }
+                else { t.open(vc: vc, from: rect, quick: player) } // 鳴らしたまま戻ってきたとき（player）は、すぐ出す
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { rect }：ページの中のアプリ（tadori）を「ほどけて、組み上がる」で開く。夜空でおおわれたら答える → { ok }（そのあとで、ページの側が画面を出す）。
+    /// ok が false なら、いつもの開き方で。{ wait: true }：組み上がったら答える
+    @objc func moonRise(_ call: CAPPluginCall) {
+        var rect: CGRect?
+        if let r = call.getObject("rect") {
+            let n: (String) -> CGFloat = { CGFloat((r[$0] as? NSNumber)?.doubleValue ?? 0) }
+            if n("w") > 0 { rect = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) }
+        }
+        let wait = call.getBool("wait") ?? false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let root = self.bridge?.viewController?.view, let web = self.bridge?.webView else { return call.resolve(["ok": false]) }
+            MainActor.assumeIsolated {
+                if wait { return PageRise.after { call.resolve(["ok": true]) } }
+                PageRise.open(web, in: root, from: rect) { call.resolve(["ok": $0]) }
+            }
         }
     }
 
@@ -453,7 +529,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// お会計：ほかのアプリを開く { urls: 呼び名（URLスキーム）, bundles: アプリの番号, store: App Store のページ } → { ok, how }。上から順に試す
     @objc func openApp(_ call: CAPPluginCall) {
         let urls = (call.getArray("urls") ?? []).compactMap { $0 as? String }.compactMap { URL(string: $0) }.filter { !["javascript", "data", "file", "blob", "about"].contains($0.scheme?.lowercased() ?? "about") }
-        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }
+        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }.flatMap { ["https", "itms-apps"].contains($0.scheme ?? "") && $0.host == "apps.apple.com" ? $0 : nil }
         DispatchQueue.main.async {
             func last() {
                 for b in bundles where HibiDevicePlugin.launch(b) { return call.resolve(["ok": true, "how": "bundle"]) }
@@ -624,6 +700,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             if bar.onTab == nil {
                 bar.onTab = { [weak self] k in self?.notifyListeners("tab", data: ["key": k]) }
                 bar.onFab = { [weak self] in self?.notifyListeners("fab", data: [:]) }
+                bar.onFabHold = { [weak self] k, p in self?.notifyListeners("fabHold", data: ["s": k, "x": Double(p.x), "y": Double(p.y)]) }
+                bar.onBar = { [weak self] in self?.notifyListeners("bar", data: [:]) }
             }
             bar.install(on: vc)
             MainActor.assumeIsolated {
@@ -636,6 +714,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let tabs = call.getArray("tabs", JSObject.self).map { $0.map { HibiTab(id: ($0["key"] as? String) ?? "", title: ($0["title"] as? String) ?? "", symbol: ($0["symbol"] as? String) ?? "circle") } }
             let selected = call.getString("selected"), fab = call.getString("fab"), fabLabel = call.getString("fabLabel")
             let tint = Color.hibi(call.getString("tint")), fabInk = Color.hibi(call.getString("fabInk")), fabShown = call.getBool("fabShown")
+            let compact = call.getBool("compact") ?? false, fabHold = call.getBool("fabHold") ?? false
             let mw = call.getDouble("barWidth").map { CGFloat($0) }, lift = CGFloat(call.getDouble("barLift") ?? 0), scheme = call.getString("scheme") ?? ""
             let apply: (Bool) -> Void = { animated in
                 let set = {
@@ -647,6 +726,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                     if let c = fabInk { st.fabInk = c }
                     if let v = fabShown, v != st.fabShown { st.fabShown = v }
                     if mw != st.maxWidth { st.maxWidth = mw }
+                    if compact != st.compact { st.compact = compact }
+                    if fabHold != st.fabHold { st.fabHold = fabHold }
                 }
                 if animated { set() } else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { set() } }
                 bar.setLift(lift, animated: animated)
@@ -659,7 +740,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 if st.hidden { bar.later(HibiBarView.sinkTime + 0.04) { apply(false) } } // 沈みきったらすぐ（待ちを短く）
                 else { bar.later(nil); apply(true) } // 出たまま：動かして変える
             }
-            call.resolve(["ok": true])
+            call.resolve(["ok": true, "safe": Double(bar.safeBottom)])
         }
     }
 

@@ -71,14 +71,15 @@ struct WaVideos: View {
             Color.black.ignoresSafeArea()
             if let bad = model.badHome, genre != .going, genre != .later {
                 ScrollView { WaTrouble(text: bad) { Task { await model.loadHome(force: true) } }.padding(.top, -60) }
+            } else if let list = model.others(genre) { page { WaKinds(items: list); if let c = model.cont(genre) { WaMore(id: c) { await model.moreList(genre) } } }
             } else if let list = model.list(genre), list.isEmpty, genre != .fresh {
-                WaTrouble(text: "「\(genre.title)」の動画が見つかりませんでした", retry: nil).padding(.top, -60)
+                WaTrouble(text: "「\(genre.title)」は見つかりませんでした", retry: nil).padding(.top, -60)
             } else if genre == .fresh { page { WaPeople() } }
             else if hand { WaDeck(genre: genre, foot: foot + 136, at: $at).id(genre) }
             else { page { WaFeed(genre: genre) } }
         }
         .overlay(alignment: .top) { if !hand { chips.background { LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0), .init(color: .black.opacity(0.6), location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).padding(.bottom, -14).ignoresSafeArea(edges: .top).allowsHitTesting(false) } } }
-        .overlay(alignment: .top) { if hand, genre == .fresh { LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).frame(height: 20).ignoresSafeArea(edges: .top).allowsHitTesting(false) } }
+        .overlay(alignment: .top) { if hand, scrolls { LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).frame(height: 20).ignoresSafeArea(edges: .top).allowsHitTesting(false) } }
         // 親指の届くところ：ジャンル・見る・形の切りかえ・履歴
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
@@ -95,7 +96,7 @@ struct WaVideos: View {
                 .padding(.horizontal, 18)
             }
             .padding(.bottom, foot)
-            .background(alignment: .bottom) { if hand, genre == .fresh { LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }
+            .background(alignment: .bottom) { if hand, scrolls { LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }
         }
         .task(id: need) { if let need { await model.loadGenre(need) } }
         .onChange(of: genre) { at = nil }
@@ -107,13 +108,15 @@ struct WaVideos: View {
         } message: { Text("その言葉で見つかった動画が並びます。長く押して離すと外せます。長く押したまま動かすと、並べ替えられます。") }
     }
 
-    private var now: WaItem? { let l = model.list(genre) ?? []; return l.first { $0.id == at } ?? l.first }
+    private var now: WaItem? { if model.others(genre) != nil { return nil }; let l = model.list(genre) ?? []; return l.first { $0.id == at } ?? l.first }
     /// まだ読んでいないジャンル。おすすめがもらえないとき（ログインなしなど）は、最初のジャンルを代わりに
     private var need: WaGenre? {
         guard model.homeState == "ok" else { return nil }
         let g: WaGenre? = genre == .all || (genre == .fresh && !model.signedIn) ? (model.home.videos.isEmpty ? model.firstGenre : nil) : genre.own ? nil : genre
         return g.flatMap { model.rows[$0.id] == nil ? $0 : nil }
     }
+    /// 「片手」でも、たてに流れる画面になるもの
+    private var scrolls: Bool { genre == .fresh || model.others(genre) != nil }
     private func page<V: View>(@ViewBuilder _ content: @escaping () -> V) -> some View {
         ScrollView { LazyVStack(alignment: .leading, spacing: 0) { content() }.padding(.top, hand ? 0 : 60).padding(.bottom, foot + (hand ? 150 : 80)) }
             .id(genre).scrollIndicators(.hidden).refreshable { await model.loadHome(force: true) }

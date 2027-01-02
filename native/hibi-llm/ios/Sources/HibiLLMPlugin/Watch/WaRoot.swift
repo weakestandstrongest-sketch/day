@@ -198,10 +198,31 @@ enum WaHost {
         withAnimation(MuLook.spring) { m.wide = false }
         return true
     }
+    private static var started = false
+    private static func watchLeaving() {
+        guard !started else { return }
+        started = true
+        let nc = NotificationCenter.default
+        // アプリの切り替え画面で上へはらって閉じた：自分で閉じたので、続きには戻らない
+        nc.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { model?.unmark() } }
+        // 動画を流したまま別のアプリへ移って1分：見えていないものを片づけて、iPhone に終わらされにくくする
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard model?.watching == true else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(60))
+                    guard UIApplication.shared.applicationState == .background, let m = model, m.watching else { return }
+                    m.lighten(); EdgeAppHost.sweep(low: true)
+                }
+            }
+        }
+    }
     static func make() -> UIViewController {
         OrbitEmbed.embedded = true
         let m = WaModel()
         model = m
+        watchLeaving()
+        m.revive()
         let h = UIHostingController(rootView: WaRoot(model: m))
         h.view.backgroundColor = .black
         h.overrideUserInterfaceStyle = .dark

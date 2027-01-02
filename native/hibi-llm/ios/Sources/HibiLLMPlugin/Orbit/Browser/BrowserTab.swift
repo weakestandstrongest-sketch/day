@@ -68,7 +68,9 @@ final class BrowserTab: Identifiable {
         webView.allowsBackForwardNavigationGestures = false
         webView.allowsLinkPreview = true
         webView.isFindInteractionEnabled = true
+        #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
+        #endif
 
         let coordinator = TabCoordinator(tab: self)
         self.coordinator = coordinator

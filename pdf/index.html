@@ -2,168 +2,101 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<title>写真をPDFに</title>
-<!-- 写真を1つの PDF にまとめる（リポジトリ pdf を元に、見た目を ひび手帳 に合わせたもの。PDF を作る部分は元のまま）。
-     ひび手帳で、タイムラインのカメラを出した状態から、もう一度右端から左へスワイプすると開く -->
+<title>pdf</title>
+<!-- 写真を1つの PDF にまとめる。色と質感は、カメラ（camera/）とそろえる：
+     黒い地に、白と細い線だけ。PDF を作る部分はリポジトリ pdf のまま -->
 <style>
-  :root {
-    --bg:#FFFFFF; --surface:#F5F5F7; --surface-2:#EFEFF2; --ink:#232A5C; --ink-2:#6D7092; --ink-3:#A9AABD;
-    --line:#E9E1DB; --accent:#E07F78; --accent-ink:#FFFFFF; --danger:#D45850; --shadow:0 6px 22px rgba(35,42,92,.08); --sel:#FFFFFF;
-    --f-body:ui-rounded,"SF Pro Rounded","Hiragino Sans","Zen Maru Gothic","Noto Sans JP",system-ui,sans-serif;
-    --f-script:"Allura","Snell Roundhand","Apple Chancery",cursive;
-    --sa-top: var(--hibi-sa-top, env(safe-area-inset-top, 0px));
-    --sa-bottom: var(--hibi-sa-bottom, env(safe-area-inset-bottom, 0px));
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg:#000000; --surface:#101012; --surface-2:#1C1C1D; --ink:#F2F1F4; --ink-2:#BDBDC6; --ink-3:#A0A0AA;
-      --line:#303034; --accent:#EF8A82; --accent-ink:#1A1414; --danger:#F07D74; --shadow:none; --sel:#2C2C2E; color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg:#000000; --surface:#101012; --surface-2:#1C1C1D; --ink:#F2F1F4; --ink-2:#BDBDC6; --ink-3:#A0A0AA;
-    --line:#303034; --accent:#EF8A82; --accent-ink:#1A1414; --danger:#F07D74; --shadow:none; --sel:#2C2C2E; color-scheme: dark;
-  }
-  /* ひび手帳のモノクロモード */
-  :root.mono { --sel:#FFFFFF; --accent:#000000; --accent-ink:#FFFFFF; --danger:#000000; --bg:#FFFFFF; --surface:#F3F3F3; --surface-2:#EAEAEA; --ink:#000000; --ink-2:#5A5A5A; --ink-3:#9B9B9B; --line:#E0E0E0; }
-  @media (prefers-color-scheme: dark) { :root.mono:not([data-theme="light"]) { --sel:#262626; --accent:#FFFFFF; --accent-ink:#000000; --danger:#FFFFFF; --bg:#000000; --surface:#111111; --surface-2:#1C1C1C; --ink:#FFFFFF; --ink-2:#B3B3B3; --ink-3:#7E7E7E; --line:#2B2B2B; } }
-  :root.mono[data-theme="dark"] { --sel:#262626; --accent:#FFFFFF; --accent-ink:#000000; --danger:#FFFFFF; --bg:#000000; --surface:#111111; --surface-2:#1C1C1C; --ink:#FFFFFF; --ink-2:#B3B3B3; --ink-3:#7E7E7E; --line:#2B2B2B; }
+:root {
+  color-scheme: dark; --bg: #000; --fg: #f5f5f3; --muted: rgba(245,245,243,.6); --faint: rgba(245,245,243,.42); --hair: rgba(255,255,255,.12); --strong: rgba(26,26,28,.82); --red: #ff453a;
+  --metal: conic-gradient(from 200deg, #f4f4f2, #6d6d70, #d9d9d8, #4c4c4f, #f4f4f2, #77777a, #cfcfce, #55555a, #f4f4f2);
+  --num: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Hiragino Sans", sans-serif; --ease: cubic-bezier(.22,1,.36,1);
+  --sa-top: var(--hibi-sa-top, env(safe-area-inset-top, 0px)); --sa-bottom: var(--hibi-sa-bottom, env(safe-area-inset-bottom, 0px));
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Noto Sans JP", sans-serif; overscroll-behavior: none; }
+body { position: fixed; inset: 0; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+[hidden] { display: none !important; }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
 
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--bg); }
-  body { color: var(--ink); font-family: var(--f-body); -webkit-text-size-adjust: 100%; }
-  main {
-    max-width: 640px; margin: 0 auto;
-    display: flex; flex-direction: column; gap: 14px;
-    padding: calc(14px + var(--sa-top)) max(16px, env(safe-area-inset-right, 0px)) calc(28px + var(--sa-bottom)) max(16px, env(safe-area-inset-left, 0px));
-  }
-  /* 見出し：ひび手帳の各画面と同じ、太い日本語に筆記体の英語を添える形 */
-  header { display: flex; align-items: baseline; gap: 10px; padding: 10px 4px 2px; }
-  h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: .01em; }
-  .script { font-family: var(--f-script); font-weight: 400; font-size: 30px; color: var(--accent); line-height: 1; }
-  .lead { margin: -6px 4px 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
-
-  .card { background: var(--surface); border-radius: 22px; padding: 16px; box-shadow: var(--shadow); }
-  .card-h { display: flex; align-items: baseline; justify-content: space-between; margin: 0 2px 10px; }
-  h2 { margin: 0; font-size: 15px; font-weight: 700; }
-  .card-h small { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-
-  /* 写真を選ぶ：点線の大きなボタン */
-  .pick {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-    min-height: 132px; border-radius: 18px; border: 1.5px dashed var(--line);
-    background: var(--surface-2); color: var(--ink-2); font-size: 15px; font-weight: 700; cursor: pointer;
-  }
-  .pick .ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
-  .pick .ic svg { width: 26px; height: 26px; }
-  .pick small { font-weight: 400; font-size: 12px; color: var(--ink-3); }
-  body.has .pick { min-height: 64px; flex-direction: row; gap: 10px; }
-  body.has .pick .ic { width: 34px; height: 34px; }
-  body.has .pick .ic svg { width: 18px; height: 18px; }
-  body.has .pick small { display: none; }
-  input[type=file] { display: none; }
-  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-  #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  #list li { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 16px; background: var(--surface-2); }
-  #list img { width: 58px; height: 58px; object-fit: cover; border-radius: 12px; background: var(--line); flex: none; }
-  #list .meta { flex: 1; min-width: 0; font-size: 13px; }
-  #list .meta .page { font-size: 18px; font-weight: 700; color: var(--accent); line-height: 1.1; font-variant-numeric: tabular-nums; }
-  #list .meta .name { margin-top: 2px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #list .ops { display: flex; gap: 6px; flex: none; }
-  #list .ops button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink-2); cursor: pointer; }
-  #list .ops button svg { width: 18px; height: 18px; }
-  #list .ops button.del { color: var(--danger); }
-  #list .ops button:disabled { opacity: .3; }
-  .empty { color: var(--ink-3); text-align: center; padding: 18px 0 8px; font-size: 14px; }
-
-  .field { display: block; margin: 0 2px 14px; }
-  .field:last-child { margin-bottom: 0; }
-  .field > span { display: block; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-bottom: 6px; }
-  .name-row { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border-radius: 14px; padding: 0 14px; }
-  .name-row input { flex: 1; min-width: 0; font: inherit; font-size: 17px; /* 16px 未満だと iPhone で拡大される */ padding: 12px 0; border: 0; background: transparent; color: var(--ink); outline: none; }
-  .name-row span { color: var(--ink-3); font-size: 15px; }
-  select { display: none; }
-  .seg { display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: var(--surface-2); }
-  .seg button { flex: 1; border: 0; border-radius: 999px; padding: 9px 6px; font: inherit; font-size: 13px; font-weight: 700; background: transparent; color: var(--ink-2); cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--sel); color: var(--ink); box-shadow: 0 1px 6px rgba(0,0,0,.08); }
-
-  .actions { display: grid; gap: 10px; padding-top: 2px; }
-  .btn { display: block; width: 100%; border: 0; border-radius: 999px; padding: 15px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); }
-  .btn.ghost { background: transparent; color: var(--ink-2); padding: 10px; font-size: 14px; }
-  .btn:disabled { opacity: .35; }
-  .in-hibi #download { display: none; } /* アプリの中ではダウンロードできないので、共有シートの「"ファイル"に保存」で */
-  #status { min-height: 1.4em; font-size: 13px; color: var(--ink-2); text-align: center; margin: 2px 0 0; }
-  .note { margin: 0 6px; font-size: 12px; line-height: 1.6; color: var(--ink-3); text-align: center; }
+main { position: absolute; inset: 0; display: flex; flex-direction: column; }
+#body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: calc(var(--sa-top) + 14px) 18px 24px; } #body::-webkit-scrollbar { display: none; }
+#body > *, #foot > * { max-width: 640px; margin-inline: auto; }
+header { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin-bottom: 18px !important; }
+h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+#chip { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--hair); font: 600 13px var(--num); font-variant-numeric: tabular-nums; }
+/* 写真がまだないとき：入り口は2つ */
+#from { display: grid; border-radius: 24px; background: linear-gradient(170deg, #161618, #0c0c0d); box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; }
+#from label { display: grid; grid-template-columns: 28px 1fr 10px; align-items: center; gap: 0 16px; padding: 22px 20px; cursor: pointer; } #from label:active { background: rgba(255,255,255,.05); }
+#from label + label { box-shadow: 0 -.5px 0 var(--hair); } #from label > svg:first-child { width: 28px; height: 28px; stroke-width: 1.4; grid-row: 1 / 3; } #from .go { grid-area: 1 / 3 / 3; width: 9px; height: 16px; color: var(--faint); }
+#from b { font-size: 17px; font-weight: 600; } #from small { font-size: 13px; color: var(--muted); grid-column: 2; margin-top: 2px; }
+/* ページ */
+#grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; } @media (min-width: 700px) { #grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.pg { display: grid; justify-items: center; gap: 8px; min-width: 0; font: 600 12px var(--num); color: var(--muted); } .box { width: 100%; aspect-ratio: 1 / 1.3; display: grid; place-items: center; }
+.paper { position: relative; overflow: hidden; border-radius: 6px; background: #fff; transition: width .35s var(--ease), height .35s var(--ease), box-shadow .2s; } .paper img { position: absolute; left: 50%; top: 50%; max-width: none; transition: transform .35s var(--ease); pointer-events: none; }
+.pg[aria-pressed=true] { color: var(--fg); } .pg[aria-pressed=true] .paper { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--fg); }
+.more { cursor: pointer; } .more .box { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hair); color: var(--fg); background: #0e0e0f; } .more:active .box { background: #1a1a1c; } .more svg { width: 26px; height: 26px; }
+/* 設定 */
+#set { margin-top: 30px !important; } .row { display: flex; align-items: center; gap: 14px; min-height: 58px; border-top: .5px solid var(--hair); font-size: 15px; } .row > span:first-child { flex: none; width: 5.2em; color: var(--muted); }
+.row input { flex: 1; min-width: 0; height: 44px; padding: 0; font: inherit; font-size: 16px; color: var(--fg); background: none; border: 0; outline: none; -webkit-user-select: text; user-select: text; }
+.seg { flex: 1; display: flex; gap: 4px; margin-left: -14px; } .seg button { height: 36px; padding: 0 14px; border-radius: 99px; font-size: 14px; font-weight: 600; color: var(--faint); transition: color .25s, background .25s; } .seg [aria-pressed=true] { color: var(--fg); background: rgba(255,255,255,.12); }
+.note { margin: 14px auto 0; font-size: 12px; line-height: 1.6; color: var(--faint); }
+/* 下：選んだページの道具と、作るボタン */
+#foot { position: relative; padding: 8px 18px calc(var(--sa-bottom) + 12px); } #foot::before { content: ""; position: absolute; inset: -28px 0 100%; background: linear-gradient(transparent, #000); pointer-events: none; }
+#ops { display: flex; margin-bottom: 10px !important; border-radius: 18px; background: #161618; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18); animation: up .3s var(--ease); } @keyframes up { from { opacity: 0; transform: translateY(10px); } }
+#ops button { flex: 1; height: 58px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; color: var(--fg); } #ops button:active { opacity: .5; } #ops button:disabled { opacity: .28; } #ops svg { width: 23px; height: 23px; stroke-width: 1.5; }
+#go { position: relative; display: block; width: 100%; height: 56px; overflow: hidden; border-radius: 99px; color: #111; font-size: 17px; font-weight: 700; background: linear-gradient(#fff, #e9e9e6); box-shadow: inset 0 -2px 5px rgba(0,0,0,.1), 0 0 0 3px #000, 0 0 0 4px rgba(255,255,255,.28); transition: transform .16s var(--ease), opacity .3s; } #go:active { transform: scale(.985); }
+#sub { display: flex; justify-content: center; gap: 26px; } #sub button { height: 42px; margin-top: 4px; font-size: 14px; color: var(--muted); }
+#say { position: absolute; z-index: 4; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px); padding: 9px 16px; border-radius: 22px; background: #2a2a2cee; font-size: 13px; line-height: 1.5; text-align: center; pointer-events: none; transition: opacity .3s; } #say:empty { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>写真をPDFに</h1><span class="script">PDF</span></header>
-  <p class="lead">写真を選んで並べると、1つの PDF にまとめます。</p>
-
-  <section class="card">
-    <label class="pick" for="picker"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></span>写真を選ぶ<small>何枚でも。あとから足せます</small></label>
-    <input id="picker" type="file" accept="image/*" multiple>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>ページ</h2><small id="count"></small></div>
-    <ul id="list"></ul>
-    <div class="empty" id="empty">まだ写真がありません</div>
-  </section>
-
-  <section class="card">
-    <label class="field"><span>ファイル名</span>
-      <div class="name-row"><input id="filename" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"><span>.pdf</span></div>
-    </label>
-    <div class="field"><span>ページの大きさ</span>
-      <div class="seg" data-for="pagesize"><button type="button" data-v="fit">写真に合わせる</button><button type="button" data-v="a4">A4（余白あり）</button></div>
-      <select id="pagesize"><option value="fit">写真に合わせる</option><option value="a4">A4(余白あり)</option></select>
+  <div id="body">
+    <header><h1>pdf</h1><span id="chip" hidden></span></header>
+    <div id="from">
+      <label for="picker" role="button"><svg viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="17" height="17" rx="4"/><circle cx="9" cy="9" r="1.600"/><path d="m20.500 15-4.500-4.500L6 20.500"/></svg><b>写真から選ぶ</b><small>何枚でも。あとから足せます</small><svg class="go" viewBox="0 0 10 18"><path d="m1.500 2 7 7-7 7"/></svg></label>
+      <label for="shot" role="button" data-scan><svg viewBox="0 0 24 24"><path d="M3.500 8V6A2.500 2.500 0 0 1 6 3.500h2M16 3.500h2A2.500 2.500 0 0 1 20.500 6v2M20.500 16v2a2.500 2.500 0 0 1-2.500 2.500h-2M8 20.500H6A2.500 2.500 0 0 1 3.500 18v-2"/><path d="M8 9h8M8 12.500h8M8 16h5"/></svg><b>書類をスキャン</b><small>紙を撮って、そのままページに</small><svg class="go" viewBox="0 0 10 18"><path d="m1.500 2 7 7-7 7"/></svg></label>
     </div>
-    <div class="field"><span>画質</span>
-      <div class="seg" data-for="quality"><button type="button" data-v="high">高画質</button><button type="button" data-v="normal">ふつう</button><button type="button" data-v="small">軽く</button></div>
-      <select id="quality"><option value="high">高画質</option><option value="normal" selected>標準</option><option value="small">軽量</option></select>
-    </div>
-  </section>
-
-  <div class="actions">
-    <button id="share" class="btn primary" disabled>PDFを作って保存・送る</button>
-    <button id="download" class="btn ghost" disabled>PDFをダウンロード</button>
-    <button id="clear" class="btn ghost" disabled>すべてクリア</button>
+    <div id="grid" hidden></div>
+    <section id="set">
+      <label class="row"><span>名前</span><input id="filename" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>
+      <div class="row"><span>大きさ</span><div class="seg" data-for="page"><button data-v="fit">写真に合わせる</button><button data-v="a4">A4</button></div></div>
+      <div class="row"><span>画質</span><div class="seg" data-for="quality"><button data-v="high">高い</button><button data-v="normal">ふつう</button><button data-v="small">軽い</button></div></div>
+      <p class="note">写真はこの iPhone の中だけで PDF にします。どこにも送りません。</p>
+    </section>
   </div>
-  <p id="status" role="status"></p>
-  <p class="note">写真はこの iPhone の中だけで PDF にします。どこにも送りません。</p>
+  <div id="foot" hidden>
+    <div id="say" role="status"></div>
+    <div id="ops" role="group" aria-label="選んだページ" hidden>
+      <button id="t-left"><svg viewBox="0 0 24 24"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>前へ</button>
+      <button id="t-right"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg>後ろへ</button>
+      <button id="t-rot"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.600-5.900L20 8.500"/><path d="M20 4v4.500h-4.500"/></svg>回す</button>
+      <button id="t-del"><svg viewBox="0 0 24 24"><path d="M4 6.500h16M9.500 6.500V4.500h5v2M6.500 6.500l1 13a1.500 1.500 0 0 0 1.500 1.400h6a1.500 1.500 0 0 0 1.500-1.400l1-13"/></svg>外す</button>
+    </div>
+    <button id="go">PDFを作る</button>
+    <div id="sub"><button id="download">ダウンロード</button><button id="clear">すべて外す</button></div>
+  </div>
+  <input id="picker" type="file" accept="image/*" multiple tabindex="-1"><input id="shot" type="file" accept="image/*" capture="environment" tabindex="-1">
 </main>
 
 <script>
 'use strict';
 
 // ひび手帳の中で開いているとき（アプリ版）：PDF は ひび手帳 に渡して、iPhone の共有シートで保存・送る
-const HIBI = (() => { try { return window.parent !== window && typeof window.parent.hibiShareFile === 'function' ? window.parent.hibiShareFile : null; } catch (e) { return null; } })();
-if (HIBI) document.documentElement.classList.add('in-hibi');
-
-// 「ページサイズ」「画質」は、ひび手帳 と同じ丸い切り替えボタンで選ぶ（中身は今までどおりの select）
-for (const seg of document.querySelectorAll('.seg[data-for]')) {
-  const sel = document.getElementById(seg.dataset.for);
-  const paint = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === sel.value)));
-  seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; sel.value = b.dataset.v; paint(); });
-  paint();
-}
-
-// ---------- 状態 ----------
-const items = []; // { file, url }
-
-const $ = (id) => document.getElementById(id);
-const picker = $('picker');
-const list = $('list');
-const filenameInput = $('filename');
-
-filenameInput.value = defaultName();
+const host = (k) => { try { return window.parent !== window && typeof window.parent[k] === 'function' ? window.parent[k] : null; } catch (e) { return null; } };
+const HIBI = host('hibiShareFile'), SCAN = host('hibiScanDoc');
+const $ = (id) => document.getElementById(id), items = []; // { file, url, w, h, rot }
+const opt = Object.assign({ page: 'fit', quality: 'normal' }, (() => { try { return JSON.parse(localStorage.getItem('hibi.pdf')) || {}; } catch (e) { return {}; } })());
+const keep = () => { try { localStorage.setItem('hibi.pdf', JSON.stringify(opt)); } catch (e) {} }, buzz = (k) => { const f = host('hibiHaptic'); if (f) f(k); };
+let cur = -1, busy = false, sayT = 0;
+$('filename').value = defaultName();
+if (HIBI) $('download').hidden = true; // アプリの中では、共有シートの「"ファイル"に保存」で
 
 function defaultName() {
   const d = new Date();
@@ -171,127 +104,77 @@ function defaultName() {
   return `写真_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
-// ---------- 写真リスト ----------
-picker.addEventListener('change', () => {
-  for (const file of picker.files) {
+
+// ---------- ページを足す ----------
+async function add(files) {
+  const from = items.length;
+  for (const file of files) {
     if (!file.type.startsWith('image/') && !/\.(png|jpe?g|heic|heif|webp|gif)$/i.test(file.name)) continue;
-    items.push({ file, url: URL.createObjectURL(file) });
+    const url = URL.createObjectURL(file);
+    try { const i = await loadImage(url); items.push({ file, url, w: i.naturalWidth, h: i.naturalHeight, rot: 0 }); } catch (e) { URL.revokeObjectURL(url); setStatus('読み込めない写真がありました'); }
   }
-  picker.value = ''; // 同じ写真を再選択できるように
-  render();
+  if (items.length > from) { cur = -1; draw(); }
+}
+for (const id of ['picker', 'shot']) $(id).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; add(f); }); // 空に戻すと、同じ写真をもう一度選べる
+// アプリ版では、iPhone の書類スキャナー（四すみを自動で見つけて、まっすぐに）
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-scan]')) return;
+  if (!SCAN || !SCAN.ok) return; e.preventDefault(); if (busy) return; busy = true; const r = await SCAN(); busy = false; if (!r) return setStatus('書類スキャナーを開けませんでした');
+  add(r.map((b, i) => new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], `scan${i + 1}.jpg`, { type: 'image/jpeg' })));
 });
 
-function render() {
-  list.textContent = '';
-  items.forEach((item, i) => {
-    const li = document.createElement('li');
-
-    const img = document.createElement('img');
-    img.src = item.url;
-    img.alt = '';
-
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    const page = document.createElement('div');
-    page.className = 'page';
-    page.textContent = `${i + 1}`;
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = item.file.name;
-    meta.append(page, name);
-
-    const ops = document.createElement('div');
-    ops.className = 'ops';
-    ops.append(
-      opButton('↑', '上へ', i === 0, () => move(i, -1)),
-      opButton('↓', '下へ', i === items.length - 1, () => move(i, 1)),
-      opButton('✕', '削除', false, () => remove(i), 'del'),
-    );
-
-    li.append(img, meta, ops);
-    list.append(li);
-  });
-
-  const has = items.length > 0;
-  $('count').textContent = items.length ? `${items.length}ページ` : '';
-  $('empty').hidden = has;
-  $('share').disabled = !has;
-  $('download').disabled = !has;
-  $('clear').disabled = !has;
-  document.body.classList.toggle('has', has);
+// ---------- 画面 ----------
+function fit(b, it) { // 紙と写真の大きさを、置き場所に合わせる
+  const box = b.firstElementChild, el = box.firstElementChild, im = el.firstElementChild, W = box.clientWidth, H = box.clientHeight; if (W < 2) return;
+  const side = it.rot % 180 !== 0, L = pageLayout({ w: side ? it.h : it.w, h: side ? it.w : it.h }, opt.page), s = Math.min(W / L.pw, H / L.ph);
+  el.style.width = L.pw * s + 'px'; el.style.height = L.ph * s + 'px'; im.style.width = (side ? L.dh : L.dw) * s + 'px'; im.style.height = (side ? L.dw : L.dh) * s + 'px'; im.style.transform = `translate(-50%, -50%) rotate(${it.turn ?? it.rot}deg)`;
 }
-
-const ICON = {
-  '↑': '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
-  '↓': '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
-  '✕': '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
-};
-function opButton(label, aria, disabled, onClick, cls) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.innerHTML = ICON[label] || label;
-  b.setAttribute('aria-label', aria);
-  b.disabled = disabled;
-  if (cls) b.className = cls;
-  b.addEventListener('click', onClick);
-  return b;
+const refit = () => items.forEach((it, i) => fit($('grid').children[i], it));
+function draw() {
+  $('grid').replaceChildren(...items.map((it, i) => {
+    const b = document.createElement('button'); b.className = 'pg'; b.innerHTML = '<span class="box"><span class="paper"><img alt=""></span></span><span></span>'; b.querySelector('img').src = it.url; b.lastElementChild.textContent = i + 1; b.setAttribute('aria-label', `${i + 1}ページ目`);
+    b.onclick = () => { if (busy) return; cur = cur === i ? -1 : i; buzz('light'); sync(); }; return b;
+  }));
+  if (items.length) $('grid').insertAdjacentHTML('beforeend', '<label class="pg more" for="picker" role="button" aria-label="写真を足す"><span class="box"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>足す</span></label><label class="pg more" for="shot" role="button" data-scan aria-label="書類をスキャンして足す"><span class="box"><svg viewBox="0 0 24 24"><path d="M3.500 8V6A2.500 2.500 0 0 1 6 3.500h2M16 3.500h2A2.500 2.500 0 0 1 20.500 6v2M20.500 16v2a2.500 2.500 0 0 1-2.500 2.500h-2M8 20.500H6A2.500 2.500 0 0 1 3.500 18v-2"/><path d="M8 9h8M8 12.500h8M8 16h5"/></svg></span><span>スキャン</span></label>');
+  sync(); refit();
 }
-
-function move(i, delta) {
-  const j = i + delta;
-  if (j < 0 || j >= items.length) return;
-  [items[i], items[j]] = [items[j], items[i]];
-  render();
+function sync() {
+  const n = items.length; if (cur >= n) cur = n - 1; $('chip').hidden = !n; $('chip').textContent = `${n}ページ`; $('from').hidden = !!n; $('grid').hidden = $('foot').hidden = !n; $('ops').hidden = cur < 0;
+  [...$('grid').children].forEach((b, i) => i < n && b.setAttribute('aria-pressed', i === cur)); $('t-left').disabled = busy || cur === 0; $('t-right').disabled = busy || cur === n - 1; for (const k of ['t-rot', 't-del', 'go', 'download', 'clear']) $(k).disabled = busy;
+  for (const g of document.querySelectorAll('.seg')) for (const b of g.children) b.setAttribute('aria-pressed', b.dataset.v === opt[g.dataset.for]); if (!busy) $('go').textContent = 'PDFを作る';
 }
-
-function remove(i) {
-  URL.revokeObjectURL(items[i].url);
-  items.splice(i, 1);
-  render();
-}
-
-$('clear').addEventListener('click', () => {
-  items.forEach((it) => URL.revokeObjectURL(it.url));
-  items.length = 0;
-  render();
-  setStatus('');
-});
+new ResizeObserver(refit).observe($('grid'));
+const swap = (d) => { const j = cur + d; if (!items[j]) return; [items[cur], items[j]] = [items[j], items[cur]]; cur = j; buzz('light'); draw(); };
+$('t-left').onclick = () => swap(-1); $('t-right').onclick = () => swap(1);
+$('t-rot').onclick = () => { const it = items[cur]; it.turn = (it.turn ?? it.rot) + 90; it.rot = it.turn % 360; buzz('light'); fit($('grid').children[cur], it); };
+$('t-del').onclick = () => { URL.revokeObjectURL(items[cur].url); items.splice(cur, 1); cur = -1; buzz('light'); draw(); };
+for (const g of document.querySelectorAll('.seg')) g.onclick = (e) => { const v = e.target.dataset.v; if (!v) return; opt[g.dataset.for] = v; keep(); buzz('light'); sync(); refit(); };
+$('clear').onclick = () => { items.forEach((it) => URL.revokeObjectURL(it.url)); items.length = 0; cur = -1; draw(); setStatus(''); };
+$('filename').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+window.pdfBack = () => { if (cur < 0) return false; cur = -1; sync(); return true; };
 
 // ---------- 保存 ----------
-$('share').addEventListener('click', () => run(async (file) => {
+$('go').onclick = () => run(async (file) => {
   // ひび手帳のアプリの中：iPhone の共有シートは ひび手帳 に出してもらう（「"ファイル"に保存」・AirDrop など）
   if (HIBI) { const r = await HIBI(file); if (r) return r; }
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: file.name });
-      return '共有しました';
-    } catch (e) {
-      if (e.name === 'AbortError') return 'キャンセルしました';
-      throw e;
-    }
+    try { await navigator.share({ files: [file], title: file.name }); return '共有しました'; } catch (e) { if (e.name === 'AbortError') return 'キャンセルしました'; throw e; }
   }
   download(file);
-  return 'この環境では共有できないため、ダウンロードしました';
-}));
-
-$('download').addEventListener('click', () => run(async (file) => {
-  download(file);
-  return 'ダウンロードしました';
-}));
+  return '共有できないため、ダウンロードしました';
+});
+$('download').onclick = () => { run(async (file) => { download(file); return 'ダウンロードしました'; }); };
 
 async function run(save) {
-  const buttons = ['share', 'download', 'clear'].map($);
-  buttons.forEach((b) => (b.disabled = true));
+  if (busy || !items.length) return; busy = true; sync();
   try {
-    const name = outputName();
-    const blob = await createPdf();
-    const file = new File([blob], name, { type: 'application/pdf' });
-    setStatus(`${await save(file)}:${name}(${formatSize(blob.size)})`);
+    const name = outputName(), blob = await createPdf(), file = new File([blob], name, { type: 'application/pdf' });
+    setStatus(`${await save(file)}（${formatSize(blob.size)}）`);
   } catch (e) {
     console.error(e);
-    setStatus(`エラー:${e.message || e}`);
+    setStatus(`作れませんでした：${e.message || e}`);
   } finally {
-    render();
+    busy = false; sync();
   }
 }
 
@@ -307,21 +190,25 @@ function download(file) {
 }
 
 function outputName() {
-  let name = filenameInput.value
+  let name = $('filename').value
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
     .replace(/\.pdf$/i, '')
     .trim();
   if (!name) {
     name = defaultName();
-    filenameInput.value = name;
+    $('filename').value = name;
   }
   return name + '.pdf';
 }
 
-function setStatus(text) { $('status').textContent = text; }
-
 function formatSize(bytes) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))}KB` : `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+}
+
+
+function setStatus(text) {
+  clearTimeout(sayT); const m = text.match(/^変換中… (\d+)/); if (m) { $('go').textContent = `${m[1]} / ${items.length} ページ`; return; } // 進みぐあいは、白いボタンの中に
+  $('say').textContent = text; if (text) sayT = setTimeout(() => { $('say').textContent = ''; }, 3600);
 }
 
 // ---------- 画像 → JPEG ----------
@@ -344,7 +231,8 @@ function loadImage(url) {
 
 async function toJpeg(item, preset) {
   const img = await loadImage(item.url);
-  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  const iw = img.naturalWidth, ih = img.naturalHeight, side = item.rot % 180 !== 0; // 回した向きの、たて・よこ
+  const w0 = side ? ih : iw, h0 = side ? iw : ih;
   let scale = Math.min(1, preset.maxSide / Math.max(w0, h0));
   scale = Math.min(scale, Math.sqrt(MAX_PIXELS / (w0 * h0)));
   const w = Math.max(1, Math.round(w0 * scale));
@@ -356,7 +244,9 @@ async function toJpeg(item, preset) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff'; // PNGの透明部分は白にする
   ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(item.rot * Math.PI / 180);
+  ctx.drawImage(img, -(side ? h : w) / 2, -(side ? w : h) / 2, side ? h : w, side ? w : h);
 
   const blob = await new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('画像の変換に失敗しました'))), 'image/jpeg', preset.jpeg));
@@ -366,14 +256,14 @@ async function toJpeg(item, preset) {
 }
 
 async function createPdf() {
-  const preset = QUALITY[$('quality').value];
+  const preset = QUALITY[opt.quality];
   const images = [];
   for (let i = 0; i < items.length; i++) {
     setStatus(`変換中… ${i + 1} / ${items.length}`);
     images.push(await toJpeg(items[i], preset));
   }
   setStatus('PDFを作成中…');
-  return buildPdf(images, { pageSize: $('pagesize').value, title: outputName().replace(/\.pdf$/, '') });
+  return buildPdf(images, { pageSize: opt.page, title: outputName().replace(/\.pdf$/, '') });
 }
 
 // ---------- PDF 生成(JPEGをそのまま埋め込む最小構成) ----------
@@ -460,7 +350,8 @@ function buildPdf(images, { pageSize, title }) {
   return new Blob(chunks, { type: 'application/pdf' });
 }
 
-render();
+
+draw();
 </script>
 </body>
 </html>

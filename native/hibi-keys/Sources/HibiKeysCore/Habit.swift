@@ -8,6 +8,8 @@ public struct Habit: Codable, Equatable {
     public private(set) var never: [String] = []
     /// そのまま使った回数。need 回で覚える（打ちまちがいまで覚えないように）
     private(set) var used: [String: Int] = [:]
+    /// 英語で使った語の回数（表にない語だけ）
+    var eng: [String: Int]?
     static let need = 3, back = 2
     public init() {}
 
@@ -28,7 +30,8 @@ public struct Habit: Codable, Equatable {
         let n = used[t, default: 0] + 1; used[t] = n >= Self.need ? 0 : n; return n >= Self.need
     }
     mutating func drop(_ t: String) { used[t] = nil }
-    mutating func clear() { less = [:]; used = [:] }
+    mutating func clear() { less = [:]; used = [:]; eng = nil }
+    mutating func wrote(_ w: String, _ n: Int) { var e = eng ?? [:]; if e.count > 400 { e = e.filter { $0.value > 1 }; if e.count > 350 { e = [:] } }; e[w] = min(e[w, default: 0] + n, 9); eng = e }
 
     /// 候補の並び：出さないものを抜き、減らすものを後ろへ。よみのままの字（keep）は、いつも残す
     func sort(_ p: [Pick], keep: [String] = []) -> [Pick] {

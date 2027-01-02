@@ -18,11 +18,12 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = place == .reels ? [] : .audio
+        config.mediaTypesRequiringUserActionForPlayback = place == .reels || place == .tiktok ? [] : .audio
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
         config.userContentController.addUserScript(WKUserScript(source: Self.tidy, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        if place == .tiktok { config.userContentController.addUserScript(WKUserScript(source: Self.stay, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)) }
         let frame = CGRect(x: 0, y: 0, width: 390, height: 700)
-        web = place == .reels ? WaFlatWeb(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
+        web = place == .reels || place == .tiktok ? WaFlatWeb(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
         super.init()
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -121,12 +122,56 @@ final class WaSite: NSObject, WKNavigationDelegate, WKUIDelegate {
     return null;
     """#
 
+    /// TikTok の「アプリで開いてください」の案内。×を押して閉じる（時計の下の切りかえに×がかくれて、指では押しにくい）。
+    /// 閉じないときは、案内と暗い幕だけをかくして、止められたスクロールを戻す。文字を打つ欄のあるもの（ログインなど）には触らない
+    static let stay = #"""
+    (function () {
+      var tried = new WeakMap(), ask = ['アプリで全機能', 'アプリでさらに多く', 'TikTokを開く', 'TikTok を開く', 'TikTokアプリを開く', 'アプリで開く', 'アプリを開く', 'Get the full app experience', 'Open TikTok', 'Get the app'],
+        path = '//text()[' + ask.map(function (s) { return 'contains(., "' + s + '")'; }).join(' or ') + ']';
+      function big(r) { return r.width > innerWidth * 0.55 && r.height > 120 && r.bottom > 0 && r.top < innerHeight; }
+      // 文字から上へたどって、浮いている板のいちばん外がわ。映像が入っている入れものまでは広げない
+      function card(n) {
+        var hit = null;
+        for (var e = n.parentElement; e && e !== document.body && e.id !== 'app'; e = e.parentElement) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT)$/.test(e.tagName) || e.querySelector('video')) break;
+          var p = getComputedStyle(e).position, r = e.getBoundingClientRect();
+          if ((p === 'fixed' || p === 'absolute' || e.getAttribute('role') === 'dialog') && big(r)) hit = e;
+        }
+        return hit;
+      }
+      function cross(c) {
+        var b = c.querySelector('[data-e2e*="close" i], [aria-label*="close" i], [aria-label*="閉じる"], [class*="close" i]'); if (b) return b;
+        var l = c.querySelectorAll('button, [role="button"], svg, img'), box = c.getBoundingClientRect();
+        for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 6 && r.width < 64 && r.height < 64 && r.top < box.top + box.height * 0.5 && !(l[i].textContent || '').trim() && (r.left < innerWidth * 0.2 || r.right > innerWidth * 0.8)) return l[i]; }
+        var s = document.evaluate('.//*[text()="今はしない" or text()="後で" or text()="Not now"]', c, null, 9, null).singleNodeValue; return s;
+      }
+      function push(b) { if (b.click) b.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); }
+      function free() { // 幕と、スクロールの止め
+        var l = document.querySelectorAll('body > div, body > div > div, [class*="mask" i], [class*="overlay" i]');
+        for (var i = 0; i < l.length; i++) { var e = l[i], s = getComputedStyle(e), r = e.getBoundingClientRect(), a = s.backgroundColor.match(/^rgba\(0, 0, 0, (0?\.\d+)\)/);
+          if (s.position === 'fixed' && a && r.width >= innerWidth * 0.95 && r.height >= innerHeight * 0.8 && !e.querySelector('video, input') && !(e.textContent || '').trim()) e.setAttribute('wa-off', ''); }
+        [document.documentElement, document.body].forEach(function (e) { var s = getComputedStyle(e); if (s.overflowY === 'hidden') e.style.setProperty('overflow-y', 'auto', 'important'); if (s.position === 'fixed') e.style.setProperty('position', 'static', 'important'); });
+        var v = document.querySelectorAll('video'); for (var j = 0; j < v.length; j++) { var q = v[j].getBoundingClientRect(), m = innerHeight / 2; if (v[j].paused && q.top < m && q.bottom > m) { var w = v[j].play(); if (w && w.catch) w.catch(function () {}); } }
+      }
+      function look() {
+        if (!document.body || /^\/(login|signup)/.test(location.pathname)) return;
+        var got = document.evaluate(path, document.body, null, 7, null), seen = [];
+        for (var i = 0; i < got.snapshotLength; i++) {
+          var c = card(got.snapshotItem(i)); if (!c || seen.indexOf(c) >= 0 || c.closest('[wa-off]') || c.querySelector('input, textarea')) continue; seen.push(c);
+          var n = tried.get(c) || 0, b = n < 2 && cross(c); tried.set(c, n + 1);
+          if (b) push(b); else { c.setAttribute('wa-off', ''); free(); }
+        }
+      }
+      look(); setInterval(look, 500);
+    })();
+    """#
+
     static let tidy = #"""
     (function () {
       var s = document.createElement('style'); s.textContent = '[wa-off]{display:none!important}'; document.documentElement.appendChild(s);
       // サイトの下のバー：画面のいちばん下に貼りついた、横いっぱいの低い帯のうち、決まった行き先のボタンが入っているもの
       function look() {
-        var l = document.querySelectorAll('[data-testid="BottomBar"], a[href="/explore/"], a[href="/reels/"], a[href="/search"], a[href="/activity"]');
+        var l = document.querySelectorAll('[data-testid="BottomBar"], a[href="/explore/"], a[href="/reels/"], a[href="/search"], a[href="/activity"], a[href*="/foryou"], a[href*="/explore"], [class*="BottomNav"], [class*="BottomTab"], [class*="TabBar"]');
         for (var i = 0; i < l.length; i++) for (var e = l[i], n = 0; e && e !== document.body && n < 12; e = e.parentElement, n++) {
           if (e.hasAttribute('wa-off')) break;
           var r = e.getBoundingClientRect(), p = getComputedStyle(e).position;

@@ -43,7 +43,7 @@ struct LaunchIntroView: View {
         VStack(spacing: 12) {
             ZStack {
                 YoiIcon(size: YoiLogo.icon).opacity(landed ? 1 : 0)
-                YoiMark(size: YoiLogo.icon * YoiIcon.markScale, drawn: drawn, star: star).opacity(landed ? 0 : 1)
+                YoiMark(size: YoiLogo.icon * YoiIcon.markScale, color: .white, drawn: drawn, star: star).opacity(landed ? 0 : 1)
             }
             .frame(width: YoiLogo.icon, height: YoiLogo.icon)
             YoiWord()

@@ -78,8 +78,15 @@ struct WaSearch: View {
             }
             .padding(.horizontal, MuLook.edge)
             if let page {
-                let items = model.hideShorts ? page.items.filter { $0.kind != "short" } : page.items
-                if items.isEmpty { WaTrouble(text: "見つかりませんでした", retry: nil) }
+                // ショートは上に横1列で。下は、ふつうの動画
+                let (shorts, items) = model.sorted(asked)
+                if shorts?.isEmpty != true {
+                    VStack(alignment: .leading, spacing: 0) {
+                        WaTitle(text: "ショート").padding(.top, -22)
+                        if let shorts { WaStrip(items: shorts, cont: model.rows["?s|" + asked]?.cont ?? "") { await model.more("?s|" + asked) } } else { WaStripWait() }
+                    }
+                }
+                if items.isEmpty, shorts?.isEmpty == true { WaTrouble(text: "見つかりませんでした", retry: nil) }
                 LazyVStack(spacing: 16) {
                     ForEach(items) { i in WaLine(item: i) }
                     if !page.cont.isEmpty, !page.items.isEmpty { WaMore(id: page.cont) { await model.more("?" + asked) } }
@@ -88,7 +95,7 @@ struct WaSearch: View {
             } else { ProgressView().controlSize(.large).tint(.white).padding(.top, 100).frame(maxWidth: .infinity) }
         }
         .padding(.top, 10).padding(.bottom, 170)
-        .task(id: asked) { await model.results(asked) }
+        .task(id: asked) { await model.results(asked) }.task(id: asked) { await model.resultShorts(asked) }
     }
 }
 
@@ -121,7 +128,7 @@ struct WaAccount: View {
     private var settings: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 16) {
-            Toggle(isOn: $model.hideShorts) { row("ショートを隠す", "動画の画面と検索から消します。短い動画の画面は、リールだけになります。") }
+            Toggle(isOn: $model.hideShorts) { row("ショートを隠す", "動画の画面と検索から消します。短い動画の画面は、TikTok とリールだけになります。") }
             Divider()
             Toggle(isOn: $model.showDislikes) { row("低評価の数を出す", "YouTube は数を出していないので、有志が集めたデータからの、およその数です。見ている動画の番号だけを送って調べます。") }
             Link(destination: URL(string: "https://returnyoutubedislike.com/")!) { Label("データ：Return YouTube Dislike", systemImage: "arrow.up.right.square").font(.footnote) }

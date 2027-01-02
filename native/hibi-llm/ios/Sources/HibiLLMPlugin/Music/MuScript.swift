@@ -264,7 +264,7 @@ enum MuScript {
   function post(o) { try { window.webkit.messageHandlers.muEvent.postMessage(o); } catch (e) {} }
   function mine() { var p = P(), d = p && p.getVideoData && p.getVideoData(); return d ? d.video_id : ''; }
   function ad() { var p = P(); return !!(p && /\bad-(showing|interrupting)\b/.test(p.className)); }
-  function tell(name) { var v = V(); if (!v || !want) return; sent = Date.now(); post({ name: name, id: mine(), want: want.id, t: v.currentTime || 0, d: isFinite(v.duration) ? v.duration : 0, on: !v.paused && !v.ended, wait: v.readyState < 3 && !v.paused, ad: ad() }); }
+  function tell(name) { var v = V(); if (!v || !want) return; sent = Date.now(); post({ name: name, id: mine(), want: want.id, t: v.currentTime || 0, d: isFinite(v.duration) ? v.duration : 0, on: !v.paused && !v.ended, wait: v.readyState < 3 && !v.paused, ad: ad(), pip: small(v) }); }
   function info() { // ロック画面・コントロールセンター
     if (!want || !navigator.mediaSession || !window.MediaMetadata) return;
     try { orig.meta.call(navigator.mediaSession, new MediaMetadata({ title: want.title, artist: want.artist, album: want.album, artwork: want.art ? [{ src: want.art, sizes: '544x544', type: 'image/jpeg' }] : [] })); } catch (e) {}
@@ -315,6 +315,7 @@ enum MuScript {
   // （このあとに入る MediaKeeper が、画面を離れたこと・小窓のことを、ページから隠す。その前に、本当のことを聞く方法を取っておく）
   var truly = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState'), form = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'webkitPresentationMode');
   function away() { return !!truly && truly.get.call(document) === 'hidden'; }
+  function small(v) { try { return !!form && form.get.call(v) === 'picture-in-picture'; } catch (e) { return false; } }
   function outside(v) { try { return !!form && form.get.call(v) !== 'inline'; } catch (e) { return false; } }
   // 映像の部品を一瞬だけ外して、iPhone に映像の層を作り直させる（音は続く）
   mu.redraw = function () {
@@ -338,7 +339,7 @@ enum MuScript {
   }
   setInterval(watch, 1000);
   // 小窓や全画面から戻ったあと
-  window.addEventListener('webkitpresentationmodechanged', function (e) { if (e.target === V() && !outside(e.target)) setTimeout(mu.redraw, 500); }, true);
+  window.addEventListener('webkitpresentationmodechanged', function (e) { if (e.target === V()) tell('time'); if (e.target === V() && !outside(e.target)) setTimeout(mu.redraw, 500); }, true);
   window.addEventListener('webkitendfullscreen', function () { setTimeout(mu.redraw, 800); }, true);
   mu.stage = function (on) {
     staged = on;

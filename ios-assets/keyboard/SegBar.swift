@@ -81,6 +81,27 @@ final class SegBar: UIView, UIGestureRecognizerDelegate {
     }
 }
 
+/// 消す範囲を選んでいるあいだ、上の2段に出す：残る字はそのまま、消える字には線
+final class WipeBar: UIView {
+    private let line = UILabel(), note = UILabel(), caret = UIView()
+    override init(frame: CGRect) { super.init(frame: frame); isUserInteractionEnabled = false; caret.layer.cornerRadius = 1; caret.accessibilityIdentifier = "caret"; addSubview(caret); line.lineBreakMode = .byClipping; addSubview(line); addSubview(note); line.accessibilityIdentifier = "wipe" }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { line.frame = CGRect(x: 14, y: 6, width: bounds.width - 28, height: 38); note.frame = CGRect(x: 14, y: 46, width: bounds.width - 28, height: 24) }
+    func set(_ t: [Character], _ n: Int, _ look: Look) {
+        // 字の場所は動かさず、線だけがのびる。入りきらないほど長いときは、切れ目のまわりを見せる
+        let room = max(Int((bounds.width - 28) / 20), 8), k = t.count - n, a = n <= room - 5 ? max(t.count - room, 0) : max(k - 5, 0), b = min(a + room, t.count)
+        func show(_ s: ArraySlice<Character>) -> String { String(s).replacingOccurrences(of: "\n", with: "⏎") }
+        let f = look.font(19), tint = look.accent, out = NSMutableAttributedString(string: (a > 0 ? "…" : "") + show(t[a..<k]), attributes: [.font: f, .foregroundColor: look.ink])
+        let head = out.length
+        out.append(NSAttributedString(string: show(t[k..<b]) + (b < t.count ? "…" : ""), attributes: [.font: f, .foregroundColor: look.dim, .strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: look.ink]))
+        // 縦のバー：消える字の、いちばん前に立つ
+        let x = 14 + min(out.attributedSubstring(from: NSRange(location: 0, length: head)).size().width, bounds.width - 28); caret.backgroundColor = tint
+        let to = CGRect(x: x - 1, y: 12, width: 2, height: 26)
+        if n == 0 || abs(caret.frame.minX - to.minX) > 60 { caret.layer.removeAllAnimations(); caret.frame = to } else { UIView.animate(withDuration: 0.09, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.caret.frame = to } }
+        line.attributedText = out; note.font = look.font(13, .medium); note.textColor = look.dim; note.text = n == 0 ? "離すと、何も消えません" : "離すと、\(n)文字消えます"
+    }
+}
+
 /// 下の段：候補
 final class PickBar: UIView {
     var look = Look(dark: true, photo: false) { didSet { draw() } }

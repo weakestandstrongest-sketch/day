@@ -1,1 +1,1 @@
-144b8a6b0f1ad54bc4e5ffc714b800aa963b9db6 コード・純正律を組み込んだことを知らせる（ひび手帳の見た目を入れるため）
+1bc5883745b3efd7cfc68301b5911dcc89e83d12 Ear training: show chords as chord symbols

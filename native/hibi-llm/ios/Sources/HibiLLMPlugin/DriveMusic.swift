@@ -306,7 +306,7 @@ private struct DriveNote: View {
     var body: some View { Text(text).font(.subheadline).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center).padding(28).frame(maxWidth: .infinity) }
 }
 
-private extension MuItem {
+extension MuItem {
     /// 開かずに鳴らせる形（プレイリストの番号がわかるもの）
     var ready: MuItem? {
         guard ["playlist", "album", "artist", "mix"].contains(kind) else { return nil }
