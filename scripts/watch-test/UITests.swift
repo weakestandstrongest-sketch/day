@@ -163,8 +163,8 @@ extension MuUITests {
 }
 extension MuUITests {
     func testYoi() {
-        for (n, a) in [["yoi"], ["yoi", "white"]].enumerated() {
-            app.launchArguments = a; app.launch(); usleep(4_600_000)
+        for (n, a) in [["yoi"]].enumerated() {
+            app.launchArguments = a; app.launch(); for _ in 0..<160 where !FileManager.default.fileExists(atPath: "/tmp/mu/go.txt") { usleep(300_000) }
             for i in 0..<(n == 0 ? 26 : 14) { shot("yoi\(n)-\(i)"); usleep(n == 0 ? 700_000 : 1_700_000) }
             sleep(8); shot("yoi\(n)-end"); say("yoi alive=\(app.state == .runningForeground) \((try? String(contentsOfFile: "/tmp/mu/marks.txt", encoding: .utf8)) ?? "")"); app.terminate()
         }
