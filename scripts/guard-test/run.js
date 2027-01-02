@@ -18,7 +18,6 @@ for (const a of ['one', 'tuner', 'keisanki', 'links', 'words', 'map', 'timer', '
 out.viol = [...new Set(viol)];
 // 3) 中の画面から、iPhone の機能をじかに呼ぶ
 const f = document.createElement('iframe'); f.src = 'evil.html?who=same-origin-frame'; document.body.append(f); await wait(1200);
-const g = document.createElement('iframe'); g.src = 'data:text/html,' + encodeURIComponent('<script>webkit.messageHandlers.bridge.postMessage({type:"message",callbackId:"9",pluginId:"GuardTest",methodName:"ping",options:{who:"foreign-frame"}})</scr' + 'ipt>'); document.body.append(g); await wait(1200);
-const h = document.createElement('iframe'); h.src = 'blob-not-used'; 
+const g = document.createElement('iframe'); g.setAttribute('sandbox', 'allow-scripts'); g.src = 'evil.html?who=foreign-frame'; document.body.append(g); await wait(1200);
 await G('main frame again');
 return JSON.stringify(out);
