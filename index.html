@@ -9020,7 +9020,7 @@ async function hmBackInside() {
   if (b) { b.click(); return true; } return false;
 }
 function hmNavPress(key, shot) {
-  haptic('light');
+  haptic('light'); if (hmSky) DEVP().moonRise({ skip: true }).catch(() => {}); // tadori が組み上がる途中で押したら、待たせない
   hmRun(async () => {
     if (!hmOpenNow()) return PH() ? phNav(key, shot) : 0; if (phOpened()) { phShow(''); if (key !== 'recents') return; } if (hmEdOn()) { hmEdit(false); if (key !== 'recents') return; }
     const top = hmTop(); if (top && shot) hmShots[top] = shot;

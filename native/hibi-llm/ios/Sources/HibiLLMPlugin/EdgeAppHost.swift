@@ -320,6 +320,9 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         return CGAffineTransform(translationX: r.midX - root.bounds.midX, y: r.midY - root.bounds.midY).scaledBy(x: k, y: k)
     }
 
+    /// 開く動きの途中のものを、開ききらせる（途中でホームのボタンを押した・別のアプリを開いたとき）
+    static func hurry(except t: EdgeAppHost?) { for h in all where h !== t { h.playing?.skip() } }
+
     /// 出ているアプリ（いちばん上）
     static var count: Int { all.filter { $0.isOpen && !$0.closing }.count }
     static var top: EdgeAppHost? { all.last { $0.isOpen && !$0.closing } }

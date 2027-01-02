@@ -350,6 +350,8 @@ enum PageRise {
         HibiNav.shared.front()
     }
 
+    static func skip() { now?.skip() }
+
     /// 組み上がったら呼ぶ
     static func after(_ f: @escaping () -> Void) {
         if let m = now, !m.done { ends.append(f) } else { f() }
