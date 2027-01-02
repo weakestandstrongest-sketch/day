@@ -13,7 +13,7 @@ jobs:
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src /tmp/pip; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; for d in Orbit Music Watch Sky; do cp -R $P/$d W/src/$d; done; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/
+          mkdir -p W/src /tmp/pip; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; for d in Orbit Music Watch Sky; do cp -R $P/$d W/src/$d; done; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight,ModelPins}.swift W/src/
           python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; python3 scripts/pip-test/more.py W/src/Watch/WaModel.swift
           cp scripts/pip-test/App.swift scripts/watch-test/Stubs.swift W/src/; cp scripts/pip-test/project.yml W/; cd W; xcodegen -q
           D=$(xcrun simctl list devices available | grep -E 'iPhone Air|iPhone 17' | head -1 | grep -oE '[0-9A-F-]{36}'); echo "D=$D" >> $GITHUB_ENV; xcrun simctl boot $D || true
