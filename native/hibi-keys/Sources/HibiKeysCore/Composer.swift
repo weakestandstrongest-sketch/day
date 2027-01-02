@@ -149,6 +149,8 @@ public final class Composer {
 
     private func atoms() -> [Atom] { solid + mixer.split(raw) }
 
+    /// 変換に入れず、打ったままにする記号（「…」が「、」になったりしないように）
+    private static let marks: Set<Character> = ["…", "？", "！", "〜", "・", "♪", "☆"]
     private func rebuild() {
         if done.isEmpty, liveSegs.isEmpty { lead = String(ahead().suffix(Judge.far)) }
         let gone = lead + done.map(\.text).joined()
@@ -159,7 +161,7 @@ public final class Composer {
             var k = run; var rest = ""
             if last { while let c = k.last, c.isASCII, c.isLetter { rest = String(c) + rest; k.removeLast() } }
             if !k.isEmpty {
-                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text != " ", before: Judge.context(gone + out.map(\.text).joined(), typed: k.count))
+                let r = kanji.run(k, afterLatin: out.last?.latin == true && out.last?.text.last.map { $0 != " " && !Self.marks.contains($0) } == true, before: Judge.context(gone + out.map(\.text).joined(), typed: k.count))
                 out += r.clauses.map { liked($0) }
                 if last, rest.isEmpty { guesses = habit.sort(r.more.filter { $0.text != r.clauses.map(\.text).joined() }); tail = k }
                 if out.last?.latin == false { out[out.count - 1].raw = runRaw }
@@ -168,7 +170,9 @@ public final class Composer {
             run = ""; runRaw = ""
         }
         for a in atoms() {
-            if a.latin { flush(false); out.append(Seg(kana: a.text, text: a.text, latin: true, raw: a.raw)) } else { run += a.text; runRaw += a.raw }
+            if a.latin { flush(false); out.append(Seg(kana: a.text, text: a.text, latin: true, raw: a.raw)) }
+            else if let c = a.text.first, Self.marks.contains(c) { flush(false); out.append(Seg(kana: a.text, text: a.text, latin: true)) }
+            else { run += a.text; runRaw += a.raw }
         }
         flush(true)
         liveSegs = out
