@@ -40,6 +40,20 @@ final class Base: UIViewController {
             say("ready moon=\(MoonOpen.ready) road=\(RoadOpen.ready) after \(CACurrentMediaTime() - t0)")
             try? await Task.sleep(for: .seconds(6))
             let icon = CGRect(x: 324, y: 700, width: 60, height: 60)
+            if opts.contains("over") { // ミュージックを開いたまま、Fire を開く（ショートカットと同じ順）
+                let m = EdgeApps.host("music")!, w = EdgeApps.host(opts.contains("drive") ? "drive" : "watch")!
+                m.open(vc: self, quick: true); while !m.isOpen { try? await Task.sleep(for: .milliseconds(50)) }
+                try? await Task.sleep(for: .seconds(8))
+                try? "go".write(toFile: "/tmp/moon/go.txt", atomically: true, encoding: .utf8)
+                try? await Task.sleep(for: .seconds(3))
+                let t = CACurrentMediaTime(); gap = 0; watching = true
+                EdgeAppHost.freeze(view); let f = CACurrentMediaTime() - t
+                try? await Task.sleep(for: .milliseconds(60)); m.closeNow(); view.backgroundColor = .red // 下が変わっても見えないはず
+                try? await Task.sleep(for: .milliseconds(1000)); w.open(vc: self)
+                while !w.isOpen && CACurrentMediaTime() - t < 60 { try? await Task.sleep(for: .milliseconds(20)) }
+                say("over freeze \(f) open=\(w.isOpen) after \(CACurrentMediaTime() - t) stop \(gap) music=\(m.isOpen)")
+                try? await Task.sleep(for: .seconds(4)); w.close(); try? await Task.sleep(for: .seconds(2)); say("closed \(!w.isOpen)"); return
+            }
             try? "go".write(toFile: "/tmp/moon/go.txt", atomically: true, encoding: .utf8)
             for round in 0..<2 {
                 let t = CACurrentMediaTime(); gap = 0; watching = true

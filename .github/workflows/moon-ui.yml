@@ -35,12 +35,12 @@ jobs:
           xcrun simctl ui $D appearance dark
           xcrun simctl install $D dd/Build/Products/Debug-iphonesimulator/Moon.app
           xcrun simctl privacy $D grant location test.moon.ui; xcrun simctl location $D set 35.6840,139.7745
-          for c in "tadori" "watch"; do n=$(echo $c | tr ' ' -)
+          for c in "tadori" "over watch" "over drive"; do n=$(echo $c | tr ' ' -)
             /bin/rm /tmp/moon/go.txt 2>/dev/null || true; xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES slow $c > /dev/null
             for i in $(seq 1 80); do [ -f /tmp/moon/go.txt ] && break; sleep 1; done
             for i in $(seq -w 1 24); do xcrun simctl io $D screenshot /tmp/moon/$n-$i.png > /dev/null 2>&1; sleep 1; done; echo "TEST slow $c"; { sed 's/^/TEST /' /tmp/moon/log-*.txt || true; }; for l in /tmp/moon/log-*.txt; do : > $l; done || true
           done
-          for c in "tadori" "watch"; do
+          for c in "tadori" "over watch" "over drive"; do
             xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES $c > /dev/null; sleep 34; echo "TEST fast $c"; { sed 's/^/TEST /' /tmp/moon/log-*.txt || true; }; for l in /tmp/moon/log-*.txt; do : > $l; done || true
           done
           for f in /tmp/moon/*.png; do sips --resampleWidth 260 -s format jpeg -s formatOptions 60 $f --out ${f%.png}.jpg > /dev/null; done
