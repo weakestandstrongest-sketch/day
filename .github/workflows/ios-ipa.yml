@@ -38,24 +38,28 @@ permissions:
 env:
   # llama.cpp の版（Gemma 4・Qwen3.5・LFM3・Bonsai 2 の Q2_0 に対応している版）
   LLAMA_CPP_REF: v0.9.0
+  LLAMA_CPP_SHA: cd959bae99ff4bed22bef2604f45241c09bbb8c8 # 同じ版の名前で、中身が差し替えられていないか確かめる
 
 jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       # まいにち（AI）も一緒に入れる（ひび手帳は ../hibi2/ を開くので、アプリの中の hibi2/ に置く）
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           repository: weakestandstrongest-sketch/hibi2
           path: hibi2-src
 
       # まいにち の AI をアプリの中で動かす llama.cpp（GGUF のモデル用）。作るのに数分かかるので、同じ版ならキャッシュを使う
       - name: llama.cpp for iOS (cache)
         id: llama-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: native/hibi-llm/ios/llama.xcframework
           key: llama-xcframework-${{ env.LLAMA_CPP_REF }}-ios-device-v1
@@ -66,6 +70,7 @@ jobs:
           set -euo pipefail
           git clone -q --depth 1 --branch "$LLAMA_CPP_REF" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"
           cd "$RUNNER_TEMP/llama.cpp"
+          test "$(git rev-parse HEAD)" = "$LLAMA_CPP_SHA"
           ./build-xcframework.sh ios-device
           mkdir -p "$GITHUB_WORKSPACE/native/hibi-llm/ios"
           rm -rf "$GITHUB_WORKSPACE/native/hibi-llm/ios/llama.xcframework"
@@ -79,19 +84,20 @@ jobs:
       # yoi を開くときの動きの描画（MoonOpen.swift の中のシェーダー）は、アプリの中で組み立てるので、ここで先に確かめて絵にする
       - name: Check the yoi opening shader
         run: swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift moon-frames
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: moon-frames
           path: moon-frames
           retention-days: 7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
 
       - name: Install
-        run: npm install
+        # lock ファイルのとおりの部品だけを入れる（勝手に新しくならない）
+        run: npm ci --ignore-scripts
 
       - name: Build www/
         env:
@@ -189,7 +195,7 @@ jobs:
           unzip -l hibi-unsigned.ipa | grep ' Payload/App.app/' | head -5
           ls -lh hibi-unsigned.ipa
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: hibi-unsigned-ipa
           path: hibi-unsigned.ipa

@@ -294,6 +294,7 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Se
             let part = dest.appendingPathExtension("part")
             try? FileManager.default.removeItem(at: part)
             try FileManager.default.moveItem(at: location, to: part)
+            guard ModelPins.check(part, url.lastPathComponent) else { try? FileManager.default.removeItem(at: part); return finish(ModelPins.broken) }
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: part, to: dest)
             finish(nil)

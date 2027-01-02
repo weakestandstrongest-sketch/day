@@ -131,7 +131,7 @@ final class LocalAI {
 
     func download(_ model: LocalModel) {
         guard model.kind == .gguf, downloaders[model.id] == nil, !downloaded.contains(model.id) else { return }
-        guard let url = URL(string: model.url), url.scheme == "https", url.host == "huggingface.co" else {
+        guard let url = URL(string: model.url).flatMap(ModelPins.url) else {
             downloadErrors[model.id] = "ダウンロード先が正しくありません"
             return
         }

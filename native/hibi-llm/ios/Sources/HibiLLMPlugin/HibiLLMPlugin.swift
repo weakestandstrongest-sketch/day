@@ -123,7 +123,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - download
 
     @objc func download(_ call: CAPPluginCall) {
-        guard let urlStr = call.getString("url"), let url = URL(string: urlStr), url.scheme == "https", url.host == "huggingface.co" else {
+        guard let urlStr = call.getString("url"), let url = URL(string: urlStr).flatMap(ModelPins.url), url.lastPathComponent == call.getString("file") else {
             return call.reject("ダウンロード先が正しくありません")
         }
         fetch(url, call.getString("file") ?? "") { err, code in if let err { call.reject(err, code) } else { call.resolve(["ok": true]) } }
@@ -131,6 +131,7 @@ public class HibiLLMPlugin: CAPPlugin, CAPBridgedPlugin {
     /// ミュージックからも頼めるように（画面の部品は1つだけ）
     static weak var live: HibiLLMPlugin?
     func fetch(_ url: URL, _ name: String, _ end: @escaping (String?, String?) -> Void) {
+        guard let url = ModelPins.url(url), url.lastPathComponent == name else { return end("ダウンロード先が正しくありません", nil) }
         let dest: URL
         do { dest = try Self.fileURL(name) } catch { return end(error.localizedDescription, nil) }
         if FileManager.default.fileExists(atPath: dest.path) { return end(nil, nil) }
@@ -367,6 +368,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
             let part = dest.appendingPathExtension("part")
             try? FileManager.default.removeItem(at: part)
             try FileManager.default.moveItem(at: location, to: part)
+            guard ModelPins.check(part, url.lastPathComponent) else { try? FileManager.default.removeItem(at: part); return finish(ModelPins.broken) }
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: part, to: dest)
             finish(nil)

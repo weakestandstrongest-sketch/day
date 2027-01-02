@@ -44,7 +44,9 @@ final class ExtensionEngine: NSObject, WKWebExtensionControllerDelegate {
         context.uniqueIdentifier = host
         context.baseURL = URL(string: "\(Self.scheme)://\(host)/")!
         context.hasAccessToPrivateData = item.allowPrivate
+        #if DEBUG
         context.isInspectable = true
+        #endif
         // 入れるときに確かめたものは、まとめて許可する
         for p in ext.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: p) }
         for m in ext.allRequestedMatchPatterns { context.setPermissionStatus(.grantedExplicitly, for: m) }

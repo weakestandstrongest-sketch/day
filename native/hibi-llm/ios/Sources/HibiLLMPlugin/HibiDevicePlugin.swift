@@ -81,9 +81,24 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "brightness", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readCode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitRestore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cover", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "songJSON", returnType: CAPPluginReturnPromise),
     ]
 
+    /// ロックを使っているか（使っていれば、アプリの切り替え画面に中身を写さない）
+    @objc func cover(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiCover.on = on }; call.resolve() }
+    }
+    @objc func songJSON(_ call: CAPPluginCall) {
+        let u = call.getString("url") ?? ""
+        Task { do { call.resolve(["text": try await HibiSongs.get(u)]) } catch { call.reject("つながりませんでした") } }
+    }
+
     override public func load() {
+        // いちばん先に：iPhone の機能を呼べるのを、本体のページだけにする（ページを読み込む前）
+        if Thread.isMainThread { MainActor.assumeIsolated { HibiGuard.install(bridge?.webView); HibiCover.start() } }
+        else { DispatchQueue.main.sync { MainActor.assumeIsolated { HibiGuard.install(self.bridge?.webView); HibiCover.start() } } }
         // the app may have been started in the background by a visit: keep recording
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
@@ -495,7 +510,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// お会計：ほかのアプリを開く { urls: 呼び名（URLスキーム）, bundles: アプリの番号, store: App Store のページ } → { ok, how }。上から順に試す
     @objc func openApp(_ call: CAPPluginCall) {
         let urls = (call.getArray("urls") ?? []).compactMap { $0 as? String }.compactMap { URL(string: $0) }.filter { !["javascript", "data", "file", "blob", "about"].contains($0.scheme?.lowercased() ?? "about") }
-        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }
+        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }.flatMap { ["https", "itms-apps"].contains($0.scheme ?? "") && $0.host == "apps.apple.com" ? $0 : nil }
         DispatchQueue.main.async {
             func last() {
                 for b in bundles where HibiDevicePlugin.launch(b) { return call.resolve(["ok": true, "how": "bundle"]) }

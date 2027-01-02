@@ -1,0 +1,30 @@
+# 安全の点検：鍵の入れ忘れ・部品の決め打ち・アプリのページの CSP・使っている部品の弱点
+name: Security check
+on:
+  push:
+    branches: [main, claude/keyboard]
+  schedule:
+    - cron: '23 20 * * 0' # 毎週月曜の朝（日本時間 5:23）。部品の弱点は、あとから見つかることがある
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: node scripts/security-check.mjs
+      - run: npm run build
+      - run: node --test scripts/csp.test.mjs
+      - run: npm audit --omit=dev --audit-level=low
+      - run: npm audit --audit-level=high
