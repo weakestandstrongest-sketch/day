@@ -1,5 +1,5 @@
 /// ミュージック・Fire・tadori を開くときの、粒の形。土台（粒のもと・写し・時間）は MoonOpen と同じで、ここは描き方だけ。
-/// 1 ミュージック：レコード → 渦まく銀河（光の輪が走る） → 星の線 → 花
+/// 1 ミュージック：レコード → 渦まく銀河 → 星の線 → 花
 /// 2 Fire：線香花火。最後に玉が落ちて、はねた光が画面になる
 /// 3 tadori：方位磁石。針がゆれて北で止まり、広がって地図になる
 enum GrainShapes {
@@ -12,11 +12,10 @@ enum GrainShapes {
     static float ee(float a, float b, float t) { t = clamp((t - a) / (b - a), 0., 1.); return t * t * t * (t * (t * 6. - 15.) + 10.); }
     static float ss(float a, float b, float t) { return smoothstep(a, b, t); }
     static float md(float a, float b) { return a - b * floor(a / b); }
-    static float sq(float a) { return a * a; }
     static float h1(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     static float2 rot(float2 v, float a) { float c = cos(a), n = sin(a); return float2(v.x * c - v.y * n, v.x * n + v.y * c); }
     constant float PI = 3.14159, TAU = 6.2832;
-    constant float HOLD = .2;  // レコードの形のまま、とどまる長さ
+    constant float HOLD = .1;  // レコードの形のまま、とどまる長さ
     constant float MORE = .62; // ミュージックは場面が多いぶん、終わりがおそい
     static float held(float t) { return t < .6 ? t : max(.6, t - HOLD); }
 
@@ -26,8 +25,6 @@ enum GrainShapes {
       float3 n = float3(.010, .011, .014); float l = length(q - C);
       if (music) {
         n += float3(1., .98, .95) * (exp(-l / 55.) * .55 + exp(-l / 210.) * .16) * ee(1.30, 1.52, T) * exp(-max(0., T - 1.52) * 6.); // トンネルの出口
-        float beat[5] = { .60, .77, .94, 1.78, 1.98 };
-        for (int k = 0; k < 5; k++) { float b = T - beat[k]; if (b > 0.) n += float3(.95, .97, 1.) * (exp(-l / 120.) * .22 + .16 * exp(-abs(l - b * 620.) / 34.)) * exp(-b * 7.); }
         n += float3(.95, .96, 1.) * exp(-length((q - C - float2(0., 10.)) * float2(1., 1.4)) / 85.) * .30 * ee(.62, .95, T) * (1. - ee(1.02, 1.3, T)); // 銀河のまんなか
       }
       float al = 1. - ee(1.62 + more, 2.1 + more, T);
@@ -52,15 +49,13 @@ enum GrainShapes {
       float tw = arm + log(rg / 14.) * 2.3 + (s.w - .5) * (s.z - .5) * 5.2 + (fract(s.w * 7.) - .5) * .5 + t * (1.2 + 70. / (rg + 40.));
       float3 G = float3(cos(tw) * rg, sin(tw) * rg, (s.y - .5) * 90. * exp(-rg / 60.) + 18. * sin(rg * .05 - t * 9.));
       if (s.y < .16) { float rc = 46. * s.x * s.x + 3.; G = float3(cos(ang) * rc, sin(ang) * rc, (s.z - .5) * rc * 1.2); }
-      D1 = mix(D1, G, lo); b1 = mix(b1, s.y < .16 ? .75 : .30 + .9 * pow(s.z, 5.), lo) * .6;
-      for (int q = 0; q < 3; q++) { float o = t - .66 - float(q) * .16, pu = step(0., o) * exp(-sq((mix(r0, rg, lo) - o * 760.) / 20.)); b1 += 1.5 * pu; D1.z += pu * 30.; } // 走る光の輪
+      D1 = mix(D1, G, lo); b1 = mix(b1, s.y < .16 ? .75 : .30 + .9 * pow(s.z, 5.), lo);
       float til = mix(mix(1.05, .84, ee(.4, .85, tr)), .80, lo); D1.yz = rot(D1.yz, til); D1.y += wo * 26. * cos(1.5708 - til);
       // まんなかへ吸いこまれ、星が線になって流れる
       float n = floor(f * 230.), n1 = fract(sin(n * 12.9) * 4375.5), n2 = fract(sin(n * 78.2) * 2341.7), n3 = fract(sin(n * 37.7) * 937.5);
       float fl = max(0., t - .96) * 2300., rr = 52. + n2 * 260., Z = -1700. + md(n3 * 2100. + fl * (1. + .3 * n1), 2100.), aa = n1 * TAU + Z * .0006 + t * .5; Z -= s.x * mix(40., 260., ee(1.05, 1.4, t));
       float3 D2 = float3(cos(aa) * rr + (s.y - .5) * 1.6, sin(aa) * rr + (s.z - .5) * 1.6, Z); float b2 = (.25 + 1.1 * (1. - s.x)) * ss(-1700., -700., Z) * (1. - ss(260., 400., Z));
       if (rb) { float k = floor(ii * 5.), c = s.x * TAU * 1.5 + k * 1.2566 + t * 5.; D2 = float3(cos(c) * (20. + s.x * 40.), sin(c) * (20. + s.x * 40.), -1300. + s.x * 500.); b2 = .8 * (1. - s.x); }
-      float Zp = 300. - md((t - 1.05) * 3900., 1300.); b2 = b2 * .38 + b2 * 2.6 * exp(-sq((Z - Zp) / 95.)); // 光の帯
       D2.xy += float2(sin(Z * .0032 + t * 2.), cos(Z * .0027 + t * 1.5)) * float2(-Z * .09, -Z * .06);
       // 何重もの花びらが開く
       float kk = rb ? 5. : floor(ii * 5.), np = 5. + kk, op = ee(1.44 + kk * .03, 1.88 + kk * .03, t), bt = 1. + .07 * sin(t * 19. - kk * .8), pe = pow(abs(cos(ang * np * .5)), .55);
@@ -68,7 +63,6 @@ enum GrainShapes {
       float3 D3 = float3(cos(ang + 3.) * r3, sin(ang + 3.) * r3, 0.); D3.xy = rot(D3.xy, kk * .52 + t * .55 + (1. - op) * 2.5 * q3);
       D3.z = (1. - op) * q3 * 130. + (6. - kk) * 13. + q3 * q3 * 34. * (1. - .06 * kk); D3.yz = rot(D3.yz, mix(.95, .16, ee(1.6, 2.05, t)));
       float b3 = (eg ? .80 : .10 + .34 * pow(abs(cos(ang * np * 3.5)), 10.)) * (.75 + .35 * sin(t * 19. - kk * .8));
-      b3 = b3 * .42 + 1.5 * (eg ? 1. : .4) * (exp(-sq((r3 - (t - 1.78) * 560.) / 16.)) * step(1.78, t) + exp(-sq((r3 - (t - 1.98) * 560.) / 16.)) * step(1.98, t));
       float en = ee(1.98, 2.45, t); D3.xy *= 1. + en * 1.5; D3.z += en * (6. - kk) * 22.;
       float o1 = ee(.98 + s.w * .04, 1.26 + s.w * .04, t), o2 = ee(1.40 + s.x * .08, 1.72 + s.x * .08, t);
       Spot o; o.at = mix(mix(D1, D2, o1), D3, o2); o.br = mix(mix(b1, b2, o1), b3, o2); o.J = ee(2.04 + kk * .02 + s.x * .06, 2.46 + kk * .02 + s.x * .08, t); o.mx = g1; o.spin = 5.; return o;

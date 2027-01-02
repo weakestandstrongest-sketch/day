@@ -15,13 +15,13 @@ final class MoonOpen: MTKView, MTKViewDelegate, OpenShow {
     enum Kind: Int { case moon, music, fire, tadori }
     private let kind: Kind
     /// 動きの長さ（秒）
-    static func length(_ k: Kind) -> Float { k == .moon ? 1.98 : k == .music ? 2.98 : 2.16 }
+    static func length(_ k: Kind) -> Float { k == .moon ? 1.98 : k == .music ? 2.88 : 2.16 }
     /// この時には、まわりが夜でおおわれている（下に本物の画面を出してよい）
     private static let dark: Float = 0.52
     /// 組み上げる画面を写す時（ウェブの画面は、地図などが出るのを少し待つ）
     private var look: Float { web != nil ? 0.86 : kind == .music ? 1.2 : 0.64 }
     /// 粒が画面へ降りはじめる時。このあとに行き先を替えると、とんで見える
-    private var fixedAt: Float { switch kind { case .moon: 1.1; case .music: 2.2; case .fire: 1.32; case .tadori: 1.18 } }
+    private var fixedAt: Float { switch kind { case .moon: 1.1; case .music: 2.1; case .fire: 1.32; case .tadori: 1.18 } }
     nonisolated static let count = 15000
 
     private struct Gear { let queue: MTLCommandQueue; let moon: (sky: MTLRenderPipelineState, dots: MTLRenderPipelineState), shapes: (sky: MTLRenderPipelineState, dots: MTLRenderPipelineState); let fixed: MTLBuffer }
