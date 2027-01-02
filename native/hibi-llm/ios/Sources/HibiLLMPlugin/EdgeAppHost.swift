@@ -252,10 +252,17 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
 
     /// 長く使っていないもの（low：iPhone のメモリが足りないときは、しまってあるもの全部）を終わらせる
     static func sweep(low: Bool = false) {
-        for h in all where h.host != nil && !h.isOpen && !h.moving && !(h.busy?() ?? false) {
+        for h in all where h.host != nil && !h.isOpen && !h.moving {
             guard let rest = h.restful, let at = h.hiddenAt, low || Date().timeIntervalSince(at) >= rest - 1 else { continue }
+            if h.busy?() ?? false { later(); continue } // 使っている最中：終わったころに、もう一度見る
             Task { await h.quit() }
         }
+    }
+    private static var waitingSweep = false
+    private static func later() {
+        guard !waitingSweep else { return }
+        waitingSweep = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { waitingSweep = false; sweep() }
     }
 
     /// アイコンの大きさ・場所まで縮める
@@ -540,6 +547,7 @@ enum EdgeApps {
         h.name = "watch"; h.dark = true
         h.back = { WaHost.goBack() }
         h.onQuit = { WaHost.quit() }
+        h.busy = { WaHost.model?.watching ?? false } // 小窓で見ているあいだは、片づけない
         h.restful = 600
         h.onChange = { open in
             MuHost.stage(!open && music.isOpen)
