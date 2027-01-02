@@ -17,7 +17,7 @@ jobs:
           mkdir -p W/src W/tests /tmp/mu; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit W/src/Orbit; cp -R $P/Music W/src/Music; cp -R $P/Watch W/src/Watch; cp -R $P/Sky W/src/Sky; cp $P/EdgeAppHost.swift $P/EdgeWebController.swift $P/HibiTabBar.swift $P/LensTabBar.swift $P/HibiAssist.swift $P/HibiNav.swift $P/{MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/
           python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift
           python3 scripts/watch-test/fixture.py W/src/Watch/WaModel.swift
-          sed -i '' 's|Float(min(1.0 / 30, now - last))|Float(min(0.5, now - last)) * 0.07|' W/src/MoonOpen.swift; grep -c '0.07' W/src/MoonOpen.swift
+          sed -i '' 's|Float(min(1.0 / 30, now - last))|Float(min(0.5, now - last)) * 0.07|' W/src/MoonOpen.swift; grep -c '0.07' W/src/MoonOpen.swift; sed -i '' -E 's/(private|fileprivate) ((static|weak) )+var yoi/static weak var yoi/' W/src/EdgeAppHost.swift; grep -n 'var yoi' W/src/EdgeAppHost.swift
           sed -i '' 's/Button { Haptic.tap(); model.channel(channelID, item.by, item.byArt) }/Button { mark("face action " + channelID); Haptic.tap(); mark("haptic done"); model.channel(channelID, item.by, item.byArt); mark("go done") }/' W/src/Watch/WaPlayer.swift; grep -c 'face action' W/src/Watch/WaPlayer.swift
           cp scripts/watch-test/App.swift scripts/watch-test/Stubs.swift W/src/; cp scripts/watch-test/UITests.swift W/tests/; cp scripts/watch-test/project.yml W/
           cd W; xcodegen -q

@@ -172,9 +172,15 @@ extension MuUITests {
 }
 extension MuUITests {
     func testBar() {
-        app.launchArguments = ["yoi"]; app.launch(); sleep(30)
-        func at(_ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: y)).tap() }
-        at(300); sleep(3); shot("home"); at(app.frame.height - 75); sleep(4); shot("bar")
-        app.typeText("/"); sleep(2); shot("bar-slash"); say("bar alive=\(app.state == .runningForeground)")
+        let fm = FileManager.default
+        for (n, a) in [["yoi", "parts"], ["yoi", "parts", "white"]].enumerated() {
+            try? fm.removeItem(atPath: "/tmp/mu/go.txt"); try? fm.removeItem(atPath: "/tmp/mu/up.txt")
+            app.launchArguments = a; app.launch()
+            for _ in 0..<160 where !fm.fileExists(atPath: "/tmp/mu/go.txt") { usleep(300_000) }
+            if n == 0 { sleep(17); for i in 0..<12 { shot("fly-\(String(format: "%02d", i))"); usleep(500_000) } }
+            for _ in 0..<200 where !fm.fileExists(atPath: "/tmp/mu/up.txt") { usleep(300_000) }
+            for i in 0..<14 { shot("part\(n)-\(String(format: "%02d", i))"); sleep(2) }
+            say("parts alive=\(app.state == .runningForeground)"); app.terminate()
+        }
     }
 }
