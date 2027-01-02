@@ -35,10 +35,10 @@ jobs:
           for c in "music bare" "watch" "drive" "drive light" "tadori"; do n=$(echo $c | tr ' ' -)
             /bin/rm /tmp/moon/go.txt 2>/dev/null || true; xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES slow $c > /dev/null
             for i in $(seq 1 80); do [ -f /tmp/moon/go.txt ] && break; sleep 1; done
-            for i in $(seq -w 1 24); do xcrun simctl io $D screenshot /tmp/moon/$n-$i.png > /dev/null 2>&1; sleep 1; done; echo "TEST slow $c"; sed 's/^/TEST /' /tmp/moon/log-*.txt; for l in /tmp/moon/log-*.txt; do : > $l; done
+            for i in $(seq -w 1 24); do xcrun simctl io $D screenshot /tmp/moon/$n-$i.png > /dev/null 2>&1; sleep 1; done; echo "TEST slow $c"; { sed 's/^/TEST /' /tmp/moon/log-*.txt || true; }; for l in /tmp/moon/log-*.txt; do : > $l; done || true
           done
           for c in "music bare" "watch" "drive" "music quick bare" "tadori"; do
-            xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES $c > /dev/null; sleep 34; echo "TEST fast $c"; sed 's/^/TEST /' /tmp/moon/log-*.txt; for l in /tmp/moon/log-*.txt; do : > $l; done
+            xcrun simctl launch --terminate-running-process $D test.moon.ui -hibi.drive.notiles YES $c > /dev/null; sleep 34; echo "TEST fast $c"; { sed 's/^/TEST /' /tmp/moon/log-*.txt || true; }; for l in /tmp/moon/log-*.txt; do : > $l; done || true
           done
           for f in /tmp/moon/*.png; do sips --resampleWidth 260 -s format jpeg -s formatOptions 60 $f --out ${f%.png}.jpg > /dev/null; done
           for f in ~/Library/Logs/DiagnosticReports/Moon*.ips; do [ -f "$f" ] && grep -E '"symbol"|termination|"reason"' "$f" | head -20 | sed 's/^/TEST CRASH /'; done || true
