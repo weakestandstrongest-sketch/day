@@ -1,0 +1,19 @@
+name: MuUI
+options: { deploymentTarget: { iOS: "17.0" } }
+settings: { base: { SWIFT_VERSION: "5.0", CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", TARGETED_DEVICE_FAMILY: "1" } }
+targets:
+  MuUI:
+    type: application
+    platform: iOS
+    sources: [src]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.mu.ui, INFOPLIST_KEY_UILaunchScreen_Generation: "YES", INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES" } }
+  MuUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [tests]
+    dependencies: [{ target: MuUI }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: test.mu.uitests } }
+schemes:
+  MuUI:
+    build: { targets: { MuUI: all, MuUITests: [test] } }
+    test: { targets: [MuUITests] }

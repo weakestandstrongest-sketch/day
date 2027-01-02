@@ -1,0 +1,31 @@
+name: Fire pip test
+on: { push: { branches: [claude/pip-test] } }
+concurrency: { group: piptest, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  ui:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - name: Build
+        run: |
+          set -euo pipefail
+          which xcodegen || brew install -q xcodegen
+          mkdir -p W/src /tmp/pip; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; for d in Orbit Music Watch Sky; do cp -R $P/$d W/src/$d; done; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,DriveHost,DriveMusic,DriveSight}.swift W/src/
+          python3 scripts/watch-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; python3 scripts/pip-test/more.py W/src/Watch/WaModel.swift
+          cp scripts/pip-test/App.swift scripts/watch-test/Stubs.swift W/src/; cp scripts/pip-test/project.yml W/; cd W; xcodegen -q
+          D=$(xcrun simctl list devices available | grep -E 'iPhone Air|iPhone 17' | head -1 | grep -oE '[0-9A-F-]{36}'); echo "D=$D" >> $GITHUB_ENV; xcrun simctl boot $D || true
+          xcodebuild build -project MuUI.xcodeproj -scheme MuUI -destination "id=$D" -derivedDataPath dd SWIFT_COMPILATION_MODE=wholemodule > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
+      - name: Run
+        run: |
+          cd W; xcrun simctl bootstatus $D -b > /dev/null; sleep 20; xcrun simctl install $D "$(find dd/Build/Products -name MuUI.app | head -1)"
+          for s in one two three four; do
+            echo "== $s" >> /tmp/pip/log.txt; n=$(grep -c 'KILL ME' /tmp/pip/log.txt || true); k=$(grep -c SHOT /tmp/pip/log.txt || true); PID=$(xcrun simctl launch $D test.mu.ui $s | awk '{print $2}')
+            for i in $(seq 1 90); do sleep 1; c=$(grep -c SHOT /tmp/pip/log.txt || true); [ "$c" -gt "$k" ] && { k=$c; xcrun simctl io $D screenshot /tmp/pip/$s.png >/dev/null 2>&1; }; [ "$(grep -c 'KILL ME' /tmp/pip/log.txt || true)" -gt "$n" ] && break; done
+            sleep 1; kill -9 $PID || echo "DEAD $s" >> /tmp/pip/log.txt; sleep 2
+          done
+          sed 's/^/TEST /' /tmp/pip/log.txt
+          for f in /tmp/pip/*.png; do sips -s format jpeg -s formatOptions 60 --resampleWidth 420 "$f" --out s.jpg >/dev/null; echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done
+          ! grep -qE 'FAIL|DEAD' /tmp/pip/log.txt
