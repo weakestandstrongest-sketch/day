@@ -58,10 +58,10 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private var moving = false
     /// 閉じている途中（もう一度開くと、そこから開き直す）
     private var closing = false
-    /// 開くときに流す動き。moon：ほどけて、組み上がる（MoonOpen。yoi・ミュージック・Fire）／road：道がのびる（RoadOpen。michi）
-    enum Show { case none, moon, road }
+    /// 開くときに流す動き。grains：ほどけて、形になって、組み上がる（MoonOpen。yoi は月、ミュージックはレコード、Fire は線香花火）／road：道がのびる（RoadOpen。michi）
+    enum Show: Equatable { case none, grains(MoonOpen.Kind), road }
     var show = Show.none
-    private var canShow: Bool { show == .moon ? MoonOpen.ready : show == .road && RoadOpen.ready }
+    private var canShow: Bool { switch show { case .none: false; case .grains: MoonOpen.ready; case .road: RoadOpen.ready } }
     /// いま流しているもの
     private weak var playing: (any OpenShow)?
     /// 動きの番号。途中で向きが変わったら、前の動きの片づけをしない
@@ -142,7 +142,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         let home = grand ? MoonOpen.Shot(root, foot: HibiNav.shared.tall) : nil // 出す前に、いまの画面を写しておく
         prepareToShow(v, in: root, grand: grand)
         closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0 // アイコンから開いたもの・3つのボタンがあるときは、端のスワイプでは閉じない
-        if grand, show == .moon, rise(v, in: root, home: home) { return }
+        if grand, case .grains(let kind) = show, rise(kind, v, in: root, home: home) { return }
         if !moving, let m = mover {
             let b = root.bounds
             if icon == nil { icon = b.insetBy(dx: b.width * 0.04, dy: b.height * 0.04) }
@@ -203,11 +203,11 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// 夜空と粒の下に本物の画面を用意しておき、粒が組み上がったら見せる。動かさないので、写真は使わない（バーもはじめから出しておき、いっしょに組み上げる）
-    private func rise(_ v: UIView, in root: UIView, home: MoonOpen.Shot?) -> Bool {
+    private func rise(_ kind: MoonOpen.Kind, _ v: UIView, in root: UIView, home: MoonOpen.Shot?) -> Bool {
         let b = root.bounds, from = icon ?? CGRect(x: b.midX - 30, y: b.height * 0.86, width: 60, height: 60)
         turn += 1
         let mine = turn
-        guard let sky = MoonOpen(frame: b, icon: from, home: home, page: v, foot: HibiNav.shared.tall, onDark: { [weak self, weak v] in
+        guard let sky = MoonOpen(kind, frame: b, icon: from, home: home, page: v, foot: HibiNav.shared.tall, onDark: { [weak self, weak v] in
             guard let self, self.turn == mine, let v else { return }
             v.alpha = 1
         }, onEnd: { [weak self, weak v] in
@@ -578,7 +578,7 @@ enum EdgeApps {
             return false
         }
         host.onQuit = { model?.tabs.shut(); model = nil; yoi = nil; hosting = nil }
-        host.show = .moon
+        host.show = .grains(.moon)
         return host
     }()
 
@@ -586,7 +586,7 @@ enum EdgeApps {
     static let music: EdgeAppHost = {
         let h = EdgeAppHost { MuHost.make() }
         h.onShow = { MuHost.stage(true) }
-        h.name = "music"; h.dark = true; h.show = .moon
+        h.name = "music"; h.dark = true; h.show = .grains(.music)
         h.back = { MuHost.back?() ?? false }
         h.onQuit = { MuHost.quit() }
         h.busy = { MuHost.playing }
@@ -596,7 +596,7 @@ enum EdgeApps {
     /// 動画（Watch/）
     static let watch: EdgeAppHost = {
         let h = EdgeAppHost { WaHost.make() }
-        h.name = "watch"; h.dark = true; h.show = .moon
+        h.name = "watch"; h.dark = true; h.show = .grains(.fire)
         h.back = { WaHost.goBack() }
         h.onQuit = { WaHost.quit() }
         h.busy = { WaHost.model?.watching ?? false } // 小窓で見ているあいだは、片づけない

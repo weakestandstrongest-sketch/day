@@ -8,12 +8,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Shader
-        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader native/hibi-llm/ios/Sources/HibiLLMPlugin/RoadOpen.swift
+        run: mkdir -p /tmp/moon && swift scripts/check-moon.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/MoonOpen.swift /tmp/moon/shader native/hibi-llm/ios/Sources/HibiLLMPlugin/RoadOpen.swift native/hibi-llm/ios/Sources/HibiLLMPlugin/GrainShapes.swift
+      - name: Shader frames
+        run: |
+          cd /tmp/moon/shader; for f in *.png; do sips --resampleWidth 180 -s format jpeg -s formatOptions 60 $f --out ${f%.png}.jpg > /dev/null; echo "IMG shader-${f%.png} BEGIN"; base64 -i ${f%.png}.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"; done
       - name: Build
         run: |
           set -euo pipefail
           which xcodegen || brew install -q xcodegen
-          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch $P/Sky W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,RoadOpen,ModelPins,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
+          mkdir -p W/src; P=native/hibi-llm/ios/Sources/HibiLLMPlugin; cp -R $P/Orbit $P/Music $P/Watch $P/Sky W/src/; cp $P/{EdgeAppHost,EdgeWebController,HibiTabBar,LensTabBar,HibiAssist,HibiNav,MoonOpen,GrainShapes,RoadOpen,ModelPins,DriveHost,DriveMusic,DriveSight}.swift W/src/; mkdir -p W/public/beauty/vendor; cp -R drive W/public/; cp scripts/moon-test/see*.jpg W/public/; cp -R beauty/vendor/three W/public/beauty/vendor/
           python3 scripts/moon-test/stub.py W/src/Orbit/LocalAI/LlamaEngine.swift; sed -i '' 's/private static weak var yoi/static weak var yoi/' W/src/EdgeAppHost.swift; cat scripts/moon-test/hooks.swift >> W/src/DriveHost.swift; sed -i '' -E 's/private (let map |let tune |func openTune|var tuneBox)/\1/' W/src/DriveHost.swift
           sed -i '' -E 's/Float\(min\(1.0 \/ 30, now - last\)\)/Float(min(1.0 \/ 30, now - last)) * slowK/; s/grow.duration = 0.5/grow.duration = 0.5 \/ Double(slowK)/' W/src/MoonOpen.swift W/src/RoadOpen.swift; grep -c slowK W/src/MoonOpen.swift W/src/RoadOpen.swift; sed -i '' 's/private static let storeKey/static let storeKey/' W/src/DriveHost.swift
           mkdir -p W/tests; cp scripts/moon-test/ui/*.swift W/tests/; cp scripts/moon-test/App.swift scripts/moon-test/Stubs.swift W/src/; cp scripts/moon-test/project.yml W/

@@ -8972,7 +8972,7 @@ async function hmLaunch(k, o = {}) {
     if (pl) { const q = pl.el, f = q.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 40, fill: 'both' }); pl = null; hmAnimEnd(f).then(() => q.remove()); }
   } finally { if (pl) pl.el.remove(); hmMoving--; nbSync(); glNow(); hmNavSync(); }
 }
-// tadori：いまの画面が光の粒にほどけて、地図の画面に組み上がる（MoonOpen.swift）。使えないときは false（いつもの開き方）
+// tadori：いまの画面が光の粒にほどけて方位磁石になり、地図の画面に組み上がる（MoonOpen.swift・GrainShapes.swift）。使えないときは false（いつもの開き方）
 async function hmRise(k, r) {
   const D = NATIVE && DEVP(), p = HM_PANES[k]; if (!D || !D.moonRise || matchMedia('(prefers-reduced-motion:reduce)').matches) return false;
   const late = (q, ms) => Promise.race([q.catch(() => null), new Promise(z => setTimeout(() => z(null), ms))]);
@@ -15408,10 +15408,15 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v365';
+const APP_VER = 'hibi-v366';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.42.2';
+const HIBI_VERSION = '3.43.0';
 const HIBI_CHANGES = [
+  'ミュージック：開くときの動きを作りました。いまの画面が白い粒にほどけて回るレコードになり、溝がほどけて渦まく銀河へ、星の線を通りぬけると花が開いて、再生画面になります（触ると、すぐ開きます）',
+  'Fire：開くとき、白い粒が線香花火になります。ぱちぱちと火花が散って、落ちた玉の光が画面になります',
+  'tadori：開くとき、白い粒が方位磁石になります。針がゆれて北で止まり、広がって地図になります',
+  'michi：開くときの動きを作りました。オレンジの道が先へのびて街が立ち上がり、矢印が走って、上から見た地図になります。昼・夜は michi の見た目に合わせます',
+  'ショートカットで開いたとき、左からすべって出てくるのをやめました',
   'Fire：動画を小窓で見ている途中に、Fire が自動で片づけられて小窓が閉じることがあったのを直しました',
   'Fire：見ている途中でアプリごと終わってしまったときは、次に開くと、その動画の続きの画面から始まります。自分で止めた・閉じた・見終わった動画には戻りません（iPhoneのアプリ版）',
   '安全：中で開いた外のサイトから、位置・写真・アラームなど iPhone の機能を使えないようにしました。アプリの画面に外のプログラムが混ざっても動きません',

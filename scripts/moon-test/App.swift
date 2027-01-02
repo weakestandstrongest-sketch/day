@@ -3,7 +3,7 @@ import MapKit
 import WebKit
 
 let opts = ProcessInfo.processInfo.arguments
-let slowK: Float = opts.contains("slow") ? 0.07 : 1
+let slowK: Float = opts.contains("slow") ? 0.09 : 1
 @main final class Delegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
