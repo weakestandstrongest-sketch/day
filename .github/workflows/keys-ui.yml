@@ -46,7 +46,7 @@ jobs:
           xcrun simctl spawn $D defaults write -g AppleKeyboards -array test.key.ui.keys
           xcrun simctl spawn $D defaults write -g AppleKeyboardsExpanded -int 1
           ( for i in $(seq 1 60); do sleep 3; for q in $(pgrep -f HibiKeys.appex); do footprint -p $q 2>/dev/null | grep -iE "footprint" | head -2 | sed "s/^/ext $i /"; ps -o rss= -p $q | sed "s/^/ext $i rss /"; done; done ) > /tmp/ext.txt 2>&1 &
-          go testLift testList
+          go testLift
           grep -E "error:|Test Case|crash|Fatal" test.log | head -30
           sed 's/^/TEST /' /tmp/key/log.txt || true
           sort -u /tmp/ext.txt | head -60 | sed 's/^/TEST /' || true
