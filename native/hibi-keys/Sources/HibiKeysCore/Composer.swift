@@ -243,7 +243,7 @@ public final class Composer {
         if !o.contains(Pick(s.text)) { o.insert(Pick(s.text, s.from), at: 0) }
         // 増やすにした言葉は、いちばん先に
         if let l = habit.lift?.last(where: { $0.up && $0.kana == s.kana }) { if let j = o.firstIndex(of: Pick(l.text)) { o.insert(o.remove(at: j), at: 0) } else { o.insert(Pick(l.text), at: 0) } }
-        let other = recuts(i).filter { p in !o.prefix(3).contains(p) }; o.removeAll { other.contains($0) }; o.insert(contentsOf: other, at: min(1, o.count))
+        let other = recuts(i).filter { p in !o.prefix(3).contains(p) }; o.removeAll { other.contains($0) }; for p in other.reversed() { o.insert(p, at: min(p.better ? 1 : 4, o.count)) } // いまより自然そうなら、すぐとなりに
         let ex = Extras.dates(s.kana, now: now()) + Extras.plans(s.kana, plans, now: now())
         o.insert(contentsOf: ex.map { Pick($0) }, at: min(1, o.count))
         // ローマ字で打ったもの（英語だったとき）
@@ -257,8 +257,8 @@ public final class Composer {
         for (l, r) in [(1, 0), (0, 1)] where ok(i - l) && ok(i + r) {
             let two = all[(i - l)...(i + r)], k = two.map(\.kana).joined(); guard (3...14).contains(k.count) else { continue }
             let front = Judge.context(lead + all[..<(i - l)].map(\.text).joined(), typed: k.count)
-            for c in kanji.recuts(k, at: [two.first!.kana.count], now: two.map(\.text).joined(), before: front, skip: { habit.avoids($0) }) {
-                var p = Pick(c.map(\.text).joined(), c.count == 1 ? c[0].from : nil); p.clauses = c; p.left = l; p.right = r; if !out.contains(p) { out.append(p) }
+            for (c, better) in kanji.recuts(k, at: [two.first!.kana.count], now: two.map(\.text).joined(), before: front, skip: { habit.avoids($0) }) {
+                var p = Pick(c.map(\.text).joined(), c.count == 1 ? c[0].from : nil); p.clauses = c; p.left = l; p.right = r; p.better = better; if !out.contains(p) { out.append(p) }
             }
             if !out.isEmpty { break }
         }

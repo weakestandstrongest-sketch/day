@@ -13,7 +13,7 @@ public struct Pick: Equatable {
     public var text: String
     var from: Candidate?
     /// となりの語とまとめて入れかえる候補（別の区切りかた）。left・right は、いっしょに替えるとなりの語の数
-    var clauses: [Kanji.Clause]?, left = 0, right = 0
+    var clauses: [Kanji.Clause]?, left = 0, right = 0, better = false
     init(_ t: String, _ c: Candidate? = nil) { text = t; from = c }
     public static func == (a: Pick, b: Pick) -> Bool { a.text == b.text }
 }
@@ -263,8 +263,8 @@ public final class Kanji {
         for t in [kana, kana.kata, kana.half ?? kana] where seen.insert(t).inserted { out.append(Pick(t)) }
         return out
     }
-    /// kana を、at とはちがうところで区切った書きかた。よさそうな順に2つまで
-    func recuts(_ kana: String, at cuts: Set<Int>, now: String, before ctx: String, skip: (String) -> Bool) -> [[Clause]] {
+    /// kana を、at とはちがうところで区切った書きかた。よさそうな順に2つまで。better：いまの書きかたより自然そうか
+    func recuts(_ kana: String, at cuts: Set<Int>, now: String, before ctx: String, skip: (String) -> Bool) -> [(cl: [Clause], better: Bool)] {
         let n = kana.count, key = kana + "\n" + cuts.sorted().map(String.init).joined(separator: ",")
         let all: [[Clause]]
         if let w = others[key] { all = w } else {
@@ -276,11 +276,11 @@ public final class Kanji {
             if others.count > 60 { others = [:] }; others[key] = l; all = l
         }
         let ok = all.filter { let t = $0.map(\.text).joined(); return t != now && !skip(t) && !$0.contains { skip($0.text) } }
-        guard !ok.isEmpty, let j = judge else { return Array(ok.prefix(1)) }
-        let root = j.start(ctx); guard root >= 0, let base = j.walk(root, now)?.lp else { return Array(ok.prefix(1)) }
+        guard !ok.isEmpty, let j = judge else { return ok.prefix(1).map { ($0, false) } }
+        let root = j.start(ctx); guard root >= 0, let base = j.walk(root, now)?.lp else { return ok.prefix(1).map { ($0, false) } }
         var l: [([Clause], Float)] = []; let t0 = DispatchTime.now().uptimeNanoseconds
-        for c in ok { if Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 0.3e9 { break }; if let s = j.walk(root, c.map(\.text).joined(), floor: base - 9) { l.append((c, s.lp)) } }
-        return l.sorted { $0.1 > $1.1 }.prefix(2).map(\.0)
+        for c in ok { if Double(DispatchTime.now().uptimeNanoseconds - t0) > budget * 0.3e9 { break }; if let s = j.walk(root, c.map(\.text).joined(), floor: base - 5) { l.append((c, s.lp)) } }
+        return l.filter { $0.1 > base - 5 }.sorted { $0.1 > $1.1 }.prefix(2).map { ($0.0, $0.1 > base) }
     }
     func learn(_ c: [Candidate]) {
         for x in c where x.isLearningTarget { conv.updateLearningData(x) }
