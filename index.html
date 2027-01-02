@@ -3511,6 +3511,7 @@ function normalizeState(d, imported) {
   n.school = Object.assign(dd.school, asObj(d.school));
   n.school.classes = asArr(n.school.classes); n.school.tasks = asArr(n.school.tasks);
   if (!Array.isArray(n.school.periods) || !n.school.periods.length || !n.school.periods.every(x => Array.isArray(x) && x.length === 2)) n.school.periods = dd.school.periods;
+  n.school.periods = n.school.periods.map(x => x.map(v => /^\d{1,2}:\d\d$/.test(v) ? v : ''));
   n.events = n.events.filter(e => typeof e.date === 'string').map(e => {
     Object.assign(e, { id: okId(e.id), title: String(e.title ?? ''), color: okColor(e.color) ? e.color : COLORS[0], done: asObj(e.done), skip: asObj(e.skip) });
     if (e.route) { if (typeof e.route !== 'object' || !Array.isArray(e.route.steps)) delete e.route; else e.route.steps.forEach(x => { if (x && x.color && !okColor(x.color)) x.color = ''; }); }
@@ -12916,7 +12917,7 @@ const ACT = {
   pickSong: t => { const x = sgResults[+t.dataset.i]; if (!x) return; syncEntry(); enDraft.song = x; delete enDraft._sg; rerenderEntry(); },
   pickRecent: t => { const x = recentSongs()[+t.dataset.i]; if (!x) return; syncEntry(); enDraft.song = Object.assign({}, x); delete enDraft._sg; rerenderEntry(); if (!enDraft.song.preview) enrichSong(enDraft.song); },
   manualSong: () => {
-    const sh = topSheet(), n = ($('#sg-name', sh).value || '').trim(), a = ($('#sg-artist', sh).value || '').trim(); if (!n) { toast('曲名を入れてください'); $('#sg-name', sh).focus(); return; }
+    const sh = topSheet(); if (!$('#sg-name', sh)) return; const n = ($('#sg-name', sh).value || '').trim(), a = ($('#sg-artist', sh).value || '').trim(); if (!n) { toast('曲名を入れてください'); $('#sg-name', sh).focus(); return; }
     syncEntry(); const x = sgResults.find(r => normS(r.name) === normS(n) && (!a || normS(r.artist).includes(normS(a)) || normS(a).includes(normS(r.artist))));
     enDraft.song = x || { name: n, artist: a, album: '', art: '', preview: '', apple: '' }; delete enDraft._sg; rerenderEntry(); if (!x) enrichSong(enDraft.song);
   },
@@ -13230,7 +13231,7 @@ const ACT = {
   addFeel: () => { const el = $('#cf-name', topSheet()), n = (el.value || '').trim().slice(0, 4); if (!n) return; if (!FEEL.some(f => f[0] === n) && !S.customFeelings.some(f => f.name === n)) { S.customFeelings.push({ name: n, color: ['#C9705A','#B7895E','#8D9A6A','#7E8FB0'][S.customFeelings.length % 4] }); save(); } if (!enDraft.feelings.includes(n) && enDraft.feelings.length < 3) enDraft.feelings.push(n); rerenderEntry(); },
   enStep: t => { syncEntry(); enStep = t.dataset.s; rerenderEntry(false); },
   tag: t => { syncEntry(); const g = t.dataset.t, a = enDraft.tags, i = a.indexOf(g); if (i >= 0) a.splice(i, 1); else a.push(g); rerenderEntry(); },
-  addTag: () => { syncEntry(); const el = $('#ct-name', topSheet()), n = (el.value || '').trim().replace(/^#/, '').slice(0, 8); if (!n) return; if (!TAGS.includes(n) && !S.customTags.includes(n)) { S.customTags.push(n); save(); } if (!enDraft.tags.includes(n)) enDraft.tags.push(n); rerenderEntry(); },
+  addTag: () => { syncEntry(); const el = $('#ct-name', topSheet()), n = ((el && el.value) || '').trim().replace(/^#/, '').slice(0, 8); if (!n) return; if (!TAGS.includes(n) && !S.customTags.includes(n)) { S.customTags.push(n); save(); } if (!enDraft.tags.includes(n)) enDraft.tags.push(n); rerenderEntry(); },
   rmPhoto: () => { syncEntry(); enDraft.photo = null; rerenderEntry(); },
   saveEntry: async () => {
     if (enSaving) return;
@@ -15112,7 +15113,7 @@ entryForm=function(){const e=enDraft;if(enStep=='feel')return'<div class="fl1">'
 const IMG1='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="8.7" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3.5-4 4.5 4.5"/></svg>';
 const grow=t=>{t.style.height='auto';t.style.height=Math.max(48,t.scrollHeight)+'px'};document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('.wr1'))grow(e.target)});
 ACT.pgFeel=t=>{const a=enDraft.feelings,f=t.dataset.f,i=a.indexOf(f);if(i>=0)a.splice(i,1);else{if(a.length>=3)return toast('気持ちは3つまで選べます');a.push(f)}t.setAttribute('aria-pressed',i<0)};
-ACT.pgIt=t=>{syncEntry();const e=enDraft,x=e._it[+t.dataset.i];x.on=!x.on;if(x.x){if(x.on){if(!e.text.includes(x.t))e.text+=x.x}else e.text=e.text.replace(x.x,'')}if(x.k=='music'){if(x.on){const g=x.g||x._s;if(g)e.song=g.n?songOf(g):g;else x.on=false}else{x._s=e.song;delete e.song}}rerenderEntry()};
+ACT.pgIt=t=>{syncEntry();const e=enDraft,x=e&&e._it&&e._it[+t.dataset.i];if(!x)return;x.on=!x.on;if(x.x){if(x.on){if(!e.text.includes(x.t))e.text+=x.x}else e.text=e.text.replace(x.x,'')}if(x.k=='music'){if(x.on){const g=x.g||x._s;if(g)e.song=g.n?songOf(g):g;else x.on=false}else{x._s=e.song;delete e.song}}rerenderEntry()};
 ACT.pgClr=()=>{syncEntry();enDraft.text='';enDraft._hf=false;rerenderEntry();const t=$('.wr1',topSheet());t&&t.focus({preventScroll:true})};
 ACT.pgMore=()=>{syncEntry();enDraft._more=true;rerenderEntry();const sh=topSheet(),m=$('#mr1',sh);if(m){sh.scrollTo({top:m.offsetTop-90,behavior:RM?'auto':'smooth'});RM||m.animate([{opacity:0,transform:'translateY(24px)'},{opacity:1,transform:'none'}],{duration:420,easing:ease})}};
 const rr0=rerenderEntry;rerenderEntry=function(k){const sh=topSheet(),y=sh?sh.scrollTop:0;rr0(k);const t=$('.wr1',topSheet());if(t){grow(t);if(k!==false)sh.scrollTop=y}};
