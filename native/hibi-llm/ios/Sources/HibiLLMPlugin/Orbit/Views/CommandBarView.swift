@@ -96,6 +96,8 @@ struct CommandBarView: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 .scrollIndicators(.hidden)
+                // 上へ流れた分は、時計の下へもぐらせず、手前で消す
+                .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12); Color.black } }
 
                 engines
                 HStack(spacing: 10) {

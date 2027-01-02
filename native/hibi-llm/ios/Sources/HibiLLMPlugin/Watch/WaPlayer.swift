@@ -16,6 +16,7 @@ struct WaPlayer: View {
     @State private var freeAt = Date.distantPast // 長押しを離したとき（そのあとのタップは数えない）
     // はしの2回タップ（右：10秒すすむ、左：10秒もどる）。続けてたたくと、20秒・30秒と足していく
     @State private var leap: WaLeap?
+    @State private var leapOn = false // false にすると、ゆっくり薄れてから消える
     @State private var leapEnd: Task<Void, Never>?
     @State private var lastTap = (side: 0, at: Date.distantPast)
     @State private var single: Task<Void, Never>?
@@ -60,11 +61,11 @@ struct WaPlayer: View {
             .padding(.vertical, touched ? 48 : 0)
             if model.waiting, p < 1 { ProgressView().controlSize(.large).tint(.white) }
             if p == 0, touched || model.over { controls(w).transition(.opacity) }
-            if p == 0, let leap { WaLeapView(leap: leap).id(leap.side).transition(.opacity) }
+            if p == 0, let leap { WaLeapView(leap: leap, on: leapOn).id(leap.side).transition(.identity) }
             if p == 0, model.fast { WaFast(speed: model.speed).padding(.top, 12).frame(maxHeight: .infinity, alignment: .top) }
         }
         .contentShape(Rectangle())
-        .onTapGesture(coordinateSpace: .local) { at in guard !model.fast, Date().timeIntervalSince(freeAt) > 0.3 else { return }; if model.wide { tapped(at.x / w) } else { withAnimation(MuLook.spring) { model.wide = true } } }
+        .onTapGesture(coordinateSpace: .local) { at in guard !model.fast, Date().timeIntervalSince(freeAt) > 0.3 else { return }; if model.wide { tapped(at, at.x / w) } else { withAnimation(MuLook.spring) { model.wide = true } } }
         .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { v in if model.wide, !model.fast { touched = false; pull = min(1, max(0, v.translation.height / (size.height * 0.62))) } }
             .onEnded { v in
@@ -81,21 +82,25 @@ struct WaPlayer: View {
     }
 
     /// x：映像の左はしが 0、右はしが 1。まんなかはすぐに、はしは2回目を少し待ってから操作を出す
-    private func tapped(_ x: CGFloat) {
+    private func tapped(_ at: CGPoint, _ x: CGFloat) {
         let side = item.live || model.over || !model.shown ? 0 : x < 0.35 ? -1 : x > 0.65 ? 1 : 0, now = Date()
-        let again = side != 0 && side == lastTap.side && now.timeIntervalSince(lastTap.at) < (leap == nil ? 0.32 : 0.75)
+        let again = side != 0 && side == lastTap.side && now.timeIntervalSince(lastTap.at) < (leapOn ? 0.75 : 0.32)
         lastTap = (side, now); single?.cancel()
-        if again { return jump(side) }
+        if again { return jump(side, at) }
         guard side != 0 else { return show(!touched) }
         single = Task { try? await Task.sleep(for: .seconds(0.28)); if !Task.isCancelled { show(!touched) } }
     }
 
-    private func jump(_ side: Int) {
+    private func jump(_ side: Int, _ at: CGPoint) {
         Haptic.tap(); model.skip(Double(side * 10))
-        let sum = leap.map { $0.side == side ? $0.sum + 10 : 10 } ?? 10
-        withAnimation(.easeOut(duration: 0.12)) { touched = false; leap = WaLeap(side: side, sum: sum) }
+        let old = leapOn && leap?.side == side ? leap : nil
+        withAnimation(.easeOut(duration: 0.15)) { touched = false }
+        leap = WaLeap(side: side, sum: (old?.sum ?? 0) + 10, taps: (leap?.side == side ? leap?.taps.suffix(3) ?? [] : []) + [.init(at: at)]); leapOn = true
         leapEnd?.cancel()
-        leapEnd = Task { try? await Task.sleep(for: .seconds(0.75)); if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { leap = nil } } }
+        leapEnd = Task {
+            try? await Task.sleep(for: .seconds(0.7)); guard !Task.isCancelled else { return }; leapOn = false
+            try? await Task.sleep(for: .seconds(WaLeapView.fade + 0.15)); if !Task.isCancelled { leap = nil }
+        }
     }
 
     private func show(_ on: Bool) { withAnimation(.easeOut(duration: 0.18)) { touched = on }; touchedAt = Date() }
@@ -258,17 +263,24 @@ struct WaSeek: View {
 }
 
 /// はしを2回たたいたとき：どちらへ、合わせて何秒
-struct WaLeap: Equatable { var side: Int; var sum: Int }
+struct WaLeap: Equatable {
+    struct Tap: Equatable, Identifiable { let id = UUID(); var at: CGPoint }
+    var side: Int; var sum: Int; var taps: [Tap]
+}
 
-/// たたいた側に、丸くふくらむ光と、流れる三角と秒数
+/// たたいた側に、丸くふくらむ光と、流れる三角と秒数。触ったところから光の輪が広がり、さいごは全体がゆっくり薄れる
 struct WaLeapView: View {
-    let leap: WaLeap
+    let leap: WaLeap, on: Bool
+    static let fade = 0.5
+    @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var calm
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height, right = leap.side > 0
             ZStack {
-                Ellipse().fill(.white.opacity(0.16)).frame(width: w * 0.9, height: h * 1.9).position(x: right ? w * 1.05 : -w * 0.05, y: h / 2)
+                let veil = Ellipse().size(width: w * 0.9, height: h * 1.9).offset(x: right ? w * 0.6 : -w * 0.5, y: -h * 0.45)
+                veil.fill(.white.opacity(0.16))
+                if !calm { ZStack { ForEach(leap.taps) { WaRipple(size: w * 0.95).position($0.at) } }.frame(width: w, height: h).clipShape(veil) }
                 VStack(spacing: 7) {
                     TimelineView(.animation(paused: calm)) { time in
                         let t = time.date.timeIntervalSinceReferenceDate * 1.7
@@ -285,6 +297,18 @@ struct WaLeapView: View {
                 .foregroundStyle(.white).position(x: right ? w * 0.83 : w * 0.17, y: h / 2)
             }
         }
-        .clipped().allowsHitTesting(false).accessibilityHidden(true)
+        .clipped().opacity(shown ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+        .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = on } }
+        .onChange(of: on) { withAnimation(.easeOut(duration: on ? 0.15 : Self.fade)) { shown = on } }
+    }
+}
+
+/// 触ったところから広がって、広がりながら消える輪
+private struct WaRipple: View {
+    let size: CGFloat
+    @State private var out = false
+    var body: some View {
+        Circle().fill(.white.opacity(out ? 0 : 0.2)).frame(width: size, height: size).scaleEffect(out ? 1 : 0.12)
+            .onAppear { withAnimation(.easeOut(duration: 0.75)) { out = true } }
     }
 }

@@ -110,6 +110,9 @@ final class KeyPad: UIView {
     private var pinching: (a: UITouch, b: UITouch, base: CGFloat)?
     /// 空白を押したまま動かして、カーソルを動かす
     var slide: ((Int) -> Void)?
+    /// 横へ滑らせはじめた：目盛りにする、カーソルの前と後ろの字をもらう
+    var ruleStart: (() -> (before: [Character], after: [Character]))?
+    private var ruling: (h: Hold, n: Int, more: Int)?
     /// 上下の行へ／空白の長押しで、面ぜんたいがカーソルを動かす板になった・終わった
     var climb: ((Int) -> Void)?, track: ((Bool) -> Void)?
     private var tracking = false { didSet { if tracking != oldValue { let on = tracking; UIView.animate(withDuration: 0.18) { for c in self.caps { for v in [c.label, c.sub, c.icon] as [UIView] { v.alpha = on ? 0 : 1 } } }; track?(on) } } }
@@ -230,7 +233,7 @@ final class KeyPad: UIView {
         }
     }
     private func build() {
-        stopWipe(nil); last = nil; missed = nil
+        stopWipe(nil); stopRule(); last = nil; missed = nil
         for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); tracking = false
         caps.forEach { $0.removeFromSuperview() }
         keys = layoutKeys(); caps = keys.map { _ in Cap() }; caps.forEach { insertSubview($0, at: 0) }
@@ -242,13 +245,14 @@ final class KeyPad: UIView {
             var t = k.label
             if case .char(let a) = k.act, shift > 0, a[0].count == 1, a[0].first!.isASCII { t = k.label.uppercased() }
             if k.act == .enter { t = enterName }
+            let arrow = k.act == .enter && enterName == "改行", blank = k.act == .space && !wide // 横に長い空白キーと改行は、iPhone の標準と同じ見た目（字なし・矢印）
             if case .pick(let n) = k.act { t = n < picks.count ? picks[n] : ""; c.isHidden = t.isEmpty }
-            c.label.text = k.symbol == nil ? t : ""; c.sub.text = k.sub
+            c.label.text = k.symbol == nil && !arrow && !blank ? t : ""; c.sub.text = k.sub
             let z = shape.text; c.label.font = k.size.map { look.font($0 * z) } ?? (k.side && !(k.label.count == 1) ? look.font(15 * z, .medium) : look.font((wide ? 24 : 22) * z))
             if case .put = k.act, !k.bare { c.label.numberOfLines = 2 }
             c.sub.font = look.font(10 * z, .medium)
             c.isAccessibilityElement = true; c.accessibilityTraits = .keyboardKey; c.accessibilityLabel = k.symbol == nil ? t : ["delete.left": "消す", "face.smiling": "絵文字", "globe": "次のキーボード", "shift": "シフト", "keyboard": "英語をキーボードの並びに", "square.grid.3x3": "英語をフリックに"][k.symbol!] ?? "カーソル"
-            let name = k.act == .shift ? (shift == 2 ? "capslock.fill" : shift == 1 ? "shift.fill" : "shift") : k.symbol
+            let name = k.act == .shift ? (shift == 2 ? "capslock.fill" : shift == 1 ? "shift.fill" : "shift") : arrow ? "return" : k.symbol
             c.icon.image = name.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)) }
         }
         paint()
@@ -258,7 +262,7 @@ final class KeyPad: UIView {
             let k = keys[i], on = holds.values.contains { $0.i == i }, blue = k.act == .enter && enterBlue
             let own = k.fn && look.skin?.fn != nil
             c.backgroundColor = on ? look.down : own ? look.fn : blue ? look.accent : k.bare ? .clear : k.side ? look.side : look.key
-            c.label.textColor = own ? look.fnInk : blue ? look.accentInk : k.side ? look.sideInk : look.cap; c.sub.textColor = look.capDim; c.icon.tintColor = k.side ? look.sideInk : look.cap; c.layer.borderColor = k.bare ? UIColor.clear.cgColor : look.edge.cgColor
+            c.label.textColor = own ? look.fnInk : blue ? look.accentInk : k.side ? look.sideInk : look.cap; c.sub.textColor = look.capDim; c.icon.tintColor = own ? look.fnInk : k.side ? look.sideInk : look.cap; c.layer.borderColor = k.bare ? UIColor.clear.cgColor : look.edge.cgColor
         }
         bubble.label.font = look.font(28); for l in cross { l.label.font = look.font(22, .medium) }
     }
@@ -308,7 +312,7 @@ final class KeyPad: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         // 次のキーを押したら、前に押していた字を先に決める（速く打っても順番が入れ替わらない）
         // ほぼ同時に置いた2本は、つまむ動きかもしれないので、どちらかを離すまで待つ（順番は finish が守る）
-        if pinching != nil || tracking || wiping != nil { return }
+        if pinching != nil || tracking || wiping != nil || ruling != nil { return }
         let many = holds.count > 1
         for (t, h) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where !touches.contains(t) && (many || (touches.first?.timestamp ?? 0) - h.t0 > Self.together) { if case .char = keys[h.i].act { finish(t, h) } }
         let pair = !many && (holds.count + touches.count) == 2
@@ -334,7 +338,7 @@ final class KeyPad: UIView {
     private static let together = 0.12
     /// 空白を長押し：どこへ動かしてもカーソルがついてくる。端まで行ったら、置いているあいだ動き続ける
     private func board(_ h: Hold?) {
-        guard let h, holds.count == 1, holds.values.contains(where: { $0 === h }) else { return }
+        guard let h, ruling == nil, holds.count == 1, holds.values.contains(where: { $0 === h }) else { return }
         if !h.sliding { h.sliding = true; h.moved = h.now.x - h.at.x }
         h.rise = h.now.y - h.at.y; hideBubbles(); tracking = true
         h.timer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self, weak h] t in
@@ -351,6 +355,26 @@ final class KeyPad: UIView {
         }
     }
     private func erase(_ h: Hold) { if !h.fired { h.fired = true; missed = last; last = nil; fire?(.del, "", 0) } }
+    // ---- 空白を横へ：カーソルを動かす（押したところから左右へ、1目盛りが1字）
+    private func startRule(_ h: Hold) {
+        guard let t = ruleStart?() else { return }
+        h.timer?.invalidate(); h.sliding = true; ruling = (h, 0, 0); hideBubbles()
+        let k = rect(h.i), f = CGRect(x: 3, y: k.minY + 3, width: bounds.width - 6, height: k.height - 6)
+        behind(f, 0); rail.frame = f; rail.set(t.before, after: t.after, from: h.at.x - f.minX, key: min(k.width - 6, 116), look); bringSubviewToFront(rail); rail.isHidden = false
+        // 端まで行ったら、置いているあいだ動き続ける
+        h.timer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self, weak h] t in
+            guard let self, let h, let r = self.ruling, r.h === h else { t.invalidate(); return }
+            let dx = h.now.x - h.at.x, d = h.now.x > self.bounds.width - 18 && dx > 10 ? 1 : h.now.x < 18 && dx < -10 ? -1 : 0
+            if d != 0 { self.ruling?.more += d; self.rule(h) }
+        }
+    }
+    private func rule(_ h: Hold) {
+        guard let r = ruling else { return }
+        let dx = h.now.x - h.at.x, a = abs(dx), n = (a < Rail.lead * 0.5 ? 0 : max(Int((a - Rail.lead) / Rail.step) + 1, 1) * (dx < 0 ? -1 : 1)) + r.more
+        rail.move(h.now.x - rail.frame.minX, more: -r.more)
+        if n != r.n { ruling?.n = n; slide?(n - r.n) }
+    }
+    private func stopRule() { guard let r = ruling else { return }; ruling = nil; r.h.timer?.invalidate(); rail.isHidden = true; behind(rail.frame, 1) }
     // ---- 消す範囲を選ぶ
     private func startWipe(_ h: Hold) {
         guard let t = wipeStart?(h.fired, h.count > 0), !t.isEmpty else { return }
@@ -411,8 +435,8 @@ final class KeyPad: UIView {
             case .space:
                 h.now = p
                 if tracking { let n = Int((dy - h.rise) / 26); if n != 0 { h.rise += CGFloat(n) * 26; climb?(n > 0 ? 1 : -1) } }
-                if !h.sliding, abs(dx) > 14 { h.sliding = true; h.moved = dx }
-                if h.sliding { let n = Int((dx - h.moved) / 9); if n != 0 { h.moved += CGFloat(n) * 9; slide?(n) } }
+                if !h.sliding, abs(dx) > Rail.lead, abs(dy) < abs(dx) * 1.2, holds.count == 1 { startRule(h) }
+                if ruling != nil { rule(h) } else if h.sliding { let n = Int((dx - h.moved) / 9); if n != 0 { h.moved += CGFloat(n) * 9; slide?(n) } }
             case .del:
                 h.now = p; if !h.sliding, dx < -Rail.lead, abs(dy) < -dx * 1.2, holds.count == 1 { startWipe(h) }
                 if h.sliding { wipe(h) }
@@ -424,7 +448,7 @@ final class KeyPad: UIView {
         if let p = pinching { if touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; return }
         for t in touches.sorted(by: { holds[$0]?.seq ?? 0 < holds[$1]?.seq ?? 0 }) { if let h = holds[t] { finish(t, h) } }; paint()
     }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; tracking = false; stopWipe(nil); for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { if let p = pinching, touches.contains(p.a) || touches.contains(p.b) { pinched(true) }; tracking = false; stopWipe(nil); stopRule(); for t in touches { holds[t]?.timer?.invalidate(); holds[t] = nil }; hideBubbles(); paint() }
     private func finish(_ t: UITouch, _ h: Hold) {
         // 先に押した字がまだ決まっていなければ、そちらから
         for (u, o) in holds.sorted(by: { $0.value.seq < $1.value.seq }) where o.seq < h.seq { if case .char = keys[o.i].act { finish(u, o) } else if keys[o.i].act == .del { erase(o) } }
@@ -434,7 +458,7 @@ final class KeyPad: UIView {
         case .char: if let s = value(h) { learn(h, t.location(in: self), t.timestamp); fire?(k.act, s, 0) }
         case .del: if h.sliding { stopWipe(wiping?.n) } else { erase(h) }
         case .cursor: if h.count == 0 { fire?(.cursor, h.dir == 3 ? "r" : "", 0) }
-        case .space: tracking = false; if !h.sliding { fire?(.space, "", 0) }
+        case .space: tracking = false; stopRule(); if !h.sliding { fire?(.space, "", 0) }
         default: fire?(k.act, "", 0)
         }
     }
@@ -485,7 +509,7 @@ final class KeyPad: UIView {
         bubble.isHidden = true; guard cross.contains(where: { !$0.isHidden }) else { return }
         cross.forEach { $0.isHidden = true }; if !tracking { for c in caps { for v in [c.label, c.sub, c.icon] as [UIView] { v.alpha = 1 } } }
     }
-    func release() { last = nil; missed = nil; pinched(true); tracking = false; stopWipe(nil); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
+    func release() { last = nil; missed = nil; pinched(true); tracking = false; stopWipe(nil); stopRule(); for h in holds.values { h.timer?.invalidate() }; holds = [:]; hideBubbles(); paint() }
 }
 
 /// Liquid Glass（iOS 26 より前は、すりガラス）
@@ -518,22 +542,24 @@ final class Drop: UIView {
     }
 }
 
-/// 消す範囲を選ぶときの目盛り。1つが1字で、長い目盛りは文の切れ目
+/// 消す範囲を選ぶとき・カーソルを動かすときの目盛り。1つが1字で、長い目盛りは文の切れ目
 final class Rail: UIView {
     static let lead: CGFloat = 16, step: CGFloat = 11
     /// 溝もつまみも Liquid Glass（iOS 26 より前は、すりガラス）。つまみは、溝より少しだけ大きい
     private let track = UIVisualEffectView(effect: nil), knob = UIVisualEffectView(effect: nil), face = UIImageView()
     private let ticks = CAShapeLayer(), talls = CAShapeLayer(), gone = UIView()
-    private var from: CGFloat = 0, key: CGFloat = 0, dark: Bool?
+    private var from: CGFloat = 0, key: CGFloat = 0, dark: Bool?, both = false
     override init(frame: CGRect) {
         super.init(frame: frame); isUserInteractionEnabled = false; accessibilityIdentifier = "rail"
         addSubview(track); addSubview(knob); track.contentView.addSubview(gone); track.contentView.clipsToBounds = true
         for l in [ticks, talls] { l.lineCap = .round; track.contentView.layer.addSublayer(l) }
-        face.contentMode = .center; face.image = UIImage(systemName: "delete.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)); knob.contentView.addSubview(face)
+        face.contentMode = .center; knob.contentView.addSubview(face)
     }
     required init?(coder: NSCoder) { fatalError() }
-    func set(_ t: [Character], from: CGFloat, key: CGFloat, _ look: Look) {
-        self.from = from; self.key = key
+    /// after：カーソルより後ろの字。あれば、左右どちらへも動かす目盛りになる
+    func set(_ t: [Character], after: [Character]? = nil, from: CGFloat, key: CGFloat, _ look: Look) {
+        self.from = from; self.key = key; both = after != nil
+        face.image = UIImage(systemName: both ? "arrow.left.and.right" : "delete.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
         // きせかえでは、暗い画面でも明るい地のことがある。上の段の字の色で決める
         var w: CGFloat = 0; let d = look.ink.getWhite(&w, alpha: nil) ? w > 0.5 : look.dark
         if dark != d { dark = d; overrideUserInterfaceStyle = d ? .dark : .light }
@@ -542,10 +568,10 @@ final class Rail: UIView {
         glass(track, bounds.height / 2, tint: nil); glass(knob, bounds.height / 2 + 3, tint: UIColor(white: 1, alpha: d ? 0.24 : 0.6))
         face.tintColor = ink; gone.backgroundColor = ink.withAlphaComponent(0.1)
         let a = UIBezierPath(), b = UIBezierPath(), m = bounds.height / 2
-        for k in 1...min(t.count, 600) {
-            let x = from - Self.lead - CGFloat(k - 1) * Self.step, stop = k == t.count || "、。，．,.!?！？…」』）)\n 　".contains(t[t.count - k - 1])
-            let l = stop ? b : a, h: CGFloat = stop ? 9 : 4; l.move(to: CGPoint(x: x, y: m - h)); l.addLine(to: CGPoint(x: x, y: m + h))
-        }
+        func mark(_ x: CGFloat, _ stop: Bool) { let l = stop ? b : a, h: CGFloat = stop ? 9 : 4; l.move(to: CGPoint(x: x, y: m - h)); l.addLine(to: CGPoint(x: x, y: m + h)) }
+        func ends(_ c: Character) -> Bool { "、。，．,.!?！？…」』）)\n 　".contains(c) }
+        for k in 0..<min(t.count, 600) { mark(from - Self.lead - CGFloat(k) * Self.step, k + 1 == t.count || ends(t[t.count - k - 2])) }
+        if let t = after { for k in 0..<min(t.count, 600) { mark(from + Self.lead + CGFloat(k) * Self.step, k + 1 == t.count || ends(t[k])) } }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         ticks.path = a.cgPath; talls.path = b.cgPath; for (l, o) in [(ticks, 0.45), (talls, 0.9)] { l.strokeColor = ink.withAlphaComponent(o).cgColor; l.lineWidth = 1.5; l.position = .zero }
         CATransaction.commit(); move(from, more: 0)
@@ -553,6 +579,8 @@ final class Rail: UIView {
     func move(_ x: CGFloat, more: Int) {
         let c = min(max(x, key / 2), bounds.width - key / 2)
         CATransaction.begin(); CATransaction.setDisableActions(true); for l in [ticks, talls] { l.position.x = CGFloat(more) * Self.step }; CATransaction.commit()
-        knob.frame = CGRect(x: c - key / 2, y: -3, width: key, height: bounds.height + 6); face.frame = knob.bounds; gone.frame = CGRect(x: c, y: 0, width: max(bounds.width - c, 0), height: bounds.height)
+        knob.frame = CGRect(x: c - key / 2, y: -3, width: key, height: bounds.height + 6); face.frame = knob.bounds; 
+        let o = from + CGFloat(more) * Self.step // 動かすときは、もとの場所からつまみまでを塗る
+        gone.frame = both ? CGRect(x: min(o, c), y: 0, width: abs(o - c), height: bounds.height) : CGRect(x: c, y: 0, width: max(bounds.width - c, 0), height: bounds.height)
     }
 }

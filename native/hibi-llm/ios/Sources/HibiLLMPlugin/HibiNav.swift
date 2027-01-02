@@ -16,6 +16,8 @@ final class HibiNav {
 
     /// 画面の下のあき（iPhone のバーのところ）に足す高さ。重ねるアプリは、このぶん中身を上へよける
     private(set) var extra: CGFloat = 0
+    /// 3つのボタンの段の高さ（出ていなければ 0）
+    var tall: CGFloat { on ? bar?.bounds.height ?? 0 : 0 }
 
     func set(on: Bool, light: Bool, height: CGFloat, in root: UIView) {
         self.root = root

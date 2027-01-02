@@ -138,6 +138,10 @@ final class KeysTests: XCTestCase {
     func testAbcTyping() {
         XCTAssertEqual(abc("teh cat "), "the cat "); XCTAssertEqual(abc("i dont know."), "I don't know."); XCTAssertEqual(abc("hello  "), "hello. ")
         XCTAssertEqual(abc("thank "), "thank "); XCTAssertEqual(c.guesses.first?.text, "you"); c.guess(c.guesses[0]); XCTAssertEqual(c.text, "thank you "); c.typeAbc("!"); XCTAssertEqual(c.text, "thank you!")
+        // 英語フリックで同じキーを続けて押す（a→b→c）：ひとつ前の字だけが替わり、語はつながったまま
+        func turn(_ x: String) { c.backspace(); c.typeAbc(x) }
+        XCTAssertEqual(abc("a"), "a"); turn("b"); XCTAssertEqual(c.text, "b"); turn("c"); XCTAssertEqual(c.text, "c"); c.typeAbc("a"); c.typeAbc("t"); XCTAssertEqual(c.text, "cat"); XCTAssertEqual(c.options(c.at)[0].text, "cat")
+        XCTAssertEqual(abc("go a"), "go a"); turn("b"); XCTAssertEqual(c.text, "go b"); XCTAssertEqual(abc("A"), "A"); turn("B"); XCTAssertEqual(c.text, "B")
         _ = abc("see tom"); let o = c.options(c.at); XCTAssertEqual(o[0].text, "tom"); c.pick(c.at, o.first { $0.text == "tomorrow" }!); XCTAssertEqual(c.text, "see tomorrow "); c.typeAbc(" "); XCTAssertEqual(c.text, "see tomorrow ")
         // 直しを取り消したら、次からは直さない
         _ = abc("teh "); let i = 0; XCTAssertEqual(c.options(i)[0].text, "teh"); c.pick(i, c.options(i)[0]); XCTAssertEqual(c.text, "teh "); c.settle(); for x in "teh " { c.typeAbc(String(x)) }; XCTAssertEqual(c.text, "teh ")

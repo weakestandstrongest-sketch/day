@@ -357,6 +357,9 @@ struct WaKinds: View {
 struct WaStrip: View {
     @Environment(WaModel.self) private var model
     let items: [WaItem]
+    /// 続きがあれば、右の端まで来たときに読む
+    var cont = ""
+    var more: (() async -> Void)?
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 10) {
@@ -369,10 +372,19 @@ struct WaStrip: View {
                     .buttonStyle(MuPress()).accessibilityLabel(s.title.isEmpty ? "ショート" : s.title)
                     .onAppear { if s.title.isEmpty { model.fillShort(s.id) } }
                 }
+                if let more, !cont.isEmpty { ProgressView().tint(.white).frame(width: 80, height: 234).task(id: cont) { await more() } }
             }
             .padding(.horizontal, MuLook.edge)
         }
         .scrollIndicators(.hidden).frame(height: 234).padding(.top, 12)
+    }
+}
+
+/// ショートの列を探しているあいだの場所
+struct WaStripWait: View {
+    var body: some View {
+        HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.07)).frame(width: 132, height: 234) } }
+            .padding(.leading, MuLook.edge).frame(maxWidth: .infinity, alignment: .leading).frame(height: 234).clipped().padding(.top, 12).accessibilityLabel("ショートを探しています")
     }
 }
 
