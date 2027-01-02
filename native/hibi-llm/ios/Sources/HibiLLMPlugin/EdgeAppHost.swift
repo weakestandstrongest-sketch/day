@@ -631,7 +631,7 @@ struct OrbitRoot: View {
         BrowserView()
             .environment(model)
             .tint(Theme.accent)
-            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            .toggleStyle(SwitchToggleStyle(tint: Theme.on))
             .preferredColorScheme(model.settings.appearance == .system ? nil : (model.settings.appearance == .dark ? .dark : .light))
             .onChange(of: scenePhase) {
                 if scenePhase == .active { model.becameActive() }
