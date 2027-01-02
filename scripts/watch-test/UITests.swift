@@ -170,3 +170,11 @@ extension MuUITests {
         }
     }
 }
+extension MuUITests {
+    func testBar() {
+        app.launchArguments = ["yoi"]; app.launch(); sleep(30)
+        func at(_ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: y)).tap() }
+        at(300); sleep(3); shot("home"); at(app.frame.height - 75); sleep(4); shot("bar")
+        app.typeText("/"); sleep(2); shot("bar-slash"); say("bar alive=\(app.state == .runningForeground)")
+    }
+}
