@@ -1,20 +1,21 @@
 import MetalKit
 import UIKit
+import WebKit
 
-/// yoi を開くときの動き「ほどけて、組み上がる」。
+/// yoi・ミュージック・Fire・tadori を開くときの動き「ほどけて、組み上がる」。
 /// いま見えている画面（ひび手帳のホーム画面など）がアイコンから外へ光の粒にほどけ、回る月の球になる。
-/// 月がはじけると、粒が yoi の画面の文字やボタンの場所へ降りて、画面を組み上げる。
+/// 月がはじけると、粒が、開いたアプリの画面の文字やボタンの場所へ降りて、画面を組み上げる。
 ///
 /// 粒の出発点と行き先は、その時の画面を写した絵の明るいところ（白い画面では、ものの輪郭）から決める。絵はその場で使うだけで、どこにも残さない。
-/// この画面は夜空と粒だけを描く。組み上がったら空を透かして、下に置いた本物の yoi を見せる。
+/// この画面は夜空と粒だけを描く。組み上がったら空を透かして、下に置いた本物の画面を見せる。
 @MainActor
-final class MoonOpen: MTKView, MTKViewDelegate {
+final class MoonOpen: MTKView, MTKViewDelegate, OpenShow {
     /// 動きの長さ（秒）
     static let length: Float = 1.98
-    /// この時には、まわりが夜でおおわれている（下に本物の yoi を出してよい）
+    /// この時には、まわりが夜でおおわれている（下に本物の画面を出してよい）
     private static let dark: Float = 0.52
-    /// yoi の画面を写す時
-    private static let look: Float = 0.64
+    /// 組み上げる画面を写す時（ウェブの画面は、地図などが出るのを少し待つ）
+    private static let look: Float = 0.64, lookWeb: Float = 0.86
     nonisolated static let count = 15000
 
     private struct Gear { let queue: MTLCommandQueue; let sky: MTLRenderPipelineState; let dots: MTLRenderPipelineState; let fixed: MTLBuffer }
@@ -25,7 +26,7 @@ final class MoonOpen: MTKView, MTKViewDelegate {
     static func prepare() {
         guard !asked else { return }
         asked = true
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .userInitiated).async {
             guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
                   let lib = try? device.makeLibrary(source: MoonOpen.shader, options: nil) else { return }
             func pipe(_ v: String, _ f: String, add: Bool) -> MTLRenderPipelineState? {
@@ -51,11 +52,14 @@ final class MoonOpen: MTKView, MTKViewDelegate {
     /// 使えるか（「視差効果を減らす」のときは使わない）
     static var ready: Bool { gear != nil && !UIAccessibility.isReduceMotionEnabled }
 
-    /// まわりが夜でおおわれた：本物の yoi を下に出す
+    /// まわりが夜でおおわれた：本物の画面を下に出す
     private var onDark: (() -> Void)?
     private var onEnd: (() -> Void)?
+    var done: Bool { onEnd == nil }
     /// 組み上げる画面
     private weak var page: UIView?
+    /// 組み上げる画面が、ひび手帳のページの中のもの（tadori）：ページだけを写す（上に重ねたこの空は入らない）
+    private weak var web: WKWebView?
     private let foot: CGFloat
     private var time: Float = 0
     private var last: CFTimeInterval = 0
@@ -65,10 +69,11 @@ final class MoonOpen: MTKView, MTKViewDelegate {
     private var looked = false
 
     /// home：いま見えている画面の絵 ／ page：組み上げる画面 ／ foot：下の3つのボタンの高さ（動かないので、粒にしない）
-    init?(frame: CGRect, icon: CGRect, home: Shot?, page: UIView, foot: CGFloat, onDark: @escaping () -> Void, onEnd: @escaping () -> Void) {
+    init?(frame: CGRect, icon: CGRect, home: Shot?, page: UIView?, web: WKWebView? = nil, foot: CGFloat, onDark: @escaping () -> Void, onEnd: @escaping () -> Void) {
         guard let g = MoonOpen.gear else { return nil }
         self.icon = icon
         self.page = page
+        self.web = web
         self.foot = foot
         self.onDark = onDark
         self.onEnd = onEnd
@@ -111,7 +116,7 @@ final class MoonOpen: MTKView, MTKViewDelegate {
         last = now
         if time >= MoonOpen.length { return skip() }
         if time > MoonOpen.dark, let f = onDark { onDark = nil; f() }
-        if time > MoonOpen.look, !looked { looked = true; lookAtPage(g.queue.device) }
+        if time > (web == nil ? MoonOpen.look : MoonOpen.lookWeb), !looked { looked = true; lookAtPage(g.queue.device) }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable, let buf = g.queue.makeCommandBuffer(),
               let enc = buf.makeRenderCommandEncoder(descriptor: pass) else { return }
         let k = 420 / Float(max(1, bounds.width)), tall = Float(bounds.height) * k
@@ -133,7 +138,12 @@ final class MoonOpen: MTKView, MTKViewDelegate {
 
     /// 下に出した本物の yoi を写し、粒の行き先を決める（計算は裏で。月がはじける前に終わる）
     private func lookAtPage(_ device: MTLDevice) {
-        guard let page, let shot = Shot(page, foot: foot) else { return }
+        if let web {
+            let foot = foot, b = web.bounds
+            web.takeSnapshot(with: nil) { [weak self] img, _ in MainActor.assumeIsolated { if let img, let shot = Shot(size: b.size, foot: foot, draw: { img.draw(in: $0); return true }) { self?.aim(shot, device) } } }
+        } else if let page, let shot = Shot(page, foot: foot) { aim(shot, device) }
+    }
+    private func aim(_ shot: Shot, _ device: MTLDevice) {
         DispatchQueue.global(qos: .userInteractive).async {
             let b = shot.spots()
             DispatchQueue.main.async { [weak self] in
@@ -154,15 +164,17 @@ final class MoonOpen: MTKView, MTKViewDelegate {
         private let end: Int
 
         @MainActor
-        init?(_ v: UIView, foot: CGFloat) {
-            let b = v.bounds
+        init?(_ v: UIView, foot: CGFloat) { self.init(size: v.bounds.size, foot: foot) { v.drawHierarchy(in: $0, afterScreenUpdates: false) } }
+
+        @MainActor
+        init?(size b: CGSize, foot: CGFloat, draw: (CGRect) -> Bool) {
             guard b.width > 0, b.height > 0 else { return nil }
             let k = 420 / b.width
             let tall = Int(b.height * k)
             let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true; f.preferredRange = .standard
             var ok = false
             let img = UIGraphicsImageRenderer(size: CGSize(width: 420, height: tall), format: f).image { _ in
-                ok = v.drawHierarchy(in: CGRect(x: 0, y: 0, width: 420, height: tall), afterScreenUpdates: false)
+                ok = draw(CGRect(x: 0, y: 0, width: 420, height: tall))
             }
             guard ok, let cg = img.cgImage else { return nil }
             var bytes = [UInt8](repeating: 0, count: 420 * tall * 4)
@@ -290,7 +302,7 @@ final class MoonOpen: MTKView, MTKViewDelegate {
       float d = length(h.xy - I) / 1080. * .34 + s.x * .10, k = ee(d, d + .62, t);
       float3 p = mix(A, S, k); p.xy = rot(p.xy, (1. - k) * k * 2.6 * (.6 + s.y * .6)); p.z += sin(3.1416 * k) * (s.w - .35) * 430.;
       float bright = mix(h.z * .8, lum, ss(.55, 1., k)) * ss(d, d + .05, t);
-      // はじけて、yoi の画面の中の自分の場所へ
+      // はじけて、開く画面の中の自分の場所へ
       float b = max(0., t - K - s.z * .04), j = ee(K + s.x * .16, K + .50 + s.x * .22, t), o = 1. - exp(-b * 9.);
       float3 x = p * (1. + o * (.8 + s.y * 2.2)); x.z += o * (s.w - .1) * 300.;
       p = mix(x, float3(g.xy - C, 0.), j); p.xy = rot(p.xy, sin(3.1416 * j) * .35 * (1. - j));
@@ -314,4 +326,34 @@ final class MoonOpen: MTKView, MTKViewDelegate {
       return float4(o.col * mix(d, b, o.soft), 0.);
     }
     """
+}
+
+/// ひび手帳のページの中のアプリ（tadori）を、MoonOpen で開く
+@MainActor
+enum PageRise {
+    private static weak var now: MoonOpen?
+    private static var ends: [() -> Void] = []
+
+    /// dark：夜空でおおわれた（true）／動きは使えない（false）
+    static func open(_ web: WKWebView, in root: UIView, from: CGRect?, dark: @escaping (Bool) -> Void) {
+        let b = root.bounds, icon = from ?? CGRect(x: b.midX - 30, y: b.height * 0.86, width: 60, height: 60), foot = HibiNav.shared.tall
+        var told = false
+        let tell: (Bool) -> Void = { if !told { told = true; dark($0) } }
+        guard now == nil, MoonOpen.ready, EdgeAppHost.top == nil,
+              let sky = MoonOpen(frame: b, icon: icon, home: MoonOpen.Shot(root, foot: foot), page: nil, web: web, foot: foot, onDark: { tell(true) }, onEnd: {
+                  tell(true) // 触ってとばしたとき
+                  let e = ends; ends = []
+                  e.forEach { $0() }
+              }) else { return tell(false) }
+        root.addSubview(sky)
+        now = sky
+        HibiNav.shared.front()
+    }
+
+    static func skip() { now?.skip() }
+
+    /// 組み上がったら呼ぶ
+    static func after(_ f: @escaping () -> Void) {
+        if let m = now, !m.done { ends.append(f) } else { f() }
+    }
 }

@@ -8959,7 +8959,7 @@ async function hmLaunch(k, o = {}) {
     try { await D.edgeOpen({ app: k, url, search: !!o.search, rect: r, ...(k === 'drive' ? { events: drEvents(), norikae: nkBase() } : k === 'weather' && S.settings.wxLoc ? { place: { lat: S.settings.wxLoc.lat, lng: S.settings.wxLoc.lng, name: S.settings.wxLoc.name || '' } } : {}) }); } catch (e) { hmNat = null; toast('開けませんでした。もう一度ためしてください'); return; }
     hmNavSync(); await new Promise(z => setTimeout(z, 480)); return;
   }
-  haptic('light'); hmPush(k); hmMoving++; let el, pl = null;
+  haptic('light'); hmPush(k); if (k === 'map' && await hmRise(k, r)) return; hmMoving++; let el, pl = null;
   try {
     let p = HM_PANES[k];
     pl = hmPlate(k, r); if (pl) await pl.up; // 板が動きはじめてから、中身を作る
@@ -8971,6 +8971,19 @@ async function hmLaunch(k, o = {}) {
     if (p) p.settle(true); else requestAnimationFrame(() => el.classList.remove('hmz'));
     if (pl) { const q = pl.el, f = q.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 40, fill: 'both' }); pl = null; hmAnimEnd(f).then(() => q.remove()); }
   } finally { if (pl) pl.el.remove(); hmMoving--; nbSync(); glNow(); hmNavSync(); }
+}
+// tadori：いまの画面が光の粒にほどけて、地図の画面に組み上がる（MoonOpen.swift）。使えないときは false（いつもの開き方）
+async function hmRise(k, r) {
+  const D = NATIVE && DEVP(), p = HM_PANES[k]; if (!D || !D.moonRise || matchMedia('(prefers-reduced-motion:reduce)').matches) return false;
+  const late = (q, ms) => Promise.race([q.catch(() => null), new Promise(z => setTimeout(() => z(null), ms))]);
+  hmMoving++; hmSky++;
+  try {
+    const sky = D.moonRise({ rect: r ? { x: r.x, y: r.y, w: r.w, h: r.h } : undefined }); hmSeen.add(k);
+    const el = p.make(); el.style.opacity = 0; el.classList.add('on', 'open', 'drag', 'hmz'); el.style.setProperty(p.v, 1); p.prep(); p.settle(true); // 夜空のうしろで、先に地図を作りはじめる
+    const a = await late(sky, 1500); el.style.opacity = ''; requestAnimationFrame(() => el.classList.remove('hmz'));
+    if (!a || !a.ok) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); else await late(D.moonRise({ wait: true }), 2600);
+  } finally { hmMoving--; hmSky--; nbSync(); glNow(); hmNavSync(); }
+  return true;
 }
 // いま開いているアプリをしまう。all：重なっているものも全部（ホームのボタン）
 async function hmLeave(all, rect) {
@@ -9007,7 +9020,7 @@ async function hmBackInside() {
   if (b) { b.click(); return true; } return false;
 }
 function hmNavPress(key, shot) {
-  haptic('light');
+  haptic('light'); if (hmSky) DEVP().moonRise({ skip: true }).catch(() => {}); // tadori が組み上がる途中で押したら、待たせない
   hmRun(async () => {
     if (!hmOpenNow()) return PH() ? phNav(key, shot) : 0; if (phOpened()) { phShow(''); if (key !== 'recents') return; } if (hmEdOn()) { hmEdit(false); if (key !== 'recents') return; }
     const top = hmTop(); if (top && shot) hmShots[top] = shot;
@@ -9066,7 +9079,9 @@ async function hmRecPick(k) { const c = hmRecEl && [...hmRecEl.querySelectorAll(
 
 // ---- 3つのボタンの見た目：出すか・記号は白か黒か。アプリ版では iPhone の側へ伝える
 let hmNavHash = '';
+let hmSky = 0; // tadori が粒から組み上がっているあいだ（夜空の上なので、ボタンの色を変えない）
 function hmNavSync() {
+  if (hmSky) return;
   const R = document.documentElement, on = (hmOpenNow() || PH()) && hmNavOn() && !(hyOpenNow() && hyClk) && !document.querySelector('#splash:not(.out), #alRing, #lock:not([hidden]), #cam, .story, .wrap');
   R.style.setProperty('--nav-h', hmNavH() + 'px');
   const k = hmTop(), own = stack.length === 1 && !hmNat && !hmRecEl ? topSheet()._light : undefined, light = own !== undefined ? own : k && !hmRecEl ? (k in { camera: 1, pdf: 1, tuner: 1, kou: 1, mathspace: 1, kinen: 1, timer: 1, rec: 1, music: 1, watch: 1, weather: 1, ai: 1 } ? false : k === 'map' ? mpLight : k === 'one' ? matchMedia('(prefers-color-scheme: light)').matches : hmLight())  : hmRecEl || !hmOpenNow() ? hmLight() : hmLight(), nav = $('#hmNav'); if (nav) { nav.classList.toggle('lt', light); nav.style.visibility = on ? '' : 'hidden'; }
@@ -15393,10 +15408,13 @@ if ($('#splash')) { const quick = window.matchMedia && matchMedia('(prefers-redu
 if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost') && !inFrame) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 // iPhone often resumes the Home Screen app without reloading it: when it comes back, look for a newer version and switch to it
-const APP_VER = 'hibi-v365';
+const APP_VER = 'hibi-v366';
 // the version people see in 設定: 2.x.0 when a feature is added, 2.x.y for fixes; the build number (in parentheses) is the update number above
-const HIBI_VERSION = '3.42.2';
+const HIBI_VERSION = '3.43.0';
 const HIBI_CHANGES = [
+  'ミュージック・Fire・tadori：開くとき、yoi と同じように、いまの画面が白い光の粒にほどけて、そのアプリの画面に組み上がるようにしました（触ると、すぐ開きます）',
+  'michi：開くときの動きを作りました。オレンジの道が先へのびて街が立ち上がり、矢印が走って、上から見た地図になります。昼・夜は michi の見た目に合わせます',
+  'ショートカットで開いたとき、左からすべって出てくるのをやめました',
   'Fire：動画を小窓で見ている途中に、Fire が自動で片づけられて小窓が閉じることがあったのを直しました',
   'Fire：見ている途中でアプリごと終わってしまったときは、次に開くと、その動画の続きの画面から始まります。自分で止めた・閉じた・見終わった動画には戻りません（iPhoneのアプリ版）',
   '安全：中で開いた外のサイトから、位置・写真・アラームなど iPhone の機能を使えないようにしました。アプリの画面に外のプログラムが混ざっても動きません',

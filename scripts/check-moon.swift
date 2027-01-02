@@ -11,6 +11,12 @@ guard let device = MTLCreateSystemDefaultDevice() else {
     try "no gpu".write(toFile: out + "/no-gpu.txt", atomically: true, encoding: .utf8); print("MOON no gpu: not checked"); exit(0)
 }
 let lib = try device.makeLibrary(source: src, options: nil) // 書き方のまちがいは、ここで止まる
+if CommandLine.arguments.count > 3 { // michi の道（RoadOpen.swift）も、組み立てられるかだけ見る
+    let road = try device.makeLibrary(source: try String(contentsOfFile: CommandLine.arguments[3], encoding: .utf8).components(separatedBy: "\"\"\"")[1], options: nil)
+    let want = ["landV", "landF", "townV", "townF", "roadV", "roadF", "markV", "markF"]
+    guard want.allSatisfy({ road.functionNames.contains($0) }) else { print("ROAD functions missing", road.functionNames); exit(1) }
+    print("ROAD ok")
+}
 func pipe(_ v: String, _ f: String, _ add: Bool) throws -> MTLRenderPipelineState {
     let d = MTLRenderPipelineDescriptor()
     d.vertexFunction = lib.makeFunction(name: v); d.fragmentFunction = lib.makeFunction(name: f)

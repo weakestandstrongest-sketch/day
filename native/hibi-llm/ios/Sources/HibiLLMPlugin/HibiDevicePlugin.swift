@@ -68,6 +68,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeQuit", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "moonRise", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -103,7 +104,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
-        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare(); RoadOpen.prepare() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -456,6 +457,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
+                EdgeAppHost.hurry(except: target)
                 if app == "jam" { EdgeWebController.jam.setURL(page) }
                 if app == "drive" {
                     let d = DriveController.shared
@@ -482,10 +484,29 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 if app == "music", player { MuHost.reveal() }
                 if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
                 else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
-                else { t.open(vc: vc, from: rect) }
+                else { t.open(vc: vc, from: rect, quick: player) } // 鳴らしたまま戻ってきたとき（player）は、すぐ出す
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { rect }：ページの中のアプリ（tadori）を「ほどけて、組み上がる」で開く。夜空でおおわれたら答える → { ok }（そのあとで、ページの側が画面を出す）。
+    /// ok が false なら、いつもの開き方で。{ wait: true }：組み上がったら答える。{ skip: true }：残りをとばす
+    @objc func moonRise(_ call: CAPPluginCall) {
+        var rect: CGRect?
+        if let r = call.getObject("rect") {
+            let n: (String) -> CGFloat = { CGFloat((r[$0] as? NSNumber)?.doubleValue ?? 0) }
+            if n("w") > 0 { rect = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) }
+        }
+        let wait = call.getBool("wait") ?? false, skip = call.getBool("skip") ?? false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let root = self.bridge?.viewController?.view, let web = self.bridge?.webView else { return call.resolve(["ok": false]) }
+            MainActor.assumeIsolated {
+                if skip { PageRise.skip(); return call.resolve(["ok": true]) }
+                if wait { return PageRise.after { call.resolve(["ok": true]) } }
+                PageRise.open(web, in: root, from: rect) { call.resolve(["ok": $0]) }
+            }
         }
     }
 
