@@ -3351,7 +3351,8 @@ const hm = t => t.replace(/^0(\d)/, '$1');
 const dur = m => m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`;
 const md = s => { const d = P(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const jpDate = s => { const d = P(s); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const rnd36 = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => (b % 36).toString(36)).join(''); // 予想できない文字
+const uid = () => Date.now().toString(36) + rnd36(6);
 const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
 const BLOB = ['58% 42% 55% 45% / 52% 58% 42% 48%', '45% 55% 40% 60% / 55% 45% 60% 40%', '62% 38% 50% 50% / 45% 55% 45% 55%', '50% 50% 62% 38% / 60% 40% 55% 45%', '40% 60% 55% 45% / 50% 50% 60% 40%'];
 const blob = k => BLOB[hash(k) % BLOB.length];
@@ -3488,8 +3489,18 @@ const S_TIMER_OK = t => isYmdS(t.d) && +t.startedAt > 0 && !(+t.accum < 0);
 const okId = x => (typeof x === 'string' || typeof x === 'number') && /^[\w-]{1,48}$/.test(String(x)) ? String(x) : uid();
 const asArr = x => Array.isArray(x) ? x.filter(v => v && typeof v === 'object') : [];
 const asObj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+// A backup or a drive file is somebody else's text until it is checked: these fields only ever hold an id, a date, a number or a
+// word the app chose itself, so one with markup characters in it is dropped before anything is drawn (free text is escaped where it is shown)
+const PLAIN_KEYS = new Set(['id', 'date', 'endDate', 'until', 'repUntil', 'start', 'end', 'due', 'time', 'from_t', 'termStart', 'termEnd', 'term', 'classId', 'cls', 'icon', 'kind', 'repeat', 'color', 'code', 'temp', 'hi', 'lo', 'wd', 'dow', 'p', 'w', 'd', 'k', 'at', 'ts', 'lat', 'lng', 'rate', 'wage', 'closing', 'goal', 'amt', 'price', 'day', 'min', 'max', 'planned', 'accum', 'startedAt', 'rep', 'pri', 'jobId', 'placeId', 'spotId', 'key', 'fx', 'cat', 'theme', 'accent', 'weekStart']);
+function dropMarkup(x, depth = 0) {
+  if (depth > 40) throw new Error('too deep');
+  if (Array.isArray(x)) { for (const v of x) if (v && typeof v === 'object') dropMarkup(v, depth + 1); return x; }
+  for (const k of Object.keys(x)) { const v = x[k]; if (k === '__proto__') delete x[k]; else if (v && typeof v === 'object') dropMarkup(v, depth + 1); else if (typeof v === 'string' && PLAIN_KEYS.has(k) && /[<>"'&`]/.test(v)) delete x[k]; }
+  return x;
+}
 function normalizeState(d, imported) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('not a backup');
+  dropMarkup(d);
   const n = Object.assign(defaults(), d), dd = defaults();
   for (const k of ['events', 'entries', 'tasks', 'templates', 'jobs', 'todos', 'places', 'spots']) n[k] = asArr(n[k]);
   n.customFeelings = asArr(n.customFeelings).filter(c => typeof c.name === 'string').map(c => Object.assign(c, { color: okColor(c.color) ? c.color : '#C98A6E' }));
@@ -3522,6 +3533,7 @@ function normalizeState(d, imported) {
   const okTime = x => typeof x === 'string' && /^\d\d:\d\d$/.test(x);
   for (const k of ['tasks', 'todos', 'templates', 'jobs', 'spots']) for (const x of n[k]) { if ('id' in x) x.id = okId(x.id); if ('color' in x && !okColor(x.color)) x.color = COLORS[0]; for (const f of ['due', 'start', 'date']) if (x[f] && !isYmdS(x[f]) && !okTime(x[f]) && typeof x[f] !== 'number') delete x[f]; if (x.time && !okTime(x.time)) delete x.time; }
   for (const c of n.school.classes) Object.assign(c, { id: okId(c.id), name: String(c.name ?? ''), color: okColor(c.color) ? c.color : COLORS[2], slots: asArr(c.slots) });
+  n.school.terms = asArr(n.school.terms).map(x => Object.assign(x, { id: okId(x.id), name: String(x.name ?? ''), start: isYmdS(x.start) ? x.start : '', end: isYmdS(x.end) ? x.end : '', breaks: asArr(x.breaks).filter(b => isYmdS(b.start) && isYmdS(b.end)) }));
   for (const x of n.school.tasks) { x.id = okId(x.id); for (const f of ['due', 'start']) if (x[f] && !isYmdS(x[f]) && !/^\d\d:\d\d$/.test(x[f])) delete x[f]; if (x.time && !(typeof x.time === 'string' && /^\d\d:\d\d$/.test(x.time))) delete x.time; }
   n.money = normMoney(d.money);
   n.notes = asArr(d.notes); // メモ was removed in 2.14.0: what was written is kept as it was
@@ -4236,7 +4248,7 @@ function wxInfo(c) {
   if (c === 0) return ['sun', '晴れ']; if (c <= 2) return ['sun', '晴れ時々くもり']; if (c === 3) return ['cloud', 'くもり'];
   if (c <= 48) return ['fog', '霧']; if (c <= 67 || (c >= 80 && c <= 82)) return ['rain', '雨']; if (c <= 77 || c === 85 || c === 86) return ['snow', '雪']; return ['bolt', '雷雨'];
 }
-const wxChip = w => { if (!w) return ''; const [i, l] = wxInfo(w.code); return `<span class="wx">${ico(i)}${l} ${w.temp}°</span>`; };
+const wxChip = w => { if (!w) return ''; const [i, l] = wxInfo(w.code); return `<span class="wx">${ico(i)}${l} ${Number.isFinite(+w.temp) ? +w.temp : '–'}°</span>`; };
 function getPos(maxAge = 30 * 60 * 1000) {
   const D = NATIVE && DEVP(); // iPhone 版：本体に聞く（ページの位置情報の確認が、開くたびに出ない）
   if (D && D.locNow) return D.locNow({ maxAge, fine: maxAge < 30 * 60 * 1000 }).catch(e => { throw Object.assign(new Error(e.message || 'geo'), { code: /denied/.test(`${e.code} ${e.message}`) ? 1 : 2 }); });
@@ -5199,11 +5211,13 @@ async function artSweep() {
   if (got && !stack.length && (st.tab === 'journal' || st.tab === 'reflect')) render();
 }
 // a cover that fails to load shows the colored placeholder behind it instead of a broken image
-document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && !t.dataset.failed && !isRef(t.getAttribute('src')) && // idb:… is only waiting for its image (medScan)
+document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.hasAttribute('data-gone')) return void t.remove(); if (t.tagName === 'IMG' && !t.dataset.failed && !isRef(t.getAttribute('src')) && // idb:… is only waiting for its image (medScan)
    (t.hasAttribute('data-art') || t.classList.contains('bg') || t.classList.contains('np-bg'))) { t.dataset.failed = 1; t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='; } }, true);
 const spotifyURL = sg => 'https://open.spotify.com/search/' + encodeURIComponent(`${sg.name} ${sg.artist}`.trim());
 const songMini = sg => `<div class="e-song">${sg.art ? `<img class="bg" src="${esc(artSrc(sg))}" alt="" style="${phStyle(sg)}">` : `<span class="bg" style="${phStyle(sg)}"></span>`}${artHTML(sg, 'art')}<span><b>${esc(sg.name)}</b><small>${esc(sg.artist)}</small></span>${ico('music')}</div>`;
+// アプリの中では、よその JavaScript を1つも動かさない：曲さがしは Swift が取りに行き、文字として受け取る
 function jsonp(url, ms = 7000) {
+  if (NATIVE) return DEVP().songJSON({ url: url.replace(/&?\boutput=jsonp\b/, '') }).then(r => JSON.parse(r.text));
   return new Promise((res, rej) => {
     const cb = '__hibiSong' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sc = document.createElement('script');
     const done = () => { delete window[cb]; sc.remove(); };
@@ -6347,7 +6361,7 @@ function extCall(app, msg, ms = 12000) {
     f.style.cssText = 'position:fixed;left:-10px;top:-10px;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
     f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
     const end = (fn, v) => { clearTimeout(t); removeEventListener('message', on); f.remove(); fn(v); };
-    const on = e => { const d = e.data; if (e.source === f.contentWindow && d && d.type === 'hibi:bridge' && d.id === id) end(res, d); };
+    const on = e => { const d = e.data; if (e.source === f.contentWindow && e.origin === url.origin && d && d.type === 'hibi:bridge' && d.id === id) end(res, d); };
     const t = setTimeout(() => end(rej, new Error('timeout')), ms);
     addEventListener('message', on);
     f.onload = () => { try { f.contentWindow.postMessage({ ...msg, id }, url.origin); } catch (e) { end(rej, e); } };
@@ -6403,8 +6417,8 @@ const nkRouteOk = r => !!r && typeof r === 'object' && /^\d{4}-\d{2}-\d{2}$/.tes
 // put a route (the のりかえ payload: from, to, date, dep, arr, steps…) on the timeline; replaceId: the route plan it takes the place of
 function nkRouteEvent(r) {
   const clean = x => String(x == null ? '' : x).slice(0, 120);
-  const route = { from: clean(r.from), to: clean(r.to), via: clean(r.via), duration: clean(r.duration), transfers: r.transfers != null && r.transfers !== '' && Number.isFinite(+r.transfers) ? +r.transfers : null, fare: Number.isFinite(+r.fare) && r.fare != null ? +r.fare : null, fareNote: clean(r.fareNote), tags: (r.tags || []).slice(0, 4).map(clean),
-    steps: (r.steps || []).slice(0, 60).map(x => x.k === 's' ? { k: 's', name: clean(x.name), arr: clean(x.arr), dep: clean(x.dep), ...(/^\d{3,8}$/.test(x.code) ? { code: x.code } : {}) } : { k: 'a', line: clean(x.line), dest: clean(x.dest), color: okColor(x.color) ? x.color : '', walk: !!x.walk, platform: clean(x.platform), stops: clean(x.stops), stopList: (x.stopList || []).slice(0, 80).map(y => ({ time: clean(y.time), name: clean(y.name) })) }) };
+  const route = { from: clean(r.from), to: clean(r.to), via: clean(r.via), duration: clean(r.duration), transfers: r.transfers != null && r.transfers !== '' && Number.isFinite(+r.transfers) ? +r.transfers : null, fare: Number.isFinite(+r.fare) && r.fare != null ? +r.fare : null, fareNote: clean(r.fareNote), tags: (Array.isArray(r.tags) ? r.tags : []).slice(0, 4).map(clean),
+    steps: asArr(r.steps).slice(0, 60).map(x => x.k === 's' ? { k: 's', name: clean(x.name), arr: clean(x.arr), dep: clean(x.dep), ...(/^\d{3,8}$/.test(x.code) ? { code: x.code } : {}) } : { k: 'a', line: clean(x.line), dest: clean(x.dest), color: okColor(x.color) ? x.color : '', walk: !!x.walk, platform: clean(x.platform), stops: clean(x.stops), stopList: asArr(x.stopList).slice(0, 80).map(y => ({ time: clean(y.time), name: clean(y.name) })) }) };
   return { id: uid(), title: `${route.from} → ${route.to}`, date: r.date, endDate: '', allDay: false, start: r.dep.padStart(5, '0'), end: r.arr.padStart(5, '0'), color: '#4F8ED6', icon: 'train', repeat: 'none', routine: false, memo: nkMemo(route), done: {}, route };
 }
 function nkPlaceRoute(r, replaceId, replaceDate, note) {
@@ -7334,7 +7348,12 @@ function openTodo(k, id, pre) {
 const LK = () => S.settings.lock || { on: false };
 const toB64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = x => Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((x.length + 3) % 4)), c => c.charCodeAt(0));
-async function pinHash(code, salt) { return toB64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`hibi:${salt}:${code}`))); }
+// パスコードの控え。新しいものは PBKDF2（わざと時間のかかる計算）で作り、総当たりをおそくする。kdf のない古い控えは、次に正しく開いたときに作り直す
+const PIN_ITER = 310000;
+async function pinHash(code, salt, iter) {
+  if (iter) return toB64u(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('hibi:' + salt), iterations: iter }, await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']), 256));
+  return toB64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`hibi:${salt}:${code}`)));
+}
 /* ================= iOS アプリ版（Capacitor）: アプリの中で動いているときだけ使う。Safari／ホーム画面版の動きは変えない ================= */
 const CAP = window.Capacitor;
 const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
@@ -7709,7 +7728,7 @@ window.addEventListener('message', e => {
 });
 document.addEventListener('load', e => { if (e.target.tagName === 'IFRAME' && nbAppFrame(e.target.contentWindow)) nbTell(e.target); }, true);
 function nbTap(key, fab) {
-  if (nbMode === 'hb') { const b = document.querySelector(`.hb-tabs [data-act="hbTab"][data-k="${key}"]`); if (b) b.click(); return; }
+  if (nbMode === 'hb') { const b = document.querySelector(`.hb-tabs [data-act="hbTab"][data-k="${CSS.escape(key)}"]`); if (b) b.click(); return; }
   if (nbMode === 'iti') { const d = itiDoc(), b = d && d.getElementById(fab ? 'wordAddBtn' : key); if (b) b.click(); return; } // ＋：言葉を追加
   if (nbMode === 'beauty') { let d = null; try { d = asEl.querySelector('iframe').contentDocument; } catch (e) {} const a = d && d.querySelector(`#tabbar a[href="#${key}"]`); if (a) a.click(); return; }
   if (nbMode === 'tuner') { const d = tnDoc(), b = d && d.querySelector(`#tabs button[data-tab="${key}"]`); if (b) b.click(); return; }
@@ -9356,7 +9375,7 @@ if (NATIVE) setTimeout(() => { try { DEVP().addListener('assist', e => fbPress(e
 
 // 撮ったものを iPhone の「写真」へ（アプリ版だけ。ブラウザ版では今までどおりカメラの中に残る）
 window.addEventListener('message', async e => {
-  const d = e.data; if (!d || d.type !== 'hibi:save-media' || !kmEl || e.source !== kmEl.querySelector('iframe').contentWindow) return;
+  const d = e.data; if (!d || e.origin !== location.origin || d.type !== 'hibi:save-media' || !kmEl || e.source !== kmEl.querySelector('iframe').contentWindow) return;
   let ok = false;
   if (NATIVE && d.blob) {
     try {
@@ -9867,9 +9886,9 @@ async function gdLoginNative(url) {
   if (!capLoginWatch) {
     capLoginWatch = true;
     App.addListener('appUrlOpen', ev => {
-      const u = String((ev && ev.url) || ''); if (!u.startsWith(APP_SCHEME + '://')) return;
+      const u = String((ev && ev.url) || ''); if (!u.startsWith(APP_RET)) return;
       Browser.close().catch(() => {});
-      const i = u.indexOf('#'); if (i < 0) return;
+      const i = u.indexOf('#'); if (i < 0 || u.length > 20000) return;
       history.replaceState(null, '', location.pathname + location.search + u.slice(i));
       gdFromHash(); gdPaint();
     });
@@ -9915,20 +9934,35 @@ function lockRender() {
 function hideLock() { const el = $('#lock'); if (el) el.remove(); LKS = null; }
 function lockFail(msg) { LKS.code = ''; lockRender(); const d = $('#lk-dots'), s2 = $('#lk-s'); if (d) d.classList.add('err'); if (s2) s2.textContent = msg; if (navigator.vibrate) navigator.vibrate(80); }
 async function lockFace(auto) {
-  try { await faceVerify(LK().cred); const cb = LKS && LKS.done; hideLock(); if (cb) cb(); }
+  try { await faceVerify(LK().cred); try { localStorage.removeItem(LT_KEY); } catch (e) {} const cb = LKS && LKS.done; hideLock(); if (cb) cb(); }
   catch (e) { if (!auto) toast('Face IDで開けませんでした。パスコードを入力してください'); }
 }
+// 5回まちがえると、30秒→1分→5分→15分と待つ（アプリを開き直しても続く）
+const LT_KEY = 'hibi.lockTry', lockTry = () => { try { return JSON.parse(localStorage.getItem(LT_KEY)) || {}; } catch (e) { return {}; } };
+function lockWait() { const o = lockTry(), ms = Date.now() < (o.at || 0) ? 900000 : (o.till || 0) - Date.now(); return ms > 0 ? `何度もちがったので、あと${ms > 60000 ? Math.ceil(ms / 60000) + '分' : Math.ceil(ms / 1000) + '秒'}待ってください` : ''; }
+// アプリの切り替え画面に、日記の中身を写さない（ロックを使っているとき）
+function lockCover() { const D = NATIVE && DEVP(); if (D && D.cover) D.cover({ on: !!lockOn() }).catch(() => {}); }
 async function lockEnter() {
   const l = LK(), c = LKS.code;
   if (LKS.mode === 'setup') {
     if (!LKS.first) { LKS.first = c; LKS.code = ''; lockRender(); return; }
     if (LKS.first !== c) { LKS.first = ''; lockFail('一致しませんでした。もう一度最初から入力してください'); return; }
     const salt = toB64u(crypto.getRandomValues(new Uint8Array(12)));
-    S.settings.lock = Object.assign({ delay: 0, cred: null }, l, { on: true, salt, hash: await pinHash(c, salt) }); save();
+    S.settings.lock = Object.assign({ delay: 0, cred: null }, l, { on: true, salt, kdf: PIN_ITER, hash: await pinHash(c, salt, PIN_ITER) }); save(); lockCover();
     const cb = LKS.done; hideLock(); toast('パスコードを設定しました'); if (cb) cb(); return;
   }
-  if (await pinHash(c, l.salt) === l.hash) { const cb = LKS.done; hideLock(); if (cb) cb(); }
-  else lockFail('パスコードがちがいます');
+  const w0 = lockWait(); if (w0) return lockFail(w0);
+  const me = LKS; if (me.busy) return; me.busy = true;
+  const same = await pinHash(c, l.salt, l.kdf) === l.hash; me.busy = false; if (LKS !== me) return; // 確かめているあいだに、別の鍵の画面に替わった
+  if (same) {
+    try { localStorage.removeItem(LT_KEY); } catch (e) {}
+    if (!l.kdf) { const salt = toB64u(crypto.getRandomValues(new Uint8Array(16))); S.settings.lock = Object.assign({}, l, { salt, kdf: PIN_ITER, hash: await pinHash(c, salt, PIN_ITER) }); save(true); if (LKS !== me) return; }
+    const cb = me.done; hideLock(); if (cb) cb();
+  } else {
+    const n = (lockTry().n || 0) + 1, sec = n < 5 ? 0 : [30, 60, 300, 900][Math.min(3, n - 5)];
+    try { localStorage.setItem(LT_KEY, JSON.stringify({ n, at: Date.now(), till: sec ? Date.now() + sec * 1000 : 0 })); } catch (e) {}
+    lockFail(lockWait() || 'パスコードがちがいます');
+  }
 }
 function lockClick(ev) {
   const b = ev.target.closest('[data-lk]'); if (!b || !LKS) return; const k = b.dataset.lk;
@@ -9938,7 +9972,7 @@ function lockClick(ev) {
   if (k === 'cancel') { hideLock(); return; }
   if (k === 'forgot') { LKS.view = 'forgot'; lockRender(); return; }
   if (k === 'back') { LKS.view = 'pad'; lockRender(); return; }
-  if (k === 'erase') { try { for (const x of [KEY, KEY + '.rev', WX_KEY, UIKEY, LV_KEY, 'hibi.accentColor', KEY + '.broken']) localStorage.removeItem(x); if (window.indexedDB) { indexedDB.deleteDatabase('hibi-snaps'); indexedDB.deleteDatabase('hibi-media'); indexedDB.deleteDatabase('hibi-keys'); indexedDB.deleteDatabase('hibi-data'); } } catch (e) {} location.reload(); }
+  if (k === 'erase') { try { gdClear(); vkSetLocal(null); for (const x of Object.keys(localStorage)) if (x.startsWith('hibi.')) localStorage.removeItem(x); /* Google の鍵（hibi.gd）も消す：残すと、ロックを外した人がドライブから日記を戻せてしまう */ if (window.indexedDB) { indexedDB.deleteDatabase('hibi-snaps'); indexedDB.deleteDatabase('hibi-media'); indexedDB.deleteDatabase('hibi-keys'); indexedDB.deleteDatabase('hibi-data'); } } catch (e) {} location.reload(); }
 }
 const lockOn = () => LK().on && LK().hash;
 // a lock of its own for 日記・場所の記録・家計簿: asked each time, until the app is left
@@ -11000,7 +11034,7 @@ function eventForm() {
   const live = e.id && S.events.find(x => x.id === e.id), occ = e._occ || e.date, done = live && !e.allDay && isDone(live, occ);
   const rel = { [T]: '今日', [addDays(T, 1)]: '明日', [addDays(T, -1)]: '昨日' }[e.date] || '';
   const timeLbl = e.allDay ? `終日${e.endDate && e.endDate !== e.date ? `（〜${md(e.endDate)}）` : ''}` : multiDay(e) ? `${hm(e.start)} – ${md(e.endDate)} ${hm(e.end)}` : `${hm(e.start)} – ${endLabel(e)}`;
-  const rep = e.repeat && e.repeat !== 'none', repLbl = rep ? repeatOptions(base).find(x => x[0] === e.repeat)[1] + (e.until ? `（${md(e.until)}まで）` : '') : '繰り返さない';
+  const rep = e.repeat && e.repeat !== 'none', repLbl = rep ? (repeatOptions(base).find(x => x[0] === e.repeat) || [0, '繰り返す'])[1] + (e.until ? `（${md(e.until)}まで）` : '') : '繰り返さない';
   const chev = k => ico(e['_x' + k] ? 'down' : 'right'), nb = evNear(e);
   // 使っていない行は、下のボタンにたたむ。一度出した行は、この画面を閉じるまで出したまま
   const O = e._on || {}, use = { rep: rep, show: e.routine || e.calOnly, cd: e.countdown, go: e.dest || e.from, items: (e.items || []).length, memo: e.memo, wg: e.noWidget }, sh = k => use[k] || O[k] || e['_x' + k];
@@ -12125,7 +12159,7 @@ function settingsHTML() {
     ${hasSample() ? '<button class="btn ghost" data-act="clearSample">サンプルデータを消す</button>' : ''}
     <button class="btn danger" data-act="resetAll">すべてのデータを削除</button></div></div>
   <div class="set-sec"><h4>ひび手帳について</h4><div class="set-list">
-    <div class="ver-card"><img src="icons/icon-180.png?v=3" alt="" onerror="this.remove()"><div><b>ひび手帳</b><span class="num">バージョン ${HIBI_VERSION}（${appBuild()}）</span></div></div>
+    <div class="ver-card"><img src="icons/icon-180.png?v=3" alt="" data-gone><div><b>ひび手帳</b><span class="num">バージョン ${HIBI_VERSION}（${appBuild()}）</span></div></div>
     ${!inFrame && (NATIVE || location.protocol === 'https:') ? `<button class="btn" data-act="verCheck">${ico('repeat')}アップデートを確認</button>` : ''}
     <details class="ver-log"><summary>このバージョンの主な変更</summary><ul>${HIBI_CHANGES.map(c => `<li>${esc(c)}</li>`).join('')}</ul></details>
     <p class="note" style="margin:0">バージョンの見かた：大きな機能がふえると真ん中の数字、なおしだけのときは右の数字が上がります。かっこの中は、更新のたびにふえる通し番号です。</p>
@@ -12248,30 +12282,37 @@ function gdClear() { gd = {}; gdUp = null; try { localStorage.removeItem(GD_KEY)
 function gdUploaded() { if (!gdUp) { try { gdUp = new Set(JSON.parse(localStorage.getItem(GD_KEY + '.up') || '[]')); } catch (e) { gdUp = new Set(); } } return gdUp; }
 function gdUpSave() { try { localStorage.setItem(GD_KEY + '.up', JSON.stringify([...gdUploaded()])); } catch (e) {} }
 const gdAuthBase = () => { const b = nkBase(); return b ? b.replace(/\/+$/, '') + '/hibi-auth' : ''; };
-function gdLogin() {
+async function gdLogin() {
   const b = gdAuthBase(); if (!b) { toast('設定の「乗換案内のURL」が空のため、ログインできません'); return; }
-  const s = Math.random().toString(36).slice(2, 12); try { localStorage.setItem(GD_KEY + '.s', s); } catch (e) {}
-  const url = `${b}/start?ret=${encodeURIComponent(NATIVE ? APP_RET : location.origin + location.pathname)}&s=${s}${gd.email ? '&hint=' + encodeURIComponent(gd.email) : ''}`;
+  // s：自分が始めたログインかを確かめる印。v：鍵と引き換える合言葉（外へ出すのは、その SHA-256 だけ）
+  const s = rnd36(20), v = toB64u(crypto.getRandomValues(new Uint8Array(32))); try { localStorage.setItem(GD_KEY + '.s', s); localStorage.setItem(GD_KEY + '.v', v); } catch (e) {}
+  const c = toB64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  const url = `${b}/start?ret=${encodeURIComponent(NATIVE ? APP_RET : location.origin + location.pathname)}&s=${s}&c=${c}`;
   if (NATIVE) gdLoginNative(url); else location.href = url;
 }
 // back from the Google login: the result comes in the address (#gauth=…)
 function gdFromHash() {
-  const h = new URLSearchParams(location.hash.slice(1)); if (!h.has('gauth') && !h.has('gauth_err')) return false;
-  let s0 = ''; try { s0 = localStorage.getItem(GD_KEY + '.s') || ''; localStorage.removeItem(GD_KEY + '.s'); } catch (e) {}
+  const h = new URLSearchParams(location.hash.slice(1)); if (!h.has('gcode') && !h.has('gauth') && !h.has('gauth_err')) return false;
+  let s0 = '', v0 = ''; try { s0 = localStorage.getItem(GD_KEY + '.s') || ''; v0 = localStorage.getItem(GD_KEY + '.v') || ''; localStorage.removeItem(GD_KEY + '.s'); localStorage.removeItem(GD_KEY + '.v'); } catch (e) {}
   history.replaceState(null, '', location.pathname + location.search);
   if (!s0 || h.get('s') !== s0) return false; // not the login this app started
   if (h.has('gauth_err')) { const e = h.get('gauth_err'); toast(e === 'access_denied' ? 'ログインを取りやめました' : e === 'setup' ? 'ログインの準備（Googleの登録）がまだ済んでいないようです' : 'Googleにログインできませんでした。もう一度お試しください'); return true; }
-  try {
-    const p = JSON.parse(decodeURIComponent(escape(atob(h.get('gauth').replace(/-/g, '+').replace(/_/g, '/')))));
-    if (!p.rt) throw new Error();
+  if (h.has('gcode')) { // the keys themselves never travel in the address: this page trades the code and its own word for them
+    fetch(gdAuthBase() + '/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: h.get('gcode'), v: v0 }) })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('claim'))).then(gdSigned).catch(() => toast('Googleにログインできませんでした。もう一度お試しください'));
+    return true;
+  }
+  try { gdSigned(JSON.parse(decodeURIComponent(escape(atob(h.get('gauth').replace(/-/g, '+').replace(/_/g, '/')))))); } catch (e) { toast('Googleにログインできませんでした。もう一度お試しください'); }
+  return true;
+}
+function gdSigned(p) {
+    if (!p || typeof p.rt !== 'string' || !p.rt) throw new Error();
     const same = gd.email && gd.email === p.email;
     if (!same) gdUp = new Set(), gdUpSave();
     gdPut({ rt: p.rt, at: p.at, exp: p.exp, email: p.email || '', hold: true, fid: same ? gd.fid : '' }); gdUpSave();
     toast(`${p.email || 'Google'} でログインしました`);
-    if (sendPending() && sendHere()) return true; // only to send a plan from a Shortcut: this Safari copy never writes its data to the drive (hold stays on)
+    gdPaint(); if (sendPending() && sendHere()) return void setTimeout(sendShow, 300); // only to send a plan from a Shortcut: this Safari copy never writes its data to the drive (hold stays on)
     gdCheckDrive(); mvSoon(1500);
-  } catch (e) { toast('Googleにログインできませんでした。もう一度お試しください'); }
-  return true;
 }
 async function gdToken() {
   if (gd.at && gd.exp - 60000 > Date.now()) return gd.at;
@@ -12979,7 +13020,7 @@ const ACT = {
   ntOff: () => ntDisable(),
   ntTest: () => ntTest(),
   lockChange: () => showLock('verify', () => setTimeout(() => showLock('setup', rerenderSettings), 50)),
-  lockOff: () => showLock('verify', () => { S.settings.lock = { on: false }; save(); rerenderSettings(); toast('ロックをやめました'); }),
+  lockOff: () => showLock('verify', () => { S.settings.lock = { on: false }; save(); lockCover(); rerenderSettings(); toast('ロックをやめました'); }),
   lockDelay: t => { S.settings.lock = Object.assign({}, LK(), { delay: +t.dataset.k }); save(); topSheet().querySelectorAll('[data-act="lockDelay"]').forEach(b => b.setAttribute('aria-pressed', b === t)); },
   wrapped: t => openWrapped(+t.dataset.y),
   weather: t => {
@@ -14934,7 +14975,7 @@ async function sendGo() {
   toast('送っています…');
   try {
     const event = { title: x.title, date: x.date, allDay: !!x.allDay, ...(x.allDay ? {} : { start: x.start, end: x.end }), show: 'both' };
-    await ibPut({ id: 'sc-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), kind: 'event', by: 'shortcut', createdAt: new Date().toISOString(), event });
+    await ibPut({ id: 'sc-' + uid(), kind: 'event', by: 'shortcut', createdAt: new Date().toISOString(), event });
     try { localStorage.removeItem(SEND_Q); } catch (e) {}
     openSheet(`<div class="confirm"><p>「${esc(x.title)}」をひび手帳に送りました。</p><p class="note" style="margin:0 0 12px">ホーム画面のひび手帳を開くと、予定に入ります。この Safari の画面は閉じてかまいません。</p><button class="btn primary" data-act="close" style="width:100%">閉じる</button></div>`, 'small');
   } catch (e) { if (e.message !== 'revoked') toast('送れませんでした。通信を確かめて、もう一度試してください'); }
@@ -15142,7 +15183,7 @@ function rfl(){const hd=$('.r-head',main),K=$$('#main>.card'),nt=$('#main>.note'
  const hrT=()=>{const H=$$('.hb-hours i',C.hr).map(x=>parseFloat(x.style.height)||0),m=H.indexOf(Math.max(...H));return el(`<button class="tl2" data-dk="日記を書く時間帯"><p>${IB('clock','#6F7BB8')}書く時間</p><span class="mb">${Array.from({length:12},(_,i)=>{const v=Math.max(H[i*2]||0,H[i*2+1]||0);return`<i class="${i==(m>>1)?'on':''}" style="height:${Math.max(5,v)}%"></i>`}).join('')}</span><b class="num">${m}<i>時ごろ</i></b><small>いちばん書いている</small></button>`)};
  const o1=C.th&&$('.chs [aria-pressed=true]',C.th);
  if(MONO()&&rp>1)rp=1;
- if(rp==0){const ws=addDays(T0,-6+st.iWeek*7),F={};let n=0;for(let i=0;i<7;i++){const E=entriesOn(addDays(ws,i));if(E.length)n++;E.forEach(e=>feelsOf(e).forEach(f=>F[f]=(F[f]||0)+1))}const A=Object.entries(F).sort((a,b)=>b[1]-a[1]),sum=A.reduce((a,b)=>a+b[1],0),li=$$('.ins-lines li',C.wk).map(x=>x.textContent).filter(t=>!/^いちばん多かった気持ち/.test(t)),c=el(`<section class="card hero"></section>`);c.append(C.wk?$('.ins-nav',C.wk):el(`<div class="ins-nav"><button data-act="iWeek" data-n="-1" aria-label="前の週">${ico('left')}</button><div class="rng"><b class="num">${md(ws)} – ${md(addDays(ws,6))}</b></div><button data-act="iWeek" data-n="1" aria-label="次の週" ${st.iWeek>=0?'disabled':''}>${ico('right')}</button></div>`));if(MONO()){const ch=Array.from({length:7},(_,i)=>entriesOn(addDays(ws,i)).reduce((a,e)=>a+(e.text||'').length,0)),mx=Math.max(1,...ch);c.append(el(`<div><p class="ey">日記を書いた日</p><p class="big num">${n}<small>日 / 7日</small></p><div class="mw">${ch.map((v,i)=>{const d=addDays(ws,i),w=entriesOn(d).length;return`<span><i class="${w?'on':''}" style="height:${w?Math.max(8,v/mx*46):4}px"></i>${WD[wd(d)]}</span>`}).join('')}</div><p class="ey">棒の高さは、書いた文字の多さです</p></div>`))}else c.append(el(A.length?`<div><p class="ey">いちばん多かった気持ち</p><p class="big">${esc(A[0][0])}<small>${A[0][1]}回</small></p><div class="sb" role="img" aria-label="${A.map(x=>x[0]+x[1]+'回').join('、')}">${A.map(([f,k])=>`<i style="flex:${k};background:${feelInfo(f).color}"></i>`).join('')}</div><div class="sl2">${A.slice(0,6).map(([f,k])=>`<span><i style="background:${feelInfo(f).color}"></i>${esc(f)} <b class="num">${k}</b></span>`).join('')}</div></div>`:`<div><p class="ey">この週の気持ち</p><p class="big">まだありません</p></div>`));out.push(c);
+ if(rp==0){const ws=addDays(T0,-6+st.iWeek*7),F={};let n=0;for(let i=0;i<7;i++){const E=entriesOn(addDays(ws,i));if(E.length)n++;E.forEach(e=>feelsOf(e).forEach(f=>F[f]=(F[f]||0)+1))}const A=Object.entries(F).sort((a,b)=>b[1]-a[1]),sum=A.reduce((a,b)=>a+b[1],0),li=$$('.ins-lines li',C.wk).map(x=>x.textContent).filter(t=>!/^いちばん多かった気持ち/.test(t)),c=el(`<section class="card hero"></section>`);c.append(C.wk?$('.ins-nav',C.wk):el(`<div class="ins-nav"><button data-act="iWeek" data-n="-1" aria-label="前の週">${ico('left')}</button><div class="rng"><b class="num">${md(ws)} – ${md(addDays(ws,6))}</b></div><button data-act="iWeek" data-n="1" aria-label="次の週" ${st.iWeek>=0?'disabled':''}>${ico('right')}</button></div>`));if(MONO()){const ch=Array.from({length:7},(_,i)=>entriesOn(addDays(ws,i)).reduce((a,e)=>a+(e.text||'').length,0)),mx=Math.max(1,...ch);c.append(el(`<div><p class="ey">日記を書いた日</p><p class="big num">${n}<small>日 / 7日</small></p><div class="mw">${ch.map((v,i)=>{const d=addDays(ws,i),w=entriesOn(d).length;return`<span><i class="${w?'on':''}" style="height:${w?Math.max(8,v/mx*46):4}px"></i>${WD[wd(d)]}</span>`}).join('')}</div><p class="ey">棒の高さは、書いた文字の多さです</p></div>`))}else c.append(el(A.length?`<div><p class="ey">いちばん多かった気持ち</p><p class="big">${esc(A[0][0])}<small>${A[0][1]}回</small></p><div class="sb" role="img" aria-label="${esc(A.map(x=>x[0]+x[1]+'回').join('、'))}">${A.map(([f,k])=>`<i style="flex:${k};background:${feelInfo(f).color}"></i>`).join('')}</div><div class="sl2">${A.slice(0,6).map(([f,k])=>`<span><i style="background:${feelInfo(f).color}"></i>${esc(f)} <b class="num">${k}</b></span>`).join('')}</div></div>`:`<div><p class="ey">この週の気持ち</p><p class="big">まだありません</p></div>`));out.push(c);
   if(C.ch)out.push(C.ch);const ic=t=>/予定/.test(t)?['cal','#6B88B0']:/言葉/.test(t)?['text','#8D7BB5']:/割合|前向き/.test(t)?['wave','#D98A4E']:/書いた日/.test(t)?['people','#86A868']:/書きました/.test(t)?['pen','#C9705A']:['heart','#CF6F6A'];
   if(li.length)out.push(h2('ハイライト'),el(`<div class="gp">${li.map(t=>{const[a,b]=ic(t);return`<div class="rw tx">${IB(a,b)}<p>${esc(t)}</p></div>`}).join('')}</div>`));
   out.push(h2('この週の日記'),el(`<div class="gp">${Array.from({length:7},(_,i)=>addDays(ws,6-i)).map(d=>{const e=entriesOn(d)[0];return e?`<button class="rw di" data-act="editEntry" data-id="${e.id}"><b class="num">${+d.slice(8)}<small>${WD[wd(d)]}</small></b><u style="background:${(dayMood(d)||{}).color||'var(--ink-3)'}"></u><span>${esc(e.text||feelsOf(e).join('・')||'写真')}</span>${ico('right')}</button>`:d>T0?'':`<button class="rw di no" data-act="newEntry" data-d="${d}"><b class="num">${+d.slice(8)}<small>${WD[wd(d)]}</small></b><u></u><span>まだ書いていません</span>${ico('pen')}</button>`}).join('')}</div>`));
@@ -15335,7 +15376,7 @@ function bootApp() {
 try { mnApplyFixed(); } catch (e) {}
 try { localStorage.removeItem('hibi.last'); localStorage.removeItem('hibi.chrTint'); } catch (e) {} // keys left over from 刻
 if (st.tab === 'journal' && lockOn() && (LK().sec || {}).journal) { st.tab = 'day'; saveUI(); main.dataset.tab = ''; render(); } // 日記 has its own lock: never open straight into it
-applyTheme(); if (lockOn()) showLock('unlock', addFromUrl); else addFromUrl();
+applyTheme(); if (NATIVE) setTimeout(lockCover, 0); if (lockOn()) showLock('unlock', addFromUrl); else addFromUrl();
 try { render(); } catch (e) { console.error(e); main.innerHTML = `<p class="empty">画面を表示できませんでした。データは消えていません。<br>設定 → バックアップ から書き出して、もう一度読み込んでみてください。</p><div style="text-align:center"><button class="btn primary" data-act="settings">設定を開く</button></div>`; }
 ensureTick();
 offerDraft();

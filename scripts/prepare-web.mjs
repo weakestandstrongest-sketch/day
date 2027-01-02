@@ -7,6 +7,7 @@
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addCSP, MAIN_NET } from './csp.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
@@ -41,3 +42,11 @@ if (!hibi2) {
   for (const d of ['icons', 'ai']) if (await exists(join(hibi2, d))) await cp(join(hibi2, d), join(to, d), { recursive: true, filter: f => !WEB_ONLY.has(relative(hibi2, f)) });
   console.log(`まいにち（${hibi2}）を www/hibi2/ に入れました`);
 }
+
+// 安全のための設定（CSP）。michi（drive/）とレコード（record/）は、それぞれ専用の小さな画面で開き、通信も iPhone の機能も別なので入れない
+const WORKERS = ['https://norikae.gohanoishi.workers.dev', 'https://baseball.gohanoishi.workers.dev'];
+await addCSP(out, 'index.html', { net: [...MAIN_NET, ...WORKERS], frames: ['https:'] });
+await addCSP(out, 'privacy.html');
+for (const d of ['one', 'camera', 'tuner', 'tuner/chords', 'tuner/just', 'keisanki', 'beauty', 'heya', 'pdf', 'kinen', 'timer', 'map', 'links', 'words', 'rec']) await addCSP(out, d + '/index.html', d === 'map' ? { net: ['https://cyberjapandata.gsi.go.jp'] } : {});
+if (hibi2) await addCSP(out, 'hibi2/index.html', { net: [WORKERS[0], 'https://www.googleapis.com'] });
+console.log('アプリの各画面に CSP を入れました');

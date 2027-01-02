@@ -1,0 +1,54 @@
+name: Guard test
+on: { push: { branches: [claude/guard-test] } }
+concurrency: { group: guardui, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  ui:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false, repository: weakestandstrongest-sketch/hibi2, path: hibi2-src }
+      - name: Build
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts; HIBI2_DIR=hibi2-src npm run -s build
+          cp scripts/guard-test/evil.html www/
+          # iPhone の AI の部品（llama）は要らないので外した、同じ Capacitor のアプリを作る
+          python3 - <<'P'
+          import json
+          d=json.load(open('package.json')); d['dependencies']={k:v for k,v in d['dependencies'].items() if k in('@capacitor/app','@capacitor/core','@capacitor/ios','@capacitor/browser')}; json.dump(d,open('package.json','w'))
+          P
+          npm install --ignore-scripts --no-audit
+          npx cap add ios; npx cap sync ios
+          python3 - <<'P'
+          import json
+          p='ios/App/App/capacitor.config.json'; d=json.load(open(p)); d.setdefault('packageClassList',[]).append('GuardTestPlugin'); json.dump(d,open(p,'w')); print(d)
+          P
+          cp native/hibi-llm/ios/Sources/HibiLLMPlugin/HibiGuard.swift scripts/guard-test/GuardTest.swift ios/App/App/
+          ruby -e 'require "xcodeproj"' 2>/dev/null || sudo gem install xcodeproj --no-document
+          ruby scripts/guard-test/setup.rb
+          D=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; k=sorted([r for r in d if 'iOS' in r and any('iPhone' in x['name'] for x in d[r])], key=lambda r:[int(n) for n in r.split('iOS-')[1].split('-')])[-1]
+          x=[x for x in d[k] if 'iPhone' in x['name']]; x=[y for y in x if 'Air' in y['name']] or x; print(x[0]['udid'])")
+          echo "D=$D" >> $GITHUB_ENV; xcrun simctl boot $D || true
+          cd ios/App; xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination "id=$D" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -30 build.log; exit 1; }
+          grep -E "HibiGuard.swift.*warning" build.log | sort -u | head || true
+      - name: Run
+        run: |
+          mkdir -p /tmp/key; touch /tmp/key/log.txt; cp scripts/guard-test/run.js /tmp/key/; xcrun simctl bootstatus $D -b > /dev/null
+          A=$(find ios/App/dd/Build/Products -name App.app | head -1); xcrun simctl install $D "$A"; B=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Info.plist")
+          for m in "-noguard" "-guard"; do
+            echo "== $m" >> /tmp/key/log.txt; xcrun simctl launch --terminate-running-process $D $B $m; sleep 8; xcrun simctl io $D screenshot /tmp/key/start$m.png > /dev/null 2>&1
+            for i in $(seq 1 25); do sleep 4; [ "$(grep -c '^REFUSED' /tmp/key/log.txt)" -ge "$([ $m = -guard ] && echo 2 || echo 1)" ] && break; done; sleep 2
+          done
+          # 裏へ回す → 切り替え画面の絵
+          xcrun simctl launch $D com.apple.Preferences > /dev/null; sleep 4; xcrun simctl launch $D $B > /dev/null; sleep 0.2; xcrun simctl io $D screenshot /tmp/key/back.png > /dev/null 2>&1; sleep 3; xcrun simctl io $D screenshot /tmp/key/after.png > /dev/null 2>&1
+          sed 's/^/TEST /' /tmp/key/log.txt | cut -c1-3000
+          for f in /tmp/key/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 360 "$f" --out s.jpg >/dev/null
+            echo "IMG $(basename $f .png) BEGIN"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMGDATA /'; echo "IMG END"
+          done
