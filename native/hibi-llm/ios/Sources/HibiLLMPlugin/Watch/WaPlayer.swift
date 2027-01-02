@@ -53,14 +53,15 @@ struct WaPlayer: View {
         ZStack {
             Color.black
             MuScreen(engine: model.film, dense: 2)
-            if !model.shown { WaArt(item: item).transition(.opacity) }
+            if !model.shown { WaArt(item: item).background(.black).transition(.opacity) }
             WaHold(on: model.wide && !item.live, gap: touched ? 260 : 0) { on in
                 model.hold(on)
                 if on { if model.fast { withAnimation(.easeOut(duration: 0.15)) { touched = false } } } else { freeAt = Date() }
             }
             .padding(.vertical, touched ? 48 : 0)
             if model.waiting, p < 1 { ProgressView().controlSize(.large).tint(.white) }
-            if p == 0, touched || model.over { controls(w).transition(.opacity) }
+            // 止まったまま開いたとき（続きから戻った・読み込めなかった）は、はじめから再生ボタンを出しておく
+            if p == 0, touched || model.over || !model.shown && !model.playing && !model.waiting { controls(w).transition(.opacity) }
             if p == 0, let leap { WaLeapView(leap: leap, on: leapOn).id(leap.side).transition(.identity) }
             if p == 0, model.fast { WaFast(speed: model.speed).padding(.top, 12).frame(maxHeight: .infinity, alignment: .top) }
         }

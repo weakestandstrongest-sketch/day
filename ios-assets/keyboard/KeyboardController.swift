@@ -124,12 +124,14 @@ final class KeyboardController: UIInputViewController {
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         (on ? list : pad).alpha = 0; UIView.animate(withDuration: 0.16, delay: 0, options: [.allowUserInteraction]) { self.list.alpha = 1; self.pad.alpha = 1 }
     }
-    /// 候補の長押し：減らす・出さない・忘れる
+    /// 候補の長押し：増やす・減らす・出さない・忘れる
     private func hold(_ n: Int) {
         guard maker?.isEmpty == false, n < offered.count else { return }
         let p = offered[n], c = composer, low = c.habit.isLess(p.text), i = sel ?? c.at, plain = c.segs.indices.contains(i) && c.segs[i].kana == p.text
-        func go(_ w: Composer.Wish) -> () -> Void { { [weak self] in guard let self else { return }; self.guardText(); self.composer.wish(w, p); self.keepHabit(); self.apply() } }
-        var a: [(String, String, () -> Void)] = [(low ? "減らすのをやめる" : "表示を減らす", low ? "arrow.up" : "arrow.down", go(low ? .more : .less))]
+        func go(_ w: Composer.Wish) -> () -> Void { { [weak self] in guard let self else { return }; self.guardText(); self.composer.wish(w, p, at: n < self.guessCount ? nil : i); if w == .up { self.sel = nil; self.open(list: false) }; self.keepHabit(); self.apply() } }
+        var a: [(String, String, () -> Void)] = []
+        if let up = c.lifted(p, at: i) { a.append((up ? "増やすのをやめる" : "表示を増やす", up ? "arrow.uturn.backward" : "arrow.up", go(up ? .down : .up))) }
+        a.append((low ? "減らすのをやめる" : "表示を減らす", low ? "arrow.uturn.backward" : "arrow.down", go(low ? .more : .less)))
         if !plain { a.append(("出さない", "eye.slash", go(.never))) } // よみのままの字は、なくなると困るので出さない
         if config.learn != false { a.append(("覚えたことを忘れる", "arrow.counterclockwise", go(.forget))) }
         hap?.impactOccurred(); menu.show(p.text, pad.look, dark: overlay, a)

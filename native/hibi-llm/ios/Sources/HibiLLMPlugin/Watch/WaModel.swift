@@ -121,6 +121,12 @@ struct WaGenre: Hashable, Identifiable {
 /// 途中まで見た動画
 struct WaGoing: Codable, Hashable, Identifiable { var item: WaItem; var t: Double; var d: Double; var id: String { item.id } }
 
+/// 見ている最中の動画（途中でアプリごと終わらされたとき、次に開くところ）
+struct WaNow: Codable {
+    var item: WaItem; var t: Double; var d: Double; var wide: Bool; var at: Date
+    func fresh(_ now: Date) -> Bool { let ago = now.timeIntervalSince(at); return !item.id.isEmpty && ago > -60 && ago < 3 * 3600 }
+}
+
 /// ホームなどで開く、本物のサイト
 enum WaPlace: String, CaseIterable {
     case instagram, x, threads, dm, reels, tiktok
@@ -227,6 +233,10 @@ final class WaModel {
     private(set) var chapters: [WaChapter] = []
     func chapter(at t: Double) -> WaChapter? { chapters.last { $0.t <= t + 0.3 } }
     private(set) var playing = false
+    /// 小窓（ピクチャ イン ピクチャ）で出ているか
+    @ObservationIgnored private(set) var small = false
+    /// Fire をしまっていても、見ている最中か
+    var watching: Bool { playing || small }
     private(set) var waiting = false
     /// 映像が出はじめたか（出るまでは絵を見せておく）
     private(set) var shown = false
@@ -252,6 +262,7 @@ final class WaModel {
     @ObservationIgnored private var turn = UUID()
     @ObservationIgnored private var keptAt = Date.distantPast
     @ObservationIgnored private var redrawnAt = Date.distantPast
+    @ObservationIgnored private var markedAt = Date.distantPast
 
     // ショート
     private(set) var shorts: [WaItem] = []
@@ -319,6 +330,30 @@ final class WaModel {
     }
 
     // MARK: 開く・閉じる
+
+    /// 見ている最中の印。見ているあいだだけ置き、自分で止めた・閉じた・見終わったときは、すぐに消す。
+    /// だから次に開いたときに残っていれば、見ている途中でアプリごと終わらされた、ということ
+    private func mark() {
+        guard tab != .short, let item = current, loaded == item.id else { return unmark() }
+        guard Date().timeIntervalSince(markedAt) > 5 else { return }
+        markedAt = Date()
+        save(WaNow(item: item, t: item.live ? 0 : position, d: item.live ? 0 : duration, wide: wide || small, at: markedAt), "wa.now")
+    }
+    func unmark() { markedAt = .distantPast; store.removeObject(forKey: "wa.now") }
+
+    /// 途中で終わらされていたら、その動画の画面から始める。鳴らすのは、再生を押してから。戻すのは1回だけで、3時間より前のものには戻らない
+    func revive() {
+        let old: WaNow? = load("wa.now"); unmark()
+        guard let old, old.fresh(Date()) else { return }
+        current = old.item; position = old.t; duration = old.d; wide = old.wide
+        learn(old.item)
+    }
+
+    /// 動画を流したまま別のアプリへ移って、しばらくたったとき：見えていないサイトのページを片づけて、メモリを空ける
+    func lighten() {
+        let front: WaPlace? = tab == .home ? place : tab == .dm ? .dm : tab == .short ? clip : nil
+        for (p, s) in sites where p != front { s.shut(); sites[p] = nil }
+    }
 
     func opened() { open = true; rest(); if tab == .short, !reels { showShort() } }
     func shut() {
@@ -582,6 +617,11 @@ final class WaModel {
         current = item; detail = nil; chapters = []
         withAnimation(MuLook.spring) { wide = true }
         start(item, at: going.first { $0.id == item.id }?.t ?? 0)
+        learn(item)
+    }
+
+    /// 説明・関連する動画・チャプター
+    private func learn(_ item: WaItem) {
         Task {
             let d = try? await desk.ask(WaDetail.self, "return await __wa.watch(id)", ["id": item.id])
             guard current?.id == item.id else { return }
@@ -589,7 +629,7 @@ final class WaModel {
         }
     }
 
-    func stop() { keep(); pause(); withAnimation(MuLook.spring) { current = nil; wide = false }; loaded = nil; shown = false; line = [] }
+    func stop() { keep(); pause(); small = false; withAnimation(MuLook.spring) { current = nil; wide = false }; loaded = nil; shown = false; line = [] }
 
     /// 映像を出し直す：いまの場所から読み込み直す
     func again() {
@@ -600,7 +640,7 @@ final class WaModel {
 
     private func start(_ item: WaItem, at: Double, loop: Bool = false) {
         MuHost.halt()
-        let mark = UUID(); turn = mark; fast = false
+        let mark = UUID(); turn = mark; fast = false; unmark()
         countDislikes(item.id); log(item)
         loaded = item.id; playing = true; waiting = true; shown = false; over = false; position = at; duration = 0; sharp = 0; heardAt = Date()
         let info: [String: Any] = ["id": item.id, "title": item.title, "artist": item.by, "album": "", "art": item.arts.first?.absoluteString ?? ""]
@@ -626,11 +666,11 @@ final class WaModel {
         if loaded != item.id { return start(item, at: tab == .short ? 0 : position, loop: tab == .short) }
         if over { over = false; seek(0) }
         playing.toggle(); let on = playing
-        if on { MuHost.halt() }
+        if on { MuHost.halt() } else { unmark() }
         Task { try? await film.run(on ? "__mu.resume()" : "__mu.pause()") }
     }
 
-    func pause() { guard playing || waiting else { return }; playing = false; waiting = false; Task { try? await film.run("window.__mu && __mu.pause()") } }
+    func pause() { unmark(); guard playing || waiting else { return }; playing = false; waiting = false; Task { try? await film.run("window.__mu && __mu.pause()") } }
     func seek(_ t: Double) { position = max(0, t); heardAt = Date(); over = false; let to = position; Task { try? await film.run("__mu.seek(t)", ["t": to]) } }
     /// コメントや説明の時刻・チャプターを押した：その場面へ
     func jump(_ t: Double) {
@@ -709,17 +749,18 @@ final class WaModel {
     private func heard(_ e: [String: Any]) {
         switch e["name"] as? String ?? "" {
         case "moved": over = false; Task { await reloop() }
-        case "ended": if tab != .short { over = true; playing = false; waiting = false; position = duration; keep(); follow() }
+        case "ended": if tab != .short { over = true; playing = false; waiting = false; position = duration; unmark(); keep(); follow() }
         case "next": if tab == .short { nextShort() } else if !follow(), let n = detail?.items.first(where: { $0.kind == "video" }) { play(n) }
         case "previous": seek(0)
         case "dark": // 映像だけ止まっている：同じところから開き直す（続けては、しない）
             guard e["want"] as? String == loaded, playing, Date().timeIntervalSince(redrawnAt) > 60 else { return }
             again()
-        case "lost": loaded = nil; playing = false; waiting = false; shown = false
+        case "lost": loaded = nil; small = false; playing = false; waiting = false; shown = false
         case "fail":
             guard e["want"] as? String == loaded else { return }
-            playing = false; waiting = false; say("再生できませんでした" + ((e["why"] as? String).map { "（\($0)）" } ?? ""))
+            unmark(); playing = false; waiting = false; say("再生できませんでした" + ((e["why"] as? String).map { "（\($0)）" } ?? ""))
         default:
+            let was = small; small = e["pip"] as? Bool ?? false
             guard e["want"] as? String == loaded, e["ad"] as? Bool != true else { return }
             if let id = e["id"] as? String, !id.isEmpty, id != loaded { return }
             let t = e["t"] as? Double ?? 0
@@ -728,6 +769,9 @@ final class WaModel {
             if !shown, t > 0.05 { withAnimation(.easeOut(duration: 0.15)) { shown = true }; sharpen() }
             // 画面を離れたあとに始まってしまったもの
             if playing, !open, !shown { pause() }
+            // Fire をしまったまま、小窓だけを閉じた：見えないところで鳴り続けないように
+            if playing, !open, was, !small { pause() }
+            if playing { mark() } else { unmark() }
             if Date().timeIntervalSince(keptAt) > 8 { keep() }
         }
     }

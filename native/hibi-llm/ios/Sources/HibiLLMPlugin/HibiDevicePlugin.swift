@@ -68,6 +68,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeOpen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeQuit", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "moonRise", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "edgeBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "musicDo", returnType: CAPPluginReturnPromise),
@@ -81,14 +82,29 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "brightness", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readCode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "orbitRestore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cover", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "songJSON", returnType: CAPPluginReturnPromise),
     ]
 
+    /// ロックを使っているか（使っていれば、アプリの切り替え画面に中身を写さない）
+    @objc func cover(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiCover.on = on }; call.resolve() }
+    }
+    @objc func songJSON(_ call: CAPPluginCall) {
+        let u = call.getString("url") ?? ""
+        Task { do { call.resolve(["text": try await HibiSongs.get(u)]) } catch { call.reject("つながりませんでした") } }
+    }
+
     override public func load() {
+        // いちばん先に：iPhone の機能を呼べるのを、本体のページだけにする（ページを読み込む前）
+        if Thread.isMainThread { MainActor.assumeIsolated { HibiGuard.install(bridge?.webView); HibiCover.start() } }
+        else { DispatchQueue.main.sync { MainActor.assumeIsolated { HibiGuard.install(self.bridge?.webView); HibiCover.start() } } }
         // the app may have been started in the background by a visit: keep recording
         DispatchQueue.main.async { if PlaceRecorder.shared.enabled { PlaceRecorder.shared.start() } }
         // キーボードが出る・高さが変わる（日本語の候補の列など）・しまう を、高さと動く時間つきでページに知らせる。
         // one の入力欄を、LINE の入力欄のようにキーボードの上にぴったり合わせ、同じ速さで一緒に動かすため
-        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { HibiReturn.shared.start(); MoonOpen.prepare(); RoadOpen.prepare() } }
         let nc = NotificationCenter.default
         // ショートカットが動いた（もうアプリが前に出ているときは、ページの visibilitychange より後に来ることがある）
         nc.addObserver(forName: Notification.Name("hibi.intent"), object: nil, queue: .main) { [weak self] _ in self?.notifyListeners("intent", data: [:]) }
@@ -426,6 +442,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "drive" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
     /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
     /// url：yoi ではそのページを開く。Jam では開く先。search：yoi の検索の入力欄を出す。
+    /// hold：このあとすぐ開くので、いまの画面を写真で止めておく（下の画面を入れかえても、見た目が変わらないように）
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
     @objc func edgeOpen(_ call: CAPPluginCall) {
         let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false, one = call.getBool("one") ?? false
@@ -441,6 +458,8 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
+                if call.getBool("hold") ?? false { if let target, target.willShow, let root = vc.view { EdgeAppHost.freeze(root) }; return target?.isOpen ?? false }
+                EdgeAppHost.hurry(except: target)
                 if app == "jam" { EdgeWebController.jam.setURL(page) }
                 if app == "drive" {
                     let d = DriveController.shared
@@ -457,9 +476,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
                 let front = EdgeAppHost.top
+                // 粒・道で開くもの：いま見えている画面（ミュージックや Jam など）が、そのままほどける。前のアプリは、写真の下で先にしまう
+                let grand = !wait && !player && target?.willShow ?? false
+                if grand, front != nil, let root = vc.view { EdgeAppHost.freeze(root) }
                 if target == nil { front?.close(to: rect) } // しまうだけ：動かすのはいちばん上だけ
                 for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive, EdgeApps.sky] where h !== target && !(target == nil && h === front) {
-                    if h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
+                    if !grand, h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
                 }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
@@ -467,10 +489,29 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 if app == "music", player { MuHost.reveal() }
                 if app == "yoi", let page { EdgeApps.openInYoi(page, vc: vc, from: rect) }
                 else if app == "yoi", search { EdgeApps.searchInYoi(vc: vc, from: rect) }
-                else { t.open(vc: vc, from: rect) }
+                else { t.open(vc: vc, from: rect, quick: player) } // 鳴らしたまま戻ってきたとき（player）は、すぐ出す
                 return true
             }
             call.resolve(["ok": true, "open": open])
+        }
+    }
+
+    /// { rect }：ページの中のアプリ（tadori）を「ほどけて、組み上がる」で開く。夜空でおおわれたら答える → { ok }（そのあとで、ページの側が画面を出す）。
+    /// ok が false なら、いつもの開き方で。{ wait: true }：組み上がったら答える。{ skip: true }：残りをとばす
+    @objc func moonRise(_ call: CAPPluginCall) {
+        var rect: CGRect?
+        if let r = call.getObject("rect") {
+            let n: (String) -> CGFloat = { CGFloat((r[$0] as? NSNumber)?.doubleValue ?? 0) }
+            if n("w") > 0 { rect = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h")) }
+        }
+        let wait = call.getBool("wait") ?? false, skip = call.getBool("skip") ?? false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let root = self.bridge?.viewController?.view, let web = self.bridge?.webView else { return call.resolve(["ok": false]) }
+            MainActor.assumeIsolated {
+                if skip { PageRise.skip(); return call.resolve(["ok": true]) }
+                if wait { return PageRise.after { call.resolve(["ok": true]) } }
+                PageRise.open(web, in: root, from: rect) { call.resolve(["ok": $0]) }
+            }
         }
     }
 
@@ -495,7 +536,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// お会計：ほかのアプリを開く { urls: 呼び名（URLスキーム）, bundles: アプリの番号, store: App Store のページ } → { ok, how }。上から順に試す
     @objc func openApp(_ call: CAPPluginCall) {
         let urls = (call.getArray("urls") ?? []).compactMap { $0 as? String }.compactMap { URL(string: $0) }.filter { !["javascript", "data", "file", "blob", "about"].contains($0.scheme?.lowercased() ?? "about") }
-        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }
+        let bundles = (call.getArray("bundles") ?? []).compactMap { $0 as? String }, store = call.getString("store").flatMap { URL(string: $0) }.flatMap { ["https", "itms-apps"].contains($0.scheme ?? "") && $0.host == "apps.apple.com" ? $0 : nil }
         DispatchQueue.main.async {
             func last() {
                 for b in bundles where HibiDevicePlugin.launch(b) { return call.resolve(["ok": true, "how": "bundle"]) }

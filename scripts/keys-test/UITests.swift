@@ -31,6 +31,14 @@ final class KeyUITests: XCTestCase {
         tap("改行"); say("enter text=\(text)")
         tap("絵文字"); sleep(1); shot("04-emoji"); tap("予定"); sleep(1); shot("05-plan"); tap("もどる"); sleep(1); tap("☆123"); sleep(1); shot("06-digits")
     }
+    func testLift() {
+        for (n, a) in [("a1", []), ("a2", ["-photo", "-light"]), ("a3", ["-side", "num", "-left"])] {
+            open(a); kana("はし"); sleep(1); let l = picks(); say("\(n) text=\(text) picks=\(l)"); guard let w = l.first(where: { $0 != text && $0.count == 1 }) else { continue }
+            if let p = at("候補 " + w) { co(p).press(forDuration: 0.8) }; sleep(1); shot("\(n)-menu"); cache = [:]; tap("表示を増やす"); sleep(1); say("\(n) up \(w) text=\(text) picks=\(picks())")
+            tap("決める"); cache = [:]; kana("はし"); sleep(1); say("\(n) again text=\(text) picks=\(picks())"); cache = [:]; if let p = at("候補 " + w) { co(p).press(forDuration: 0.8) }; sleep(1); shot("\(n)-menu2"); cache = [:]; tap("増やすのをやめる"); sleep(1)
+            tap("決める"); cache = [:]; kana("いえないから"); sleep(1); say("\(n) ienai text=\(text) chips=\(chips()) picks=\(picks())"); shot("\(n)-ie")
+        }
+    }
     /// ⌄ で一覧、長押しで減らす・出さない・忘れる
     func testList() {
         func hold(_ l: String) { cache[l] = nil; if let p = at(l) { co(p).press(forDuration: 0.8) }; sleep(1) }
