@@ -117,6 +117,38 @@ final class KeysTests: XCTestCase {
         k.wish(.forget, k.options(k.at).first { $0.text == other.text }!); k.settle(); type("はし"); print("USE forgot → \(k.text)"); XCTAssertEqual(k.text, was)
         k.settle(); for _ in 0..<3 { type("でんしゃにのる"); k.settle() }; XCTAssertTrue(k.habitChanged); k.forgetAll(); XCTAssertEqual(k.habit, Habit())
     }
+    /// 長押しの「表示を増やす」：次から、いちばん先に出る。やめると戻る
+    func testLift() {
+        c.habit = Habit(); defer { c.habit = Habit() }
+        let was = flick("はし"), o = c.options(c.at), p = o.first { $0.text != was && $0.from != nil && $0.text.count == 1 }!
+        XCTAssertEqual(c.lifted(p, at: c.at), false); c.wish(.up, p, at: c.at); XCTAssertEqual(c.text, p.text); XCTAssertEqual(c.lifted(p, at: c.at), true)
+        XCTAssertEqual(flick("はし"), p.text); XCTAssertEqual(c.options(c.at)[0].text, p.text); XCTAssertEqual(flick("はしが"), p.text + "が"); print("LIFT \(was) → \(p.text)", flick("はしでごはんをたべる"), flick("きょうははしをわたった"))
+        XCTAssertEqual(try! JSONDecoder().decode(Habit.self, from: JSONEncoder().encode(c.habit)), c.habit)
+        _ = flick("はし"); c.wish(.down, p, at: c.at); XCTAssertEqual(flick("はし"), was)
+        c.wish(.up, p, at: c.at); c.wish(.less, p, at: c.at); XCTAssertNotEqual(flick("はし"), p.text); XCTAssertFalse(c.habit.isLifted("はし", p.text))
+        // 日付は、日がたつと変わるので増やせない
+        _ = flick("あした"); let d = c.options(c.at).first { $0.text.contains("月") }!; XCTAssertNil(c.lifted(d, at: c.at))
+        XCTAssertNotNil(try? JSONDecoder().decode(Habit.self, from: Data(#"{"less":{},"never":["端"],"used":{}}"#.utf8))) // 前の版の控え
+    }
+    /// 別の区切りかたが候補に出て、選ぶと、次からその区切りになる
+    func testRecut() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("keys-cut-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: dir) }
+        let k = Composer(memory: dir); func type(_ s: String) -> String { k.settle(); for x in s { k.typeKana(String(x)) }; return k.text }
+        print("CUT いえないから", type("いえないから"), k.segs.map(\.text))
+        // わざと「家｜内から」にして、候補から丸ごと直す
+        if k.segs.count == 1 { k.cut(0, at: 2) }; XCTAssertEqual(k.segs.map(\.kana), ["いえ", "ないから"])
+        for (i, t) in [(0, "家"), (1, "内から")] { if let p = k.options(i).first(where: { $0.text == t }) { k.pick(i, p) } }
+        for i in 0...1 {
+            let o = k.options(i); print("CUT 候補", k.segs.map(\.text), i, o.prefix(5).map(\.text)); let p = o.prefix(3).first { $0.text == "言えないから" }; XCTAssertNotNil(p)
+            if i == 1, let p { k.pick(1, p); XCTAssertEqual(k.text, "言えないから"); XCTAssertEqual(k.segs.count, 1) }
+        }
+        k.settle(); XCTAssertTrue(k.habitChanged); XCTAssertEqual(k.habit.lift?.last?.text, "言えないから")
+        XCTAssertEqual(type("いえないから"), "言えないから"); print("CUT 文の中", type("それはいえないからごめんね"), k.segs.map(\.text))
+        // 手で区切り直したのも覚える。自分で打つ・消すは、いままでどおり
+        _ = type("きょうはいしゃにいく"); if k.segs.count > 1 { k.move(0, to: k.segs[0].kana.count + 1); print("CUT 手で", k.segs.map(\.text)); k.settle(); print("CUT 次から", type("きょうはいしゃにいく"), k.segs.map(\.text)) }
+        for _ in 0..<30 { k.backspace() }; XCTAssertTrue(k.isEmpty); k.settle(); k.forgetAll(); XCTAssertNil(k.habit.lift)
+        for s in ["あしたはがっこうにいくよていです", "まえからおもってた", "なにもいえない"] { _ = type(s); for i in k.segs.indices { print("CUT 別", k.segs.map(\.text), i, k.options(i).filter { $0.clauses != nil }.map(\.text)) } }
+    }
     func testSpeed() {
         let s = "きのうのよるはともだちといっしょにえいがをみてかららーめんをたべてかえった"; c.settle(); var worst = 0.0; let t0 = Date()
         for x in s { let t = Date(); c.typeKana(String(x)); worst = max(worst, Date().timeIntervalSince(t)) }
