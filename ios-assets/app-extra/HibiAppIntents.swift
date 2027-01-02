@@ -123,7 +123,7 @@ struct HibiNextIntent: AppIntent {
     }
 }
 
-/// はじめから並ぶものは、iPhone の決まりで10個まで（いま、ちょうど10個）。Fire と michi は、ショートカットの「アクション」から選ぶ
+/// はじめから並ぶものは、iPhone の決まりで10個まで（いま、ちょうど10個）。アラームと集中タイマーは、ショートカットの「アクション」から選ぶ
 @available(iOS 16.0, *)
 struct HibiShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -131,10 +131,10 @@ struct HibiShortcuts: AppShortcutsProvider {
         AppShortcut(intent: HibiNextIntent(), phrases: ["\(.applicationName)で次の予定", "\(.applicationName)の次の予定は"], shortTitle: "次の予定", systemImageName: "clock")
         AppShortcut(intent: HibiWriteDiaryIntent(), phrases: ["\(.applicationName)で日記を書く", "\(.applicationName)に日記"], shortTitle: "日記を書く", systemImageName: "square.and.pencil")
         AppShortcut(intent: HibiAddPlanIntent(), phrases: ["\(.applicationName)で予定を追加"], shortTitle: "予定を追加", systemImageName: "plus")
-        AppShortcut(intent: HibiTimerIntent(), phrases: ["\(.applicationName)で集中タイマー"], shortTitle: "集中タイマー", systemImageName: "timer")
-        AppShortcut(intent: HibiOpenAlarmsIntent(), phrases: ["\(.applicationName)のアラーム"], shortTitle: "アラーム", systemImageName: "alarm")
         AppShortcut(intent: HibiOpenMusicIntent(), phrases: ["\(.applicationName)で音楽アプリを開く", "\(.applicationName)で音楽を開く"], shortTitle: "音楽アプリを開く", systemImageName: "music.note")
         AppShortcut(intent: HibiOpenYoiIntent(), phrases: ["\(.applicationName)でyoiを開く", "\(.applicationName)でブラウザを開く"], shortTitle: "yoiを開く", systemImageName: "globe")
+        AppShortcut(intent: HibiOpenFireIntent(), phrases: ["\(.applicationName)でFireを開く", "\(.applicationName)でファイアを開く", "\(.applicationName)で動画を開く"], shortTitle: "Fireを開く", systemImageName: "play.rectangle")
+        AppShortcut(intent: HibiOpenMichiIntent(), phrases: ["\(.applicationName)でmichiを開く", "\(.applicationName)でドライブを開く"], shortTitle: "michiを開く", systemImageName: "car")
         AppShortcut(intent: HibiOpenKinenIntent(), phrases: ["\(.applicationName)でkinenを開く", "\(.applicationName)で記念日を開く"], shortTitle: "kinenを開く", systemImageName: "diamond")
         AppShortcut(intent: HibiStartRecIntent(), phrases: ["\(.applicationName)で録音", "\(.applicationName)で録音を始める", "\(.applicationName)でtsumugiを開く"], shortTitle: "録音を始める", systemImageName: "waveform")
     }
