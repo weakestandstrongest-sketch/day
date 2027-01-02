@@ -52,14 +52,16 @@ public final class Kanji {
     /// 試験用：覚えた言葉の数えかたと、文のはじめの「え」「あ」の重さ
     var mode = 1, callOn: Float = 3
     /// 文のはじめの、ひと声（「え、なんで」「あ、そうなの」）
-    private static let calls: Set<Character> = ["え", "あ", "お", "わ", "ん", "ま", "う", "へ", "ね", "は"]
+    private static let calls: Set<Character> = ["え", "あ", "お", "わ", "ん", "う"]
     /// 「えっ」「あー」「へー」のような、ひと声だけのもの。いつもひらがなのまま
-    private static func voice(_ k: String) -> Bool { k.count < 7 && k.count > 1 && (calls.contains(k.first!) || "ふほいなやよ".contains(k.first!)) && k.dropFirst().allSatisfy { "ーっ〜".contains($0) } }
-    /// 「え」＋残りに分けた文。文のはじめで、残りが3字以上のときだけ
-    private func called(_ kana: String, _ ctx: String) -> [[Clause]] {
+    private static func voice(_ k: String) -> Bool { k.count < 7 && k.count > 1 && (calls.contains(k.first!) || "はへまねふほいなやよ".contains(k.first!)) && k.dropFirst().allSatisfy { "ーっ〜".contains($0) } }
+    /// 「え」＋残りに分けた文と、そのひいき。文のはじめで、残りが3字以上で、いちばんの読みが「画なんで」「ア、そういえば」のように1字の語から始まるときだけ（「終わったよ」「会いたい」を切らないように）
+    private func called(_ kana: String, _ ctx: String, _ best: Candidate?) -> [(cl: [Clause], plus: Float)] {
         guard callOn > 0, kana.count > 3, let c = kana.first, Self.calls.contains(c), ctx.last.map({ "。！？!?…\n".contains($0) }) ?? true else { return [] }
         let head = String(c) + kana.dropFirst().prefix { "ーっ".contains($0) }, rest = String(kana.dropFirst(head.count)); guard rest.count > 2, !"んゃゅょぁぃぅぇぉ".contains(rest.first!) else { return [] }
-        return unit(rest).prefix(4).filter { $0.from != nil }.map { [Clause(kana: head, text: head, from: nil)] + clauses($0.from!, rest) }
+        guard head.contains("ー") || best?.data.first?.ruby.count == head.count else { return [] }
+        let plus = head.contains("っ") || (head.count == 1 && "をがはにのもと".contains(rest.first!)) ? 0 : callOn // 「絵を」「絵が」は、絵のことが多い
+        return unit(rest).prefix(4).filter { $0.from != nil }.map { ([Clause(kana: head, text: head, from: nil)] + clauses($0.from!, rest), plus) }
     }
     /// 文の終わりの語が、そこで終わっていそうかを、どれだけ重く見るか
     var tip: Float = 1
@@ -197,8 +199,20 @@ public final class Kanji {
     private func favor(_ p: Pick, _ kana: String, _ lp: Float) -> Float {
         let d = p.from?.data ?? []
         if ownLong > 0, mine(kana).contains(p.text) || d.first.map({ f in mine(f.ruby).contains(f.word) && d.dropFirst().allSatisfy { $0.word == $0.ruby.hira } }) == true { return max(-4 - lp, 2) } // 珍しい字でも負けないように
-        return d.contains { $0.metadata.contains(.isLearned) } ? 4 : 0
+        guard d.contains(where: { $0.metadata.contains(.isLearned) }) else { return 0 }
+        return mode == 0 || d.filter { DicdataStore.wordTypes[$0.lcid] < 2 }.count < 2 ? 4 : 0 // 「家＋内から」のように、覚えた短い語をつないだだけのものは、ひいきしない
     }
+    /// 「家｜内」「身｜内」のように、漢字1字の語に「内（ない）」をつないだ、ありそうもない書きかた（「〜ない」の打ち消しのはず）。「社内」「大学内」は、そのまま
+    private func odd(_ cl: [Clause]) -> Bool {
+        var last = ""
+        for c in cl {
+            let d = c.from?.data ?? []
+            if d.isEmpty { if c.kana.hasPrefix("ない"), c.text.hasPrefix("内"), single(last) { return true }; last = c.text; continue }
+            for e in d { if e.ruby.hasPrefix("ナイ"), e.word.hasPrefix("内"), single(last) { return true }; last = e.word }
+        }
+        return false
+    }
+    private func single(_ t: String) -> Bool { t.count == 1 && (0x4E00...0x9FFF).contains(t.unicodeScalars.first!.value) }
     /// 区切りかたと、語ごとの候補の組み合わせから、前の文にいちばん合うものを探す
     private func weigh(_ list: [Candidate], _ kana: String, _ ctx: String) -> [Clause]? {
         guard let j = judge, !list.isEmpty, kana.count <= 64 else { return nil }
@@ -215,9 +229,9 @@ public final class Kanji {
             if late() { break }
         }
         // 文のはじめの「え」「あ」を、漢字にしない読みかたも比べる
-        for w in late() ? [] : called(kana, ctx) {
+        for (w, plus) in late() ? [] : called(kana, ctx, list.first) {
             guard let s = j.walk(root, w.map(\.text).joined(), floor: (ends.map(\.lp).max() ?? -.infinity) - 12) else { continue }
-            var n = Way(cl: w, node: s.node, lp: s.lp + callOn, call: true); let g = w.contains { c in c.from?.data.contains { $0.metadata.contains(.isLearned) } == true }; if g { n.gift = gift; n.lp += gift }; ends.append(n)
+            var n = Way(cl: w, node: s.node, lp: s.lp + plus, call: true); let g = w.contains { c in c.from?.data.contains { $0.metadata.contains(.isLearned) } == true }; if g { n.gift = gift; n.lp += gift }; ends.append(n)
         }
         // つぎに、区切りごとに候補を入れかえながら、前から足していく。よさそうな順に見て、もう上に入れないものは途中でやめる
         for cut in cuts.prefix(late() ? 1 : 2) {
@@ -243,7 +257,7 @@ public final class Kanji {
         // 覚えた言葉は、同じ区切りの中で選ぶときだけひいきする。区切りどうしは、文の自然さで比べる（「家｜内から」が、覚えた言葉が2つあるだけで「言えないから」に勝たないように）
         if mode > 0 {
             var per: [[String]: Way] = [:]
-            for w in ends { let k = w.cl.map(\.kana) + (w.call ? ["!"] : []); if per[k].map({ $0.lp < w.lp }) ?? true { per[k] = w } }
+            for var w in ends { if odd(w.cl) { w.lp -= 8 }; let k = w.cl.map(\.kana) + (w.call ? ["!"] : []); if per[k].map({ $0.lp < w.lp }) ?? true { per[k] = w } }
             ends = per.values.map { var w = $0; w.lp -= w.gift - (mode == 2 ? w.big : 0); return w }
         }
         // 最後の語が、そこで終わっていそうか
