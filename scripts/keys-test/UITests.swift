@@ -180,4 +180,22 @@ final class KeyUITests: XCTestCase {
         type("teh"); sleep(1); shot("e2-teh"); say("e2 text=\(text) picks=\(picks())"); type(" cat "); sleep(1); say("e3 text=[\(text)] picks=\(picks())"); type("tom"); sleep(1); shot("e4-tom"); let p = picks(); say("e4 picks=\(p)")
         if p.contains("tomorrow") { cache = [:]; tap("候補 tomorrow"); sleep(1) }; say("e5 text=[\(text)] picks=\(picks())"); shot("e5-next"); cache = [:]; tap("."); type(" i dont "); sleep(1); say("e6 text=[\(text)]"); shot("e6")
     }
+    /// 空白を横へ滑らせて、カーソルを動かす。どの並びでも
+    func testRule() {
+        for (n, a) in [("s1", ["-real"]), ("s2", ["-real", "-light"]), ("s3", ["-real", "-photo", "-light"]), ("s4", ["-real", "-qwerty"])] {
+            open(a); if n == "s4" { for c in "honntohaaitai" { tap(String(c)) } } else { kana("ほんとはあいたい"); tap("、。"); kana("なんてね") }; sleep(1); tap("決める"); sleep(1)
+            shot("\(n)-0"); say("\(n) start text=\(text)")
+            func go(_ dx: CGFloat, _ name: String, _ put: String) {
+                cache = [:]; guard let p = at("空白") else { return }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 2.4) { self.shot("\(n)-\(name)") }
+                co(p).press(forDuration: 0.1, thenDragTo: co(CGPoint(x: p.x + dx, y: p.y + 2)), withVelocity: 260, thenHoldForDuration: 2); sleep(1)
+                tap(put); sleep(1); tap("決める"); sleep(1); say("\(n) \(name) text=[\(text)]")
+            }
+            go(-54, "left4", n == "s4" ? "x" : "ま")
+            if n == "s1" || n == "s2" {
+                tap("ABC"); sleep(1); cache = [:]; shot("\(n)-abc"); go(-43, "abcL", "x"); go(32, "abcR", "y")
+                if n == "s1" { cache = [:]; tap("英語をフリックに"); sleep(1); go(-32, "flickL", "abc"); cache = [:]; if let p = at("空白") { co(p).tap(); sleep(1); say("s1 space text=[\(text)]"); co(p).press(forDuration: 1.2); say("s1 long ok=\(at("abc") != nil)") } ; tap("改行"); sleep(1); say("s1 enter=[\(text)]") }
+            }
+        }
+    }
 }
