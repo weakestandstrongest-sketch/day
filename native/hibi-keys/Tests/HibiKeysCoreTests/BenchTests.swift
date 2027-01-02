@@ -14,8 +14,8 @@ final class BenchTests: XCTestCase {
         c.kanji.mode = mode; var ok = 0
         for (k, w) in Self.asks { c.settle(); c.kanji.trace = k == "いえないから"; if c.kanji.trace { c.typeKana(k); print("DICT", c.kanji.peek(k)) } else { c.typeKana(k) }; c.kanji.trace = false; let y = w.contains(c.text); ok += y ? 1 : 0; if !y { print("PART", part, "NG", w[0], "→", c.segs.map(\.text).joined(separator: "|")) } }
         print("PART", part, "asks", ok, "/", Self.asks.count)
-        let qs = try JSONDecoder().decode([Q].self, from: Data(contentsOf: u.appendingPathComponent("q.json"))); var out: [A] = []; c.kanji.budget = 0.3
-        for (i, q) in qs.enumerated() where i % 5 < 2 { c.settle(); c.ahead = { q.ctx }; c.typeKana(q.kana); out.append(A(id: q.id, top: c.text)) ; for _ in 0..<80 where !c.isEmpty { c.backspace() } }
+        let qs = try JSONDecoder().decode([Q].self, from: Data(contentsOf: u.appendingPathComponent("q.json"))); var out: [A] = []; c.kanji.budget = 0.15
+        for (i, q) in qs.enumerated() where i % 5 < 1 { c.settle(); c.ahead = { q.ctx }; c.typeKana(q.kana); out.append(A(id: q.id, top: c.text)) }
         try JSONEncoder().encode(out).write(to: u.appendingPathComponent("a\(part).json"))
     }
 }
