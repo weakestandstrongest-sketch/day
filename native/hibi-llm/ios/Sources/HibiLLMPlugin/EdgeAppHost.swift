@@ -64,6 +64,24 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     private var canShow: Bool { switch show { case .none: false; case .grains: MoonOpen.ready; case .road: RoadOpen.ready } }
     /// いま流しているもの
     private weak var playing: (any OpenShow)?
+    /// 粒・道の動きで開けるか（いま開いていない・動いていない）
+    var willShow: Bool { !(isOpen && !closing) && !moving && plate == nil && playing == nil && canShow }
+
+    /// 粒にほどく「いまの画面」の写真。下で前のアプリをしまったり、ホーム画面を敷いたりしても、見えている画面は変わらない。夜空でおおわれたら外す
+    private static var still: UIView?
+    private static var stillShot: MoonOpen.Shot?
+    static func freeze(_ root: UIView) {
+        guard still == nil, let s = root.snapshotView(afterScreenUpdates: false) else { return }
+        stillShot = MoonOpen.Shot(root, foot: HibiNav.shared.tall)
+        s.frame = root.bounds
+        root.addSubview(s)
+        still = s
+        HibiNav.shared.front()
+        // 開く動きが始まらなかったとき、写真が残らないように
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak s] in if let s, still === s, !all.contains(where: { $0.playing != nil }) { thaw() } }
+    }
+    private static func thaw() { still?.removeFromSuperview(); still = nil; stillShot = nil }
+
     /// 動きの番号。途中で向きが変わったら、前の動きの片づけをしない
     private var turn = 0
     /// アイコンから開く・しまうときの、アイコンの場所
@@ -139,7 +157,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         if grand, show == .road, let root = vc.view, drive(from, in: root) { return }
         guard let v = ensure(), let root = vc.view else { return }
         if !moving { icon = from }
-        let home = grand ? MoonOpen.Shot(root, foot: HibiNav.shared.tall) : nil // 出す前に、いまの画面を写しておく
+        let home = grand ? EdgeAppHost.stillShot ?? MoonOpen.Shot(root, foot: HibiNav.shared.tall) : nil // 出す前に、いまの画面を写しておく
         prepareToShow(v, in: root, grand: grand)
         closePan?.isEnabled = from == nil && HibiNav.shared.extra == 0 // アイコンから開いたもの・3つのボタンがあるときは、端のスワイプでは閉じない
         if grand, case .grains(let kind) = show, rise(kind, v, in: root, home: home) { return }
@@ -208,6 +226,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         turn += 1
         let mine = turn
         guard let sky = MoonOpen(kind, frame: b, icon: from, home: home, page: v, foot: HibiNav.shared.tall, onDark: { [weak self, weak v] in
+            EdgeAppHost.thaw()
             guard let self, self.turn == mine, let v else { return }
             v.alpha = 1
         }, onEnd: { [weak self, weak v] in
@@ -229,6 +248,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         turn += 1
         let mine = turn
         guard let sky = RoadOpen(frame: b, icon: at, night: night, onDark: { [weak self] in
+            EdgeAppHost.thaw()
             guard let self, self.turn == mine, let v = self.host?.view else { return }
             v.alpha = 1
         }, onEnd: { [weak self] in
@@ -270,13 +290,13 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
         tuckBar?(false, false)
     }
 
-    /// to：アイコンの場所（あれば、そこへ小さくなってしまわれる）
+    /// to：アイコンの場所（あれば、そこへ小さくなってしまわれる。なければ、その場で少し小さくなりながら消える。左右へはすべらせない）
     func close(to: CGRect? = nil) {
         playing?.skip() // 開いている途中なら、開ききってからしまう
         guard isOpen, !closing else { return }
-        icon = to
+        icon = to ?? vc?.view.map { $0.bounds.insetBy(dx: $0.bounds.width * 0.04, dy: $0.bounds.height * 0.04) }
         beginSnapshot()
-        if to != nil, let m = mover { m.layer.shadowOpacity = 0; m.layer.cornerCurve = .continuous; m.layer.cornerRadius = 40; m.clipsToBounds = true }
+        if let m = mover { m.layer.shadowOpacity = 0; m.layer.cornerCurve = .continuous; m.layer.cornerRadius = 40; m.clipsToBounds = true }
         settle(open: false, velocity: 0)
     }
 
@@ -455,7 +475,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
                        options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut]) {
             if let icon {
                 v.transform = open ? .identity : EdgeAppHost.shrunk(to: icon, in: root)
-                v.layer.cornerRadius = open ? 40 : w / 2
+                v.layer.cornerRadius = open || icon.width > w / 2 ? 40 : w / 2
             } else {
                 v.transform = CGAffineTransform(translationX: target, y: 0)
             }
@@ -468,6 +488,7 @@ final class EdgeAppHost: NSObject, UIGestureRecognizerDelegate {
     /// 開ききった・しまいきった：写真を片づけて、本物を出す（隠す）
     private func arrive(_ v: UIView, _ real: UIView, open: Bool) {
         guard let root = vc?.view else { return }
+        if open { EdgeAppHost.thaw() }
         self.moving = false
         self.closing = false
         self.icon = nil

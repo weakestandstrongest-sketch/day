@@ -7612,6 +7612,7 @@ async function iosEdge(D, app, url, player) { // player：ミュージックの�
       if ((await D.edgeOpen({ app, wait: true })).open && !url) return; // もう開いている
       while (busy()) { await new Promise(r => setTimeout(r, 250)); if (n !== iosEdgeN || document.visibilityState === 'hidden' || Date.now() - t0 > 120000) return; }
     }
+    if (!player) try { await D.edgeOpen({ app, hold: true }); } catch (e) {} // いまの画面を止めておき、それが粒にほどけるように（下にホーム画面を敷くところを見せない）
     if (n === iosEdgeN) hmUnder();
     if (n === iosEdgeN) await D.edgeOpen({ app, ...(app === 'drive' ? { events: drEvents(), norikae: nkBase() } : {}), ...(url ? { url } : {}), ...(player ? { player } : {}) });
   } catch (e) { toast('開けませんでした。もう一度ためしてください'); }
@@ -15416,7 +15417,7 @@ const HIBI_CHANGES = [
   'Fire：開くとき、白い粒が線香花火になります。ぱちぱちと火花が散って、落ちた玉の光が画面になります',
   'tadori：開くとき、白い粒が方位磁石になります。針がゆれて北で止まり、広がって地図になります',
   'michi：開くときの動きを作りました。オレンジの道が先へのびて街が立ち上がり、矢印が走って、上から見た地図になります。昼・夜は michi の見た目に合わせます',
-  'ショートカットで開いたとき、左からすべって出てくるのをやめました',
+  'ショートカットで開いたとき、左からすべって出てくるのをやめました。ミュージックや Jam を開いたままのときも、その画面がそのまま粒にほどけます。左右へすべってしまわれる動きもなくしました',
   'iPhoneの「ショートカット」アプリに「Fireを開く」「michiを開く」を足しました。はじめから並ぶのは10個までなので、「アラーム」「集中タイマー」は、右上の ＋ →「アクションを検索」から選ぶ形にしました',
   'Fire：動画を小窓で見ている途中に、Fire が自動で片づけられて小窓が閉じることがあったのを直しました',
   'Fire：見ている途中でアプリごと終わってしまったときは、次に開くと、その動画の続きの画面から始まります。自分で止めた・閉じた・見終わった動画には戻りません（iPhoneのアプリ版）',

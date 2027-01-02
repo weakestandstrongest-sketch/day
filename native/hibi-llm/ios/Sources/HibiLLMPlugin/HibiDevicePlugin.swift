@@ -442,6 +442,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     /// { app: "yoi" | "music" | "watch" | "jam" | "gyoukai" | "drive" | "", wait, url, search, rect }：ホーム画面・ショートカットから。
     /// ほかの重ねるアプリをしまって、そのアプリを開く（"" はしまうだけ）。rect：アイコンの場所（そこから広がる・そこへしまう）。
     /// url：yoi ではそのページを開く。Jam では開く先。search：yoi の検索の入力欄を出す。
+    /// hold：このあとすぐ開くので、いまの画面を写真で止めておく（下の画面を入れかえても、見た目が変わらないように）
     /// wait：ひび手帳のロックがまだ解けていないとき。しまうだけにして、ロックの画面が見えるようにする → { open }
     @objc func edgeOpen(_ call: CAPPluginCall) {
         let app = call.getString("app") ?? "", wait = call.getBool("wait") ?? false, search = call.getBool("search") ?? false, player = call.getBool("player") ?? false, one = call.getBool("one") ?? false
@@ -457,6 +458,7 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let open: Bool = MainActor.assumeIsolated {
                 self.watchEdge()
                 let target = EdgeApps.host(app)
+                if call.getBool("hold") ?? false { if let target, target.willShow, let root = vc.view { EdgeAppHost.freeze(root) }; return target?.isOpen ?? false }
                 EdgeAppHost.hurry(except: target)
                 if app == "jam" { EdgeWebController.jam.setURL(page) }
                 if app == "drive" {
@@ -474,9 +476,12 @@ public class HibiDevicePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 if target == nil, one, let t = EdgeAppHost.top, EdgeAppHost.count > 1 { t.close(); return false } // いちばん上だけしまう
                 let front = EdgeAppHost.top
+                // 粒・道で開くもの：いま見えている画面（ミュージックや Jam など）が、そのままほどける。前のアプリは、写真の下で先にしまう
+                let grand = !wait && !player && target?.willShow ?? false
+                if grand, front != nil, let root = vc.view { EdgeAppHost.freeze(root) }
                 if target == nil { front?.close(to: rect) } // しまうだけ：動かすのはいちばん上だけ
                 for h in [EdgeApps.watch, EdgeApps.orbit, EdgeApps.music, EdgeApps.jam, EdgeApps.gyoukai, EdgeApps.drive, EdgeApps.sky] where h !== target && !(target == nil && h === front) {
-                    if h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
+                    if !grand, h === front || h.name.isEmpty { h.close() } else { h.closeNow() }
                 }
                 guard let t = target else { return false }
                 if t.isOpen, wait { return true }
