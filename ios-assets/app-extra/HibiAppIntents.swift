@@ -71,6 +71,22 @@ struct HibiOpenKinenIntent: AppIntent {
 }
 
 @available(iOS 16.0, *)
+struct HibiOpenFireIntent: AppIntent {
+    static var title: LocalizedStringResource = "Fireを開く"
+    static var description = IntentDescription("ひび手帳の中の動画アプリ Fire を開きます")
+    static var openAppWhenRun: Bool = true
+    @MainActor func perform() async throws -> some IntentResult { HibiIntentBox.put("watch"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct HibiOpenMichiIntent: AppIntent {
+    static var title: LocalizedStringResource = "michiを開く"
+    static var description = IntentDescription("ひび手帳の中のドライブアプリ michi を開きます")
+    static var openAppWhenRun: Bool = true
+    @MainActor func perform() async throws -> some IntentResult { HibiIntentBox.put("drive"); return .result() }
+}
+
+@available(iOS 16.0, *)
 struct HibiStartRecIntent: AppIntent {
     static var title: LocalizedStringResource = "録音を始める"
     static var description = IntentDescription("ひび手帳の中の録音アプリ tsumugi を開いて、すぐに録り始めます")
@@ -107,6 +123,7 @@ struct HibiNextIntent: AppIntent {
     }
 }
 
+/// はじめから並ぶものは、iPhone の決まりで10個まで（いま、ちょうど10個）。Fire と michi は、ショートカットの「アクション」から選ぶ
 @available(iOS 16.0, *)
 struct HibiShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {

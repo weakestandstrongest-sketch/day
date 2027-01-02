@@ -7589,7 +7589,7 @@ async function iosIntent() {
   const D = DEVP(); if (!D) return;
   let r; try { r = await D.takeIntent(); } catch (e) { return; }
   const k = r && r.intent; if (!k) return;
-  if (k === 'music' || k === 'yoi') return iosEdge(D, k);
+  if (['music', 'yoi', 'watch', 'drive'].includes(k)) return iosEdge(D, k);
   if (k === 'kinen') return iosPane(D, k);
   if (k === 'rec') { await iosPane(D, k); return rcStart(); } // 「録音を始める」
   if (k === 'playing') { // 音楽を鳴らしたまま外から戻った（ダイナミックアイランドを押した）。通知やURLで開いたときは、そちらを優先
@@ -7613,7 +7613,7 @@ async function iosEdge(D, app, url, player) { // player：ミュージックの�
       while (busy()) { await new Promise(r => setTimeout(r, 250)); if (n !== iosEdgeN || document.visibilityState === 'hidden' || Date.now() - t0 > 120000) return; }
     }
     if (n === iosEdgeN) hmUnder();
-    if (n === iosEdgeN) await D.edgeOpen({ app, ...(url ? { url } : {}), ...(player ? { player } : {}) });
+    if (n === iosEdgeN) await D.edgeOpen({ app, ...(app === 'drive' ? { events: drEvents(), norikae: nkBase() } : {}), ...(url ? { url } : {}), ...(player ? { player } : {}) });
   } catch (e) { toast('開けませんでした。もう一度ためしてください'); }
 }
 // ページの中のアプリ（kinen）を、ショートカットから開く。ほかのものはしまって、ホーム画面の上に出す
@@ -7638,8 +7638,8 @@ window.hibiBackground = async () => {
 if (NATIVE) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { iosIntent(); iosLive(); } });
   setTimeout(() => { iosIntent(); iosLive(); }, 1200);
-  // 自分で作るショートカットの「URLを開く」から：jp.weakestandstrongest.hibi://open/music・://open/yoi（?url=… を付けると、yoi でそのページを開く）
-  try { capPlugin('App').addListener('appUrlOpen', ev => { iosOther = Date.now(); const m = String((ev && ev.url) || '').match(/:\/\/open\/(music|yoi|kinen|rec)\/?(?:\?url=([^&]+))?$/); if (!m) return; if (m[1] === 'kinen' || m[1] === 'rec') return iosPane(DEVP(), m[1]); let u = ''; try { u = decodeURIComponent(m[2] || ''); } catch (e) {} iosEdge(DEVP(), m[1], m[1] === 'yoi' && /^https?:\/\//i.test(u) ? u : ''); }); } catch (e) {}
+  // 自分で作るショートカットの「URLを開く」から：jp.weakestandstrongest.hibi://open/music・yoi・fire・michi・kinen・rec（yoi に ?url=… を付けると、yoi でそのページを開く）
+  try { capPlugin('App').addListener('appUrlOpen', ev => { iosOther = Date.now(); const m = String((ev && ev.url) || '').match(/:\/\/open\/(music|yoi|fire|michi|kinen|rec)\/?(?:\?url=([^&]+))?$/); if (!m) return; if (m[1] === 'kinen' || m[1] === 'rec') return iosPane(DEVP(), m[1]); let u = ''; try { u = decodeURIComponent(m[2] || ''); } catch (e) {} iosEdge(DEVP(), { fire: 'watch', michi: 'drive' }[m[1]] || m[1], m[1] === 'yoi' && /^https?:\/\//i.test(u) ? u : ''); }); } catch (e) {}
   try { DEVP().addListener('intent', () => iosIntent()); } catch (e) {} // ショートカットの知らせが、画面が出たあとに来たとき
 }
 
@@ -7846,7 +7846,7 @@ function iosHTML() {
     ${tg('ios-nui', s.nativeUI !== false, 'iPhone本物の確認・メニュー', '削除の確認、「…」のメニュー、長押しメニュー、アラームの時刻のホイール、共有、写真選びを iPhone の部品にします')}
     ${tg('ios-sheet', s.sheet !== false, 'iPhoneのシート', '下から出る画面を、iPhone と同じ動きに（半分の高さで止まる・どこをつかんでも引っぱって閉じられる・指の勢いで止まる場所が決まる）')}
     ${tg('ios-live', s.live !== false, 'ダイナミックアイランド', '集中タイマーの残り時間と、出発までの時間を出します（ロック画面にも）')}
-    <p class="note" style="margin:0">ホーム画面・ロック画面のウィジェットは、ホーム画面を長押し →「編集」→「ウィジェットを追加」→ ひび手帳 から。Siri やショートカットでは「ひび手帳で今日の予定」「ひび手帳で日記を書く」などが使えます。「音楽アプリを開く」「yoiを開く」「kinenを開く」もあります。うまく動かないときは、ショートカットの「URLを開く」に <code>jp.weakestandstrongest.hibi://open/music</code>（yoi は最後を <code>yoi</code>、kinen は <code>kinen</code>）を入れても開けます。</p>
+    <p class="note" style="margin:0">ホーム画面・ロック画面のウィジェットは、ホーム画面を長押し →「編集」→「ウィジェットを追加」→ ひび手帳 から。Siri やショートカットでは「ひび手帳で今日の予定」「ひび手帳で日記を書く」などが使えます。「音楽アプリを開く」「yoiを開く」「kinenを開く」「Fireを開く」「michiを開く」もあります（Fire と michi は、ショートカットアプリの右上の ＋ →「アクションを検索」で、Fire や michi と入れると出ます）。うまく動かないときは、ショートカットの「URLを開く」に <code>jp.weakestandstrongest.hibi://open/music</code>（yoi は最後を <code>yoi</code>、kinen は <code>kinen</code>、Fire は <code>fire</code>、michi は <code>michi</code>）を入れても開けます。</p>
   </div></div>
   <div class="set-sec"><h4>画面の端から開くもの・ホーム画面</h4><div class="set-list">
     <p class="note" style="margin:0">・カレンダーの左端から右へ：one（今日やることを1つだけ）<br>・カレンダーの右端から左へ：計算機。もう一度で、ホーム画面<br>・タイムラインの左端から右へ：アラーム。もう一度で、すみの部屋（横にすると置き時計）<br>・タイムラインの右端から左へ：無音カメラ（撮った写真はそのまま「写真」アプリに入ります）。もう一度で、写真をPDFに<br>ほかのアプリは、すべてホーム画面から開きます。下の3つのボタンは、左から「戻る」「ホーム」「最近使ったアプリ」です。何もないところを長押しすると、壁紙の色とアイコンを変えられます。</p>
@@ -15417,6 +15417,7 @@ const HIBI_CHANGES = [
   'tadori：開くとき、白い粒が方位磁石になります。針がゆれて北で止まり、広がって地図になります',
   'michi：開くときの動きを作りました。オレンジの道が先へのびて街が立ち上がり、矢印が走って、上から見た地図になります。昼・夜は michi の見た目に合わせます',
   'ショートカットで開いたとき、左からすべって出てくるのをやめました',
+  'iPhoneの「ショートカット」アプリに「Fireを開く」「michiを開く」を足しました（右上の ＋ →「アクションを検索」で、Fire や michi と入れると出ます）',
   'Fire：動画を小窓で見ている途中に、Fire が自動で片づけられて小窓が閉じることがあったのを直しました',
   'Fire：見ている途中でアプリごと終わってしまったときは、次に開くと、その動画の続きの画面から始まります。自分で止めた・閉じた・見終わった動画には戻りません（iPhoneのアプリ版）',
   '安全：中で開いた外のサイトから、位置・写真・アラームなど iPhone の機能を使えないようにしました。アプリの画面に外のプログラムが混ざっても動きません',
